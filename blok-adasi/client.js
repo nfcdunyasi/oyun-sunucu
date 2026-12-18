@@ -2197,19 +2197,21 @@ class Game {
       this.detLv=0;
       return;
     }
-    const {type,dx,dy,dz,distance}=target;
+    const {type,dx,dz,distance}=target;
     const level=distance<2.8?3:distance<5?2:1;
     const aligned=target.aligned;
-    const vertical=Math.abs(Math.floor(target.i/(W*D))-Math.floor(this.me.y+.001));
-    const height=vertical<1?'Aynı seviye':vertical+' '+(dy<0?'aşağı':'yukarı');
+    // Mesafe gözden ölçülür. Blok sayısı ve yön için ayak seviyesini kullan.
+    const offset=Math.floor(target.i/(W*D))-Math.floor(this.me.y+.001);
+    const vertical=Math.abs(offset);
+    const height=vertical<1?'Aynı seviye':vertical+' '+(offset<0?'aşağı':'yukarı');
     const name=NAME[type]+' +'+PTS[type];
     const steps=Math.max(1,Math.round(Math.hypot(dx,dz)));
-    const label=aligned ? (dy<0?'Altında':'Üstünde')+' · '+vertical+' blok' : steps+' blok · '+height;
+    const label=aligned ? (offset<0?'Altında':'Üstünde')+' · '+vertical+' blok' : steps+' blok · '+height;
     el.className='ba-det on l'+level+(aligned?' vertical':'');
     el.style.setProperty('--ore',type===17?'#d3dbe4':ORE_RGB[type]);
     if (this.el.ore.textContent!==name) this.el.ore.textContent=name;
     if (this.el.depth.textContent!==label) this.el.depth.textContent=label;
-    this.el.bearing.textContent=aligned ? (dy<0?'↓':'↑') : '➤';
+    this.el.bearing.textContent=aligned ? (offset<0?'↓':'↑') : '➤';
     if (level===3 && this.detLv!==3) this.snd.play('tick','stone',.6);
     this.detLv=level;
     this.turnSignal();

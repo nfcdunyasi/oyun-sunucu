@@ -47,6 +47,28 @@ assert.equal(findSignal(testWorld,volcanicSites,origin,capped,true).i,coal);
 assert.equal(findSignal(testWorld,volcanicSites,origin,capped,false).i,capped);
 testWorld[coal]=0;
 assert.equal(findSignal(testWorld,volcanicSites,origin,null,true).i,capped);
+// The eye determines signal range, but the depth label counts from the feet.
+const Compass=Function(shared+';return class {'+
+  client.slice(client.indexOf('  detect() {'),client.indexOf('  pop(text, gem)'))+'}')();
+const compass=Object.assign(new Compass(),{
+  el:{det:{style:{setProperty(){}}},ore:{},depth:{},bearing:{style:{}}},
+  snd:{play(){}},cam:{yaw:0},view:{phase:'play'},map:0,
+  wb:new Uint8Array(64*64*40),sites:new Set()
+});
+for(const y of [12,12.2,12.95]){
+  compass.me={x:2.5,y,z:3.5};
+  for(const [delta,label] of [[-1,'1 aşağı'],[0,'Aynı seviye'],[1,'1 yukarı'],[2,'2 yukarı']]){
+    const i=(12+delta)*4096+3*64+5;
+    compass.wb[i]=17;
+    compass.sites.add(i);
+    compass.detect();
+    assert.equal(compass.el.depth.textContent,'3 blok · '+label,'feet at '+y+', offset '+delta);
+    compass.wb[i]=0;
+    compass.sites.clear();
+  }
+}
+console.log('PASS compass depth during jumps');
+
 function checkSpawns(v,w) {
   for(const [k,[x,y,z]] of v.ps.entries()){
     const key='map '+v.map+' seed '+v.seed+' player '+k;

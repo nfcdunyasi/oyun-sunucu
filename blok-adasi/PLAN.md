@@ -121,3 +121,11 @@ Volkan Adası’nda yüzeydeki oyuncunun pusulası ve sunucunun başlangıç hes
 - `EXTRA_SEEDS=1` ile a460906 sürümü ve yeni sürüm aynı girdilerle karşılaştırıldı. Yeşil Ada ve Volkan Adası için ayrı ayrı 80 dünya, 320 başlangıç ve 320 bot kullanıldı. Sunucunun ürettiği tohumlarla Volkan Adası’nda üstü magma ile kaplı ilk pusula hedefleri 10’dan sıfıra indi. Botların ilk puan medyanı 12,88 → 12,32 saniye, yüzde 90 değeri 40,60 → 31,08 saniye oldu. Yeşil Ada’da aynı ölçüler 11,06 ve 18,76 saniyede kaldı. Her iki haritada da tüm botlar puan aldı. Volkan Adası’nda bazı botların gecikmesi sürüyor. Bu süreler insan oyuncuların başarısını ölçmez.
 - Mobil Chromium, WebKit, WebGL’siz Chromium, ışık, ses, hareket, kazma, 12 istemcili oda, kopma, yeniden bağlanma ve çözünürlük testleri geçti. Son üçer dakikalık beş turda WebGL’siz Chromium’da ölçülen 53.727 kare aralığının 120’si (%0,22) 33,3 ms’yi aştı. Medyan 16,7 ms, haritalara göre yüzde 95 değeri 19,7–20,0 ms oldu. Oturumlar aynı test makinesini paylaştı.
 - Fiziksel telefonlarda dokunma gecikmesi, çentik ve adres çubuğu, hoparlör, ısınma, pil ve hücresel ağ kesintileri doğrulanmadı. Yayın yapılmadı. Sonraki iş, bu sınırlar içinde yalnızca doğrulanmış sorunları ve regresyonları izlemek.
+
+## Sonraki kontrol — zıplarken pusula yönü
+
+Pusula blok sayısını ayaktan, yönü gözden ölçüyordu. Ayak yerden 0,2 blok yukarıdayken bir üst sıradaki hedefi “1 aşağı” gösteriyordu. Yön ve blok sayısı artık ayak seviyesinden hesaplanıyor. Sinyal menzili, hedef seçimi ve puanlar değişmedi.
+
+- Beş haritada 194814 + i × 17891231 (i=0…19) tohumlarıyla 13.160 yüzey konumu tarandı. Bir üst sırayı hedefleyen 589 örnekte yanlış yön sayısı 589’dan sıfıra düştü. Üç ayak yüksekliği ve dört hedef seviyesi için kalıcı test eklendi.
+- 1.200 başlangıçta sinyal alındı. Ek tohumlar dahil 1.040 bot puan kazandı. Kazma, hareket, 12 istemcili oda ve mobil Chromium testleri WebGL açık ve kapalı olarak geçti. WebKit ilk denemede lobi düğmesi görünür olmadan tıklamaya çalıştı. Tekrarı geçti. Mobil teste görünürlük beklemesi eklendikten sonra WebKit yine geçti.
+- Fiziksel telefon doğrulaması yapılmadı. Sıradaki iş yalnızca regresyonları ve doğrulanmış sorunları izlemek.

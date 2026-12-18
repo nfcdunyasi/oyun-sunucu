@@ -26,6 +26,7 @@ async function run(){
   try {
     await page.goto(url,{waitUntil:'domcontentloaded'});
     await page.fill('#nick','Kaya');
+    await page.locator('[data-act="create"]').waitFor({state:"visible"});
     await page.locator('[data-act="create"]').click({force:true});
     await page.getByRole('button',{name:/Blok Adası/}).click();
     await waitLoaded();
