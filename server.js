@@ -13246,7 +13246,11 @@ var require_halisaha = __commonJS({
           if (seg.s) { seg.s = seg.s.map(HS.r4); if (seg.s[1] < BR) seg.s[1] = BR; trk.set(seg, s.surface); }
           kp = [null, null];
           if (seg.own < 0) planKeepers();
-          if (seg.own >= 0) { const e = E[seg.own]; e.protect = Date.now() + 450; }
+          if (seg.own >= 0) {
+            const e = E[seg.own];
+            e.protect = Date.now() + 450;
+            e.wind = null;
+          }
           return seg;
         }
         // topun şimdiki (ya da t anındaki) konumu
@@ -13293,7 +13297,12 @@ var require_halisaha = __commonJS({
         function claim(i, t, b) {
           const e = E[i];
           const v = Math.sqrt(b[3] * b[3] + b[4] * b[4] + b[5] * b[5]);
-          if (v <= (e.kp ? CTRL_V + 7 : CTRL_V)) { const shot = seg.k === "shot"; ownBy(i, t); if (e.kp && v > 9) { e.sv += 1; if (shot && ST) ST.ot[1 - e.team] += 1; push("sv", i, "catch"); } return; }
+          if (v <= (e.kp ? CTRL_V + 7 : CTRL_V)) {
+            const save = e.kp && seg.k === "shot" && E[seg.by]?.team === 1 - e.team;
+            ownBy(i, t);
+            if (save) { e.sv += 1; if (ST) ST.ot[1 - e.team] += 1; push("sv", i, "catch"); }
+            return;
+          }
           deflect(i, t, b);
         }
         function kickBall(i, S, kind, t) {
@@ -13311,9 +13320,9 @@ var require_halisaha = __commonJS({
           if (setP()) { s.sub = "live"; s.sp = null; push("w", "go"); }
         }
         // yapay zekâ vuruşu: önce bacak geri çekilir (W ms), top hâlâ ondaysa vuruş anında çıkar
-        function windKick(e, S, kind, now) {
+        function windKick(e, S, kind, now, to = -1) {
           if (e.wind) return;
-          e.wind = { at: now + (kind === "shot" ? 150 : kind === "lob" ? 120 : 90), S, kind };
+          e.wind = { at: now + (kind === "shot" ? 150 : kind === "lob" ? 120 : 90), S, kind, to };
         }
         function stepWinds(now) {
           for (const e of E) {
@@ -13321,10 +13330,25 @@ var require_halisaha = __commonJS({
             if (!w || now < w.at) continue;
             e.wind = null;
             if (!seg || seg.own !== e.i || s.phase !== "play" || !inPlay()) continue;
-            HS.feet(e.x, e.z, e.f, F);
             const S = w.S.slice();
+            // Beklerken pasör dönebilir. Vuruşta hem ayağı hem çıkış yönünü güncelle.
+            if (w.to >= 0) {
+              const receiver = E[w.to];
+              if (!receiver || receiver.team !== e.team || w.to === e.i) continue;
+              const [x, , z] = passPoint(e.x, e.z, receiver, now, 0);
+              const angle = Math.atan2(z - e.z, x - e.x) + (Math.random() + Math.random() - 1) * D().err * 0.55;
+              const d = Math.max(0.1, hyp(x - e.x, z - e.z) - FOOT);
+              const lob = w.kind === "lob" ? HS.loft(d, 0.64 + d * 0.04) : null;
+              const speed = lob ? lob.vh : HS.passV(d, passEnd(d), s.surface).v;
+              e.f = angle;
+              S[3] = Math.cos(angle) * speed; S[5] = Math.sin(angle) * speed;
+              if (lob) S[4] = lob.vy;
+              if (receiver.ai) receiver.ai.next = Math.min(receiver.ai.next, now + 70);
+            }
+            HS.feet(e.x, e.z, e.f, F);
             S[0] = F[0]; S[2] = F[2];
             kickBall(e.i, S, w.kind, now);
+            if (w.to >= 0) seg.to = w.to;
           }
         }
         // kaleciler: yeni serbest topun kaleye gidip gitmediğine bakar; gidiyorsa uzanışı ve sonucu baştan planlar
@@ -13340,18 +13364,20 @@ var require_halisaha = __commonJS({
             if (!k) continue;
             const kx = Math.max(Math.abs(k.x), HX - 6);
             if (Math.abs(b[0]) < kx - 0.15 || b[3] * sx <= 0) continue;
+            // Arkasına geçen topa geriden uzanamaz. Sekme sonrası tekrar yaklaşırsa değerlendir.
+            if (Math.abs(b[0]) > kx + 0.35) continue;
             crossed = true;
             if (Math.abs(b[2]) > GW / 2 + 0.5 || b[1] > GH + 0.35) break;
             const tc = seg.t0 + n * HS.STEP_MS;
             const react = rnd(dd.react[0], dd.react[1]);
-            const start = Math.max(now, seg.t0) + react;
+            const start = Math.max(now, seg.t0, k.recoverAt || 0) + react;
             const avail = (tc - start) / 1000;
             const zc = b[2], yc = b[1];
             const spd = Math.sqrt(b[3] * b[3] + b[4] * b[4] + b[5] * b[5]);
-            const need = Math.max(0, Math.abs(zc - k.z) - 0.4);
-            const vert = yc > 1.7 ? yc - 1.7 : 0;
-            const reach = 5.2 * dd.keep * Math.max(0, avail) + 1.5 * dd.keep;
-            const plan = { seg: seg.id, t0: Math.round(start), t1: Math.round(tc), x: r3(sx * Math.min(Math.abs(b[0]), HX - 0.2)), z: r3(zc), y: r3(yc), x0: r3(k.x), z0: r3(k.z), d: need > 0.7 ? (zc > k.z ? 1 : -1) : 0, r: "miss" };
+            const gap = Math.abs(zc - k.z);
+            const plan = { seg: seg.id, t0: Math.round(start), t1: Math.round(tc),
+              x: r3(sx * Math.min(Math.abs(b[0]), HX - 0.2)), z: r3(zc), y: r3(yc),
+              x0: r3(k.x), z0: r3(k.z), d: 0, r: "miss" };
             if (seg.pen) {
               // penaltı: kaleci bir köşe tahmin eder (ya da ortada kalır); doğru tahminde kurtarma şansı yüksek
               const g = Math.random() < 0.16 ? 0 : Math.random() < 0.5 ? -1 : 1, az = Math.abs(zc);
@@ -13364,21 +13390,49 @@ var require_halisaha = __commonJS({
               else if (g !== 0 && Math.sign(zc) === g) { plan.z = r3(g * Math.max(0.8, az - 0.6)); plan.d = g; }   // doğru köşe, yetişemedi
               else if (g !== 0) { plan.z = r3(g * clamp(az + 0.4, 1.3, 2.1)); plan.y = r3(rnd(0.4, 1.3)); plan.d = g; }   // ters köşe
               else plan.z = r3(clamp(zc * 0.25, -0.5, 0.5));
-            } else if (yc <= 2.45 && avail > -0.03) {
-              const margin = (reach - need - vert * 0.9) / Math.max(0.5, reach);
-              if (margin > 0) {
-                // kavisli (falsolu) ve direk dibine giden top daha zor
-                const curl = Math.abs(seg.s[6] || 0), corner = Math.abs(zc) > GW / 2 - 0.65 ? 0.85 : 1;
-                const p = clamp((0.3 + margin * 1.15 - Math.max(0, spd - 21) * 0.035) * (1 - curl * 0.55) * corner, 0.06, 0.96);
-                if (Math.random() < p) plan.r = spd < 21 && need < 0.55 && yc > 0.25 && yc < 1.75 ? "catch" : "parry";
+            } else {
+              // Tepki başlamadıysa yalnız gövdeye çarpan topu kesebilir.
+              const body = gap < 0.43 && yc < 1.72 && tc >= (k.recoverAt || 0);
+              const time = Math.max(0, avail);
+              const step = Math.min(time, 0.16) * 3.5 + Math.max(0, time - 0.16) * 5.3;
+              const arm = 0.42 + Math.min(1, time / 0.18) * 0.72;
+              const reach = (step + arm) * dd.keep;
+              const high = Math.max(0, yc - 1.68);
+              const need = hyp(gap, high * 1.55);
+              if (body || (time > 0 && need < reach && yc <= 1.78 + Math.min(0.65, time * 3.7))) {
+                const margin = clamp((reach - need) / reach, 0, 1);
+                const curl = Math.abs(seg.s[6] || 0);
+                const p = clamp(0.49 + 0.65 * margin - curl * 0.35 - Math.max(0, spd - 20) * 0.03, 0.12, 0.98);
+                if (body || Math.random() < p) {
+                  const safe = time > 0.05 && spd < 18.5 && gap < 0.62 + step * 0.55 && yc < 1.78;
+                  plan.r = safe ? "catch" : "parry";
+                }
               }
             }
+            // Kalecinin gövdesi topa ışınlanmaz. Son mesafeyi kolları kapatır.
+            plan.t0 = Math.min(plan.t0, plan.t1);
+            const seconds = (plan.t1 - plan.t0) / 1000;
+            const stride = seconds * (seg.pen ? 7.8 : 5.6) * dd.keep;
+            const travel = Math.min(stride, Math.abs(plan.z - k.z));
+            plan.z = r3(k.z + Math.sign(plan.z - k.z) * travel);
+            plan.d = travel > 0.7 ? Math.sign(plan.z - k.z) : 0;
+            plan.recovery = plan.r === "parry" ? (plan.d ? 420 : 240) : 280;
             if (plan.r === "catch") seg.nx = { t: plan.t1, id: ++sid, own: k.i, by: k.i, k: "catch" };
             else if (plan.r === "parry") {
-              const side = zc >= k.z ? 1 : -1;
+              // Merkeze dönen seken topu ve boşta bekleyen forveti hesaba kat.
+              let side = Math.sign(zc) || Math.sign(b[5]) || 1;
+              if (Math.abs(zc) < 0.85) {
+                let danger = 0;
+                for (const o of E) {
+                  if (o.team === team || o.kp) continue;
+                  const d = hyp(o.x - k.x, o.z - zc);
+                  if (d < 8) danger += Math.sign(o.z - zc) * (8 - d);
+                }
+                if (Math.abs(danger) > 1) side = -Math.sign(danger);
+              }
               const high = yc > 1.65;
               const vx = -b[3] * 0.22 - sx * rnd(1.5, 3.5);
-              const vz = b[5] * 0.25 + side * rnd(3, 6.5);
+              const vz = side * (rnd(4, 6.5) + Math.min(1.5, Math.abs(b[5]) * 0.2));
               const vy = high ? rnd(4.5, 6.5) : rnd(1.2, 4.5);
               seg.nx = { t: plan.t1, id: ++sid, s: [b[0], Math.max(BR, b[1]), b[2], vx, vy, vz, 0].map(HS.r4), by: k.i, k: "parry" };
             }
@@ -13388,9 +13442,22 @@ var require_halisaha = __commonJS({
         function applyNext() {
           const nx = seg.nx;
           const k = E[nx.by];
-          if (ST && seg.k === "shot") ST.ot[1 - k.team] += 1;
-          if (nx.own >= 0) { newSeg({ id: nx.id, t0: nx.t, own: nx.own, by: nx.by, k: nx.k }); touch(nx.own); k.holdAt = Date.now(); k.sv += 1; push("sv", nx.by, "catch"); }
-          else { newSeg({ id: nx.id, t0: nx.t, s: nx.s, by: nx.by, k: nx.k }); touch(nx.by); k.sv += 1; k.noTouch = Date.now() + 500; push("sv", nx.by, "parry"); }
+          const plan = kp[k.team];
+          if (plan) { k.z = plan.z; k.x = lerpS(plan.x0, plan.x, 0.6); k.vx = k.vz = 0; }
+          if (seg.k === "shot" && E[seg.by]?.team === 1 - k.team) {
+            if (ST) ST.ot[1 - k.team] += 1;
+            k.sv += 1;
+            push("sv", nx.by, nx.k);
+          }
+          if (nx.own >= 0) {
+            newSeg({ id: nx.id, t0: nx.t, own: nx.own, by: nx.by, k: nx.k });
+            touch(nx.own); k.holdAt = Date.now();
+          } else {
+            k.recoverAt = nx.t + plan.recovery;
+            k.noTouch = k.recoverAt;
+            newSeg({ id: nx.id, t0: nx.t, s: nx.s, by: nx.by, k: nx.k });
+            touch(nx.by);
+          }
         }
 
         /* ---------- akış ---------- */
@@ -13433,7 +13500,7 @@ var require_halisaha = __commonJS({
           rs += 1;
           E.forEach((e) => {
             Object.assign(e, { vx: 0, vz: 0, slide: null, trip: 0, poke: 0, st: 0, call: 0, noTouch: 0, wind: null, hw: null });
-            if (e.kp) { e.x = -HS.dirOf(e.team) * KEEP_X; e.z = 0; }
+            if (e.kp) { e.x = -HS.dirOf(e.team) * KEEP_X; e.z = e.smother = e.recoverAt = 0; }
             else {
               const [x, z] = HS.slotOf(e.team, s.N, e.k);
               e.x = x; e.z = z;
@@ -13679,7 +13746,11 @@ var require_halisaha = __commonJS({
                 if (w >= 0) { claim(w, t, b); return; }
               }
             }
-            if (seg.nx && seg.nx.t <= now) { applyNext(); continue; }
+            if (seg.nx && seg.nx.t <= now) {
+              applyNext();
+              if (seg.own >= 0) return; // Tutulan topun eski yolunu bir daha işleme.
+              continue;
+            }
             return;
           }
         }
@@ -13755,11 +13826,11 @@ var require_halisaha = __commonJS({
         }
         // yapay zekâ futbolcularının topa değmesi (insanlar kendi telefonunda bildirir)
         function aiTouch(b, t) {
-          if (b[1] > REACH_Y + 0.4) return -1;
+          if (b[1] > 2.3) return -1;
           let best = -1, bd = 1e9;
           for (const e of E) {
             if (!driven(e) || t < e.noTouch || t < e.trip) continue;
-            if (e.kp && kp[e.team] && kp[e.team].seg === seg.id) continue;   // kaleci planlı kurtarışta
+            if (e.kp && kp[e.team]?.seg === seg.id && t <= kp[e.team].t1 + kp[e.team].recovery) continue;
             const R = e.kp ? KREACH : REACH;
             if (b[1] > (e.kp ? 2.3 : REACH_Y)) continue;
             const dx = b[0] - e.x, dz = b[2] - e.z, d2 = dx * dx + dz * dz;
@@ -13779,20 +13850,25 @@ var require_halisaha = __commonJS({
             for (let j = 0; j < 6; j++) HS.step(b, s.surface);
           }
         }
-        function icptOf(e) {
+        function icptOf(e, now) {
           const v = (e.kp ? RUN * 0.9 : RUN) * (driven(e) ? D().spd : 1);
           for (let k = 0; k < samples.length; k++) {
             const p = samples[k];
             if (p[1] > REACH_Y + (e.kp ? 1 : 0)) continue;
             const t = k * 0.05;
-            const d = hyp(p[0] - e.x, p[2] - e.z) - REACH * 0.85;
+            if (now + t * 1000 < Math.max(e.trip, e.noTouch)) continue;
+            const d = hyp(p[0] - e.x, p[2] - e.z) - (e.kp ? KREACH : REACH) * 0.85;
             if (d <= v * t * 0.92 + 0.05) return { t, x: p[0], z: p[2] };
           }
           const p = samples[samples.length - 1];
           return p ? { t: 3 + hyp(p[0] - e.x, p[2] - e.z) / v, x: p[0], z: p[2] } : { t: 9, x: 0, z: 0 };
         }
         let icptSeg = -1;
-        function icptAll() { icpt = E.map((e) => (seg.own < 0 ? icptOf(e) : null)); icptSeg = seg.own < 0 ? seg.id : -1; }
+        function icptAll() {
+          const now = Date.now();
+          icpt = E.map((e) => (seg.own < 0 ? icptOf(e, now) : null));
+          icptSeg = seg.own < 0 ? seg.id : -1;
+        }
         // bu turda top serbest kaldıysa (vuruş, sekme) yetişme hesabını tazele
         function icptFresh(now) { if (seg.own < 0 && icptSeg !== seg.id) { samplesNow(now); icptAll(); } }
 
@@ -13823,7 +13899,7 @@ var require_halisaha = __commonJS({
               if (e.slide) { const ts = (now - e.slide.t0) / 1000; if (ts > HS.SLIDE_T + HS.SLIDE_REC) e.slide = null; }
               continue;
             }
-            if (!e.ai) e.ai = { tx: e.x, tz: e.z, next: 0, run: 1, got: 0, decide: 0, dx: 0, dz: 0, slideCd: 0, kickAt: 0, passTo: -1 };
+            if (!e.ai) e.ai = { tx: e.x, tz: e.z, next: 0, run: 1, got: 0, decide: 0, dx: 0, dz: 0, slideCd: 0, kickAt: 0 };
             if (!play) { celebrate(e, now, dt); continue; }
             if (now < e.trip) { e.vx *= 0.85; e.vz *= 0.85; e.x += e.vx * dt; e.z += e.vz * dt; continue; }
             if (e.slide) { slideStep(e, now); continue; }
@@ -13907,7 +13983,7 @@ var require_halisaha = __commonJS({
           const bx = B[0], bz = B[2];
           const own = seg.own, owner = own >= 0 ? E[own] : null;
           const [sx, sz] = HS.slotOf(t, s.N, e.k);
-          ai.run = 1; ai.face = false; ai.wantSlide = false;
+          ai.run = 1; ai.face = false; ai.wantSlide = false; ai.mark = null;
           // kick-off: rakip yuvarlağın dışında, takım kendi yarısında bekler
           if (s.sub === "ko") {
             ai.tx = sx; ai.tz = sz; ai.run = 0.5; ai.face = true;
@@ -13926,18 +14002,17 @@ var require_halisaha = __commonJS({
             icptFresh(now);
             // serbest top: takımda en önce yetişen koşar (insan takım arkadaşı yetişiyorsa ona bırakır); diğerleri yerini alır
             const tgt = seg.to >= 0 && E[seg.to] && E[seg.to].team === t ? E[seg.to] : null;
-            if (tgt && driven(tgt) && icpt[tgt.i].t < 4) {
-              if (tgt === e) { const mi = icpt[e.i]; ai.tx = mi.t < 0.25 ? bx : mi.x; ai.tz = mi.t < 0.25 ? bz : mi.z; ai.run = 1; return; }
-              spreadTo(e, fx, fz, null); ai.run = 0.8;
-              return;
-            }
             const order = mine.slice().sort((a, b) => icpt[a.i].t - icpt[b.i].t);
-            const first = order[0], second = order[1];
+            let first = order[0];
+            // Pas alıcısına öncelik ver. Seken veya çok kısa düşen topu yakındaki oyuncu toplar.
+            if (tgt && icpt[tgt.i].t <= icpt[first.i].t + 0.35) first = tgt;
             const mineI = icpt[e.i];
-            const humanFirst = first && !driven(first) && first !== e;
-            if (first === e || (!humanFirst && second === e && mineI.t < icpt[first.i].t + 0.2) || (humanFirst && mineI.t + 0.6 < icpt[first.i].t)) {
+            const waiting = !driven(first) && hyp(first.vx, first.vz) < 0.35 &&
+              now - seg.t0 > 650 && hyp(first.x - bx, first.z - bz) > 1.6;
+            const chase = waiting ? order.find(driven) : first;
+            if (chase === e) {
               ai.tx = mineI.x; ai.tz = mineI.z; ai.run = 1;
-              if (mineI.t < 0.25) { ai.tx = bx; ai.tz = bz; }
+              if (mineI.t < 0.2 && hyp(B[3], B[5]) < 5) { ai.tx = bx; ai.tz = bz; }
               return;
             }
             spreadTo(e, fx, fz, null); ai.run = 0.8;
@@ -13948,6 +14023,20 @@ var require_halisaha = __commonJS({
             const order = mine.filter((o) => o !== owner).sort((a, b) => dir * (HS.slotOf(t, s.N, a.k)[0] - HS.slotOf(t, s.N, b.k)[0]));
             const r = order.indexOf(e), n = order.length, q = n > 1 ? r / (n - 1) : 0.5;
             const R = RUNS[t];
+            if (owner.kp) {
+              // Kalecinin iki kısa pas seçeneği, diğerleri orta sahaya açılır.
+              const flank = (r % 2 === 0 ? 1 : -1) * dir;
+              const x = r < 2 ? -dir * (HX - 8.5) : dir * (r - 3) * 3;
+              spreadTo(e, x, flank * (r < 2 ? 7 : 4.5), owner);
+              ai.run = 0.93; ai.face = true;
+              return;
+            }
+            if (s.sub === "live" && r === n - 1 && dir * bx > HX - 9 && Math.abs(bz) > 3.6) {
+              // Kanat çizgiye indiğinde arkadan gelen oyuncu ters direkte pas bekler.
+              spreadTo(e, dir * (HX - 4.4), -Math.sign(bz) * 1.75, owner);
+              ai.run = 1; ai.face = true;
+              return;
+            }
             if (R.i === e.i && now < R.until) { ai.tx = R.x; ai.tz = R.z; ai.run = 1; return; }
             if (now > R.next && now > R.until && q > 0.5 && hyp(e.x - owner.x, e.z - owner.z) < 18 && dir * (HX * dir - bx) > 7) {
               R.i = e.i; R.until = now + rnd(1500, 2300); R.next = R.until + rnd(1600, 3600) / dd.press;
@@ -13970,7 +14059,21 @@ var require_halisaha = __commonJS({
           // savunma: en yakın karşılar (aralıklarla topa girer), ikinci arkasını kollar, diğerleri bölgesini ve oradaki adamı tutar
           const gx = ownGoalX(t);
           let pr = null, pd = 1e9, cv = null, cd = 1e9;
-          mine.forEach((o) => { const d = hyp(o.x - owner.x, o.z - owner.z) + (driven(o) ? 0 : -1.5); if (d < pd) { cv = pr; cd = pd; pr = o; pd = d; } else if (d < cd) { cv = o; cd = d; } });
+          if (owner.kp) {
+            // Kaleci topu tutarken boşa baskı yerine kısa dağıtım yollarını tut.
+            spreadTo(e, clamp(fx, -HX + 6.5, HX - 6.5), sz + bz * 0.2, owner);
+            ai.face = true; ai.run = 0.78;
+            return;
+          }
+          for (const o of mine) {
+            const dx = owner.x + owner.vx * 0.19 - o.x, dz = owner.z + owner.vz * 0.19 - o.z;
+            const dist = hyp(dx, dz);
+            const closing = (dx * o.vx + dz * o.vz) / Math.max(1, dist);
+            const busy = o.slide || now < o.trip || now < o.ai?.fool?.until;
+            const d = dist - 0.12 * closing + (busy ? 8 : 0) - (!driven(o) && (dist < 2 || closing > 1) ? 1.2 : 0);
+            if (d < pd) { cv = pr; cd = pd; pr = o; pd = d; }
+            else if (d < cd) { cv = o; cd = d; }
+          }
           const gdx = gx - owner.x, gdz = -owner.z * 0.7, gd = hyp(gdx, gdz) || 1, ux = gdx / gd, uz = gdz / gd;
           if (pr === e) {
             const eng = ai.eng || (ai.eng = { on: false, until: 0 });
@@ -13982,25 +14085,37 @@ var require_halisaha = __commonJS({
             ai.wantSlide = (eng.on || close) && dOwn < 2.3;
             return;
           }
-          if (cv === e && pd < 6 && gd > 3) {
-            ai.tx = owner.x + ux * Math.min(5.5, gd * 0.6); ai.tz = owner.z + uz * Math.min(5.5, gd * 0.6); ai.run = 0.9; ai.face = true;
+          const taken = new Set();
+          for (const o of mine) {
+            if (o !== e && o !== pr && driven(o) && o.ai?.mark != null) taken.add(o.ai.mark);
+          }
+          // Tehlikeli koşuyu erken izle. Adam paylaşımında aynı rakibi iki kez tutma.
+          let mk = null, mv = Infinity, mx = 0, mz = 0;
+          for (const o of E) {
+            if (o.team === t || o.kp || o === owner || taken.has(o.i)) continue;
+            const x = o.x + o.vx * 0.36, z = o.z + o.vz * 0.36;
+            const dzn = hyp(x - fx, z - fz), goal = hyp(gx - x, z);
+            if (dzn > 9 && goal > 9) continue;
+            const v = dzn * 0.5 + goal * 0.58 + hyp(e.x - x, e.z - z) * 0.23;
+            if (v < mv) { mv = v; mk = o; mx = x; mz = z; }
+          }
+          if (cv === e && pd < 6 && gd > 3 && (!mk || hyp(mx - gx, mz) > 9)) {
+            ai.tx = owner.x + ux * Math.min(5.5, gd * 0.6); ai.tz = owner.z + uz * Math.min(5.5, gd * 0.6);
+            ai.run = 0.94; ai.face = true;
             return;
           }
-          const opp = E.filter((o) => o.team !== t && !o.kp && o !== owner);
-          const taken = new Set();
-          mine.forEach((o) => { if (o !== e && o !== pr && o !== cv && o.ai && o.ai.mark != null) taken.add(o.ai.mark); });
-          let mk = null, mv = 1e9;
-          opp.forEach((o) => { if (taken.has(o.i)) return; const dzn = hyp(o.x - fx, o.z - fz); if (dzn > 9) return; const v = dzn + Math.abs(o.x - gx) * 0.25; if (v < mv) { mv = v; mk = o; } });
-          ai.mark = mk ? mk.i : null;
-          let tx = fx, tz = fz;
           if (mk) {
-            const mdx = gx - mk.x, mdz = -mk.z * 0.6, md = hyp(mdx, mdz) || 1;
-            const mx = mk.x + (mdx / md) * 1.6 + (owner.x - mk.x) * 0.12, mz = mk.z + (mdz / md) * 1.6 + (owner.z - mk.z) * 0.12;
-            const w = hyp(mk.x - owner.x, mk.z - owner.z) < 4.5 ? 0.45 : 0.85;   // topun dibindeki adamı bırak, bölgeyi koru
-            tx = lerpS(fx, mx, w); tz = lerpS(fz, mz, w);
-          }
-          spreadTo(e, tx, tz, owner);
-          ai.run = 0.9;
+            ai.mark = mk.i;
+            const md = hyp(gx - mx, mz) || 1;
+            const w = md < 8 ? 0.98 : hyp(mx - owner.x, mz - owner.z) < 4.5 ? 0.42 : 0.83;
+            const offset = Math.min(md * 0.45, 1.25) / md;
+            const tx = lerpS(fx, mx + (gx - mx) * offset + (owner.x - mx) * 0.085, w);
+            const tz = lerpS(fz, mz - mz * offset + (owner.z - mz) * 0.085, w);
+            if (md < 8) { ai.tx = clamp(tx, -HX + 0.75, HX - 0.75); ai.tz = tz; }
+            else spreadTo(e, tx, tz, owner);
+            ai.run = md < 10 ? 1 : 0.92;
+          } else { spreadTo(e, fx, fz, owner); ai.run = 0.9; }
+          ai.face = true;
         }
         // hedefi takım arkadaşlarından (botların hedeflerinden) ve topçudan uzaklaştır: herkes topun dibine yığılmasın
         const lerpS = (a, b, t) => a + (b - a) * t;
@@ -14078,7 +14193,7 @@ var require_halisaha = __commonJS({
             if (s.sub === "pen") { aiPen(e, now, dd, bx, bz); return; }
             if (hyp(gx - bx, bz) < 17 && Math.abs(bz) < 9 && Math.random() < 0.75) { aiShoot(e, now, dd, bx, bz); return; }
             const best = bestTarget(e, bx, bz);
-            if (best) aiPass(e, best.o, now, dd); else autoKick(e, now);
+            if (best) aiPass(e, best.o, now); else autoKick(e, now);
             return;
           }
           if (ai.sk) {
@@ -14097,7 +14212,7 @@ var require_halisaha = __commonJS({
             HS.feet(e.x, e.z, e.f, F);
             if (runner && runner.team === e.team && now - ai.got < 900 &&
                 laneOpen(F[0], F[2], runner.x, runner.z, t) > 0.85) {
-              aiPass(e, runner, now, dd);
+              aiPass(e, runner, now);
               return;
             }
           }
@@ -14110,12 +14225,20 @@ var require_halisaha = __commonJS({
           // baskı
           let pd = 1e9;
           for (const o of E) { if (o.team === t || o.kp) continue; const d = hyp(o.x - e.x, o.z - e.z); if (d < pd) pd = d; }
-          const q = shotQ(e, bx, bz);
+          const opening = shotWindow(e, bx, bz);
+          const q = opening.quality;
           const facingGoal = Math.cos(angD(e.f, Math.atan2(-bz, gx - bx))) > 0.2;
-          if (held > 250 && facingGoal && (dg < 9 || (dg < 14 && q > 0.42) || (dg < 19 && q > 0.7 && Math.random() < 0.35))) { aiShoot(e, now, dd, bx, bz); return; }
+          const best = bestTarget(e, bx, bz);
+          const cutback = best && dg < 11 && Math.abs(bz) > 3.5 &&
+            Math.abs(best.o.z) < Math.abs(bz) - 1.5 && Math.abs(gx - best.o.x) < 9 && q < 0.38;
+          if (held > 200 && cutback) { aiPass(e, best.o, now); return; }
+          if (held > 250 && facingGoal && ((dg < 9 && (q > 0.12 || !best)) ||
+              (dg < 14 && q > 0.34) || (dg < 19 && q > 0.24 && Math.random() < 0.28))) {
+            aiShoot(e, now, dd, bx, bz, opening); return;
+          }
           // pas isteyen insan takım arkadaşı
           const caller = E.find((o) => o.team === t && o !== e && !driven(o) && now - o.call < 1800);
-          if (caller && held > 200) { const L = laneOpen(bx, bz, caller.x, caller.z, t); if (L > 0.9) { aiPass(e, caller, now, dd); return; } }
+          if (caller && held > 200) { const L = laneOpen(bx, bz, caller.x, caller.z, t); if (L > 0.9) { aiPass(e, caller, now); return; } }
           // önünde savunmacı varsa ara sıra çalım: makas, yana çekme ya da geri çekip dönme
           if (s.sub === "live" && now > (e.skCd || 0) + 900 && pd < 2.3 && held > 300 && Math.random() < dd.skill * 0.32) {
             const fx = Math.cos(e.f), fz = Math.sin(e.f);
@@ -14131,50 +14254,71 @@ var require_halisaha = __commonJS({
               return;
             }
           }
-          const best = bestTarget(e, bx, bz);
           const myVal = posVal(t, e.x, e.z) - (pd < 2 ? 0.25 : 0);
-          if (best && held > 300 && (pd < 1.9 || best.v > myVal + 0.18 || held > 3800)) { aiPass(e, best.o, now, dd); return; }
+          if (best && held > 300 && (pd < 1.9 || best.v > myVal + 0.18 || held > 3800)) { aiPass(e, best.o, now); return; }
           dribble(e, now, dt, dd);
         }
         // konum değeri: rakip kaleye yakınlık + merkeze yakınlık
         const posVal = (t, x, z) => { const dir = HS.dirOf(t); const dg = hyp(dir * HX - x, z); return 1 - dg / 40 - Math.abs(z) / 60; };
-        function laneOpen(x0, z0, x1, z1, t) {
+        function laneOpen(x0, z0, x1, z1, t, flight = 0) {
           const dx = x1 - x0, dz = z1 - z0, L2 = dx * dx + dz * dz || 1;
           let m = 9;
           for (const o of E) {
             if (o.team === t) continue;
             const u = clamp(((o.x - x0) * dx + (o.z - z0) * dz) / L2, 0, 1);
             if (u <= 0.02) continue;
-            const d = hyp(x0 + dx * u - o.x, z0 + dz * u - o.z);
+            const lead = Math.min(0.55, u * flight);
+            const px = o.x + o.vx * lead, pz = o.z + o.vz * lead;
+            const hit = clamp(((px - x0) * dx + (pz - z0) * dz) / L2, 0, 1);
+            const d = hyp(x0 + dx * hit - px, z0 + dz * hit - pz);
             if (d < m) m = d;
           }
           return m;
+        }
+        // Kararı ve vuruşu aynı koşu ve top yolculuğu tahminiyle hesapla.
+        const passEnd = (d) => clamp(6.4 + d * 0.25, 7, 11.5);
+        function passPoint(bx, bz, o, now, delay = 0.09) {
+          const d = hyp(o.x - bx, o.z - bz);
+          const t = HS.passV(d, passEnd(d), s.surface).t;
+          const run = RUNS[o.team];
+          const runner = (run.i === o.i && now < run.until) || o.vx * HS.dirOf(o.team) > 3.2;
+          const lead = delay + (runner ? Math.min(t, 1.3) * 0.9 : Math.min(t, 1) * 0.7);
+          return HS.clampP([o.x + o.vx * lead, 0, o.z + o.vz * lead]);
         }
         function bestTarget(e, bx, bz) {
           let best = null;
           for (const o of E) {
             if (o === e || o.team !== e.team || o.kp) continue;
-            const d = hyp(o.x - bx, o.z - bz);
+            if (o.slide || o.trip > Date.now()) continue;
+            const [x, , z] = passPoint(bx, bz, o, Date.now());
+            const d = hyp(x - bx, z - bz);
             if (d < 3.5 || d > 26) continue;
-            const lane = laneOpen(bx, bz, o.x, o.z, e.team);
-            if (lane < 1.1) continue;
+            const lane = laneOpen(bx, bz, x, z, e.team, d / 11);
+            if (lane < 0.95 + Math.min(0.9, d * 0.05)) continue;
             let near = 9;
-            for (const q of E) { if (q.team === e.team) continue; const dd2 = hyp(q.x - o.x, q.z - o.z); if (dd2 < near) near = dd2; }
-            let v = posVal(e.team, o.x, o.z) + Math.min(near, 5) * 0.04 + Math.min(lane, 3) * 0.03 - d * 0.004;
-            // savunma arkasına koşan arkadaş: koşu yolu açıksa değerli
-            if (RUNS[e.team].i === o.i && Date.now() < RUNS[e.team].until) { const lx = o.x + o.vx, lz = o.z + o.vz; if (laneOpen(bx, bz, lx, lz, e.team) > 1.3) v += 0.12; }
+            for (const q of E) {
+              if (q.team === e.team) continue;
+              near = Math.min(near, hyp(q.x + q.vx * 0.38 - x, q.z + q.vz * 0.38 - z));
+            }
+            if (near < 1.4) continue;
+            let v = posVal(e.team, x, z) + Math.min(near, 5) * 0.045 + Math.min(lane, 4) * 0.035 - d * 0.008;
+            if (RUNS[e.team].i === o.i && Date.now() < RUNS[e.team].until && lane > 1.3) v += 0.12;
             if (!driven(o)) v += 0.12;   // insanlara pas ver: oyunda olsunlar
             if (!best || v > best.v) best = { o, v };
           }
           return best;
         }
-        function shotQ(e, bx, bz) {
-          const dir = HS.dirOf(e.team), gx = dir * HX;
-          let m = 9;
-          for (const z of [-1.6, 0, 1.6]) m = Math.min(m, laneOpen(bx, bz, gx, z, e.team));
-          const dg = hyp(gx - bx, bz);
-          const ang = Math.abs(Math.atan2(Math.abs(bz), Math.abs(gx - bx)));
-          return clamp(1 - dg / 22, 0, 1) * clamp(m / 1.6, 0, 1) * clamp(1.25 - ang, 0, 1);
+        function shotWindow(e, bx, bz) {
+          const gx = HS.dirOf(e.team) * HX, depth = Math.abs(gx - bx);
+          const dg = hyp(depth, bz);
+          let z = 0, space = -1;
+          for (const goalZ of [-1.87, 1.87, -0.78, 0.78, 0]) {
+            const clearance = laneOpen(bx, bz, gx, goalZ, e.team, dg / 21);
+            const score = Math.min(2.5, clearance) - Math.abs(goalZ - bz) * 0.018;
+            if (score > space) { z = goalZ; space = score; }
+          }
+          const quality = clamp(1 - dg / 25, 0, 1) * clamp(space / 1.45, 0, 1) * depth / Math.max(0.1, dg);
+          return { z, quality };
         }
         function dribble(e, now, dt, dd) {
           const ai = e.ai, t = e.team, dir = HS.dirOf(t), gx = dir * HX;
@@ -14189,9 +14333,10 @@ var require_halisaha = __commonJS({
             if (d > 4.5 || d < 1e-3) continue;
             const front = (ox * ax + oz * az) / d;
             if (front < -0.2) continue;
-            const side = ox * az - oz * ax >= 0 ? -1 : 1;
-            const w = (4.5 - d) / 4.5 * 1.4;
-            ax += -az * side * w; az += ax * side * w * 0.2;
+            const side = ox * az - oz * ax >= 0 ? 1 : -1;
+            const w = (4.5 - d) / 4.5 * 0.95;
+            const dx = -az * side * w, dz = ax * side * w;
+            ax += dx; az += dz;
           }
           // duvara yaklaşınca içeri dön
           if (Math.abs(e.z) > HZ - 2.2) az += -Math.sign(e.z) * 1.2;
@@ -14199,12 +14344,11 @@ var require_halisaha = __commonJS({
           ai.dx = ax / l2; ai.dz = az / l2;
           moveTo(e, e.x + ai.dx * 3, e.z + ai.dz * 3, RUN_B * dd.spd, dt);
         }
-        function aiShoot(e, now, dd, bx, bz) {
+        function aiShoot(e, now, dd, bx, bz, opening = shotWindow(e, bx, bz)) {
           const t = e.team, dir = HS.dirOf(t), gx = dir * HX;
           const k = keeperOf(1 - t);
-          let side = k && k.z > 0.2 ? -1 : k && k.z < -0.2 ? 1 : Math.random() < 0.5 ? -1 : 1;
-          if (Math.random() < 0.25) side = -side;
-          const tz = side * (GW / 2 - rnd(0.35, 0.8));
+          const tz = Math.random() < dd.err * 2 ? rnd(-1.95, 1.95) : opening.z;
+          const side = Math.sign(tz) || (bz > 0 ? -1 : 1);
           const d = hyp(gx - bx, tz - bz);
           const vh = clamp(15 + d * 0.65, 17, 27) * rnd(0.95, 1.05);
           const ty = rnd(0.3, 1.55);
@@ -14228,7 +14372,7 @@ var require_halisaha = __commonJS({
               }
             }
           }
-          if (d > 7.5 && d < 22 && Math.random() < 0.3) {
+          if (Math.abs(tz) > 1.5 && d > 7.5 && d < 22 && Math.random() < 0.3) {
             // plase: köşeye kavisli
             const e2 = dd.err * d * 0.9, sp = -side * dir * clamp(0.18 + d * 0.012, 0.2, 0.34);
             const S = HS.solveKick([bx, BR, bz], [gx, rnd(0.4, 1.1) + rnd(-e2, e2) * 0.5, side * (GW / 2 - 0.42) + rnd(-e2, e2)], clamp(15.5 + d * 0.2, 16, 20.5), sp, s.surface);
@@ -14240,43 +14384,31 @@ var require_halisaha = __commonJS({
           vy *= rnd(0.9, 1.1);
           windKick(e, [bx, BR, bz, Math.cos(a) * vh, vy, Math.sin(a) * vh, 0], "shot", now);
         }
-        function aiPass(e, o, now, dd) {
+        function aiPass(e, o, now) {
           HS.feet(e.x, e.z, e.f, F);
           const bx = F[0], bz = F[2];
-          const d0 = hyp(o.x - bx, o.z - bz);
-          const p0 = HS.passV(d0, 7, s.surface);
-          // koşan arkadaşa ara pas: koşusunun önüne, yetişeceği yere
-          const runner = (RUNS[o.team].i === o.i && now < RUNS[o.team].until) || o.vx * HS.dirOf(o.team) > 3.2;
-          const lead = runner ? Math.min(p0.t * 1.05, 1.7) : Math.min(p0.t, 1.1) * 0.75;
-          const tp = [o.x + o.vx * lead, 0, o.z + o.vz * lead];
-          HS.clampP(tp);
+          const tp = passPoint(bx, bz, o, now);
           const d = hyp(tp[0] - bx, tp[2] - bz);
-          const lane = laneOpen(bx, bz, tp[0], tp[2], e.team);
-          let a = Math.atan2(tp[2] - bz, tp[0] - bx) + (Math.random() + Math.random() - 1) * dd.err * 0.6;
-          if (lane < 1.2 && d > 9) {
-            // aşırtma
-            const { vh, vy } = HS.loft(d, 0.64 + d * 0.04);
-            windKick(e, [bx, BR, bz, Math.cos(a) * vh, vy, Math.sin(a) * vh, 0], "lob", now);
-          } else {
-            const pv = HS.passV(d, 7, s.surface);
-            windKick(e, [bx, BR, bz, Math.cos(a) * pv.v * rnd(0.97, 1.04), 0, Math.sin(a) * pv.v * rnd(0.97, 1.04), 0], "pass", now);
-          }
-          e.f = a;
-          if (e.ai) e.ai.passTo = o.i;
+          const lane = laneOpen(bx, bz, tp[0], tp[2], e.team, d / 11);
+          e.f = Math.atan2(tp[2] - bz, tp[0] - bx);
+          const kind = lane < 1.4 && d > 9 ? "lob" : "pass";
+          windKick(e, [bx, BR, bz, 0, 0, 0, 0], kind, now, o.i);
           if (!driven(o)) push("pt", o.i);
         }
         // kick-off / kalecinin uzun süre bekleyen topu: en yakın takım arkadaşına pas
         function autoKick(e, now) {
           let best = null, bd = 1e9;
           for (const o of E) { if (o === e || o.team !== e.team || o.kp) continue; const d = hyp(o.x - e.x, o.z - e.z); if (d < bd) { bd = d; best = o; } }
-          if (best) aiPass(e, best, now, D());
+          if (best) aiPass(e, best, now);
           else { HS.feet(e.x, e.z, e.f, F); windKick(e, [F[0], BR, F[2], Math.cos(e.f) * 8, 0, Math.sin(e.f) * 8, 0], "pass", now); }
         }
         function aiKeeper(k, now, dt, dd) {
           const t = k.team, dir = HS.dirOf(t), gx = -dir * HX;
           const plan = kp[t];
+          if (k.duel !== seg.id) { k.duel = seg.id; k.smother = 0; }
+          if (now < k.recoverAt && seg.own !== k.i) { k.vx = k.vz = 0; return; }
           if (plan && plan.seg === seg.id && now < plan.t0) { k.vx = 0; k.vz = 0; k.x = plan.x0; k.z = plan.z0; return; }   // tepki süresi: donup bakar
-          if (plan && plan.seg === seg.id && now >= plan.t0 && now <= plan.t1 + 700) {
+          if (plan && plan.seg === seg.id && now >= plan.t0 && now <= plan.t1 + plan.recovery) {
             // uzanış: plan zamanında topun geçtiği yere
             const u = clamp((now - plan.t0) / Math.max(60, plan.t1 - plan.t0), 0, 1), e2 = u * u * (3 - 2 * u);
             k.z = plan.z0 + (plan.z - plan.z0) * e2;
@@ -14288,67 +14420,77 @@ var require_halisaha = __commonJS({
           if (seg.own === k.i) {
             // topu tutuyor: kısa bekle, sonra dağıt
             moveTo(k, k.x, k.z, 0, dt);
-            if (now - (k.holdAt || now) > rnd(900, 1300)) keeperKick(k, now, dd);
+            if (!k.wind && now - (k.holdAt || now) > 1050 / dd.spd) keeperKick(k, now);
             return;
           }
           ballAt(now, B);
           const bx = B[0], bz = B[2];
-          const db = hyp(bx - gx, bz);
-          let tx = gx + dir * clamp(0.85 + (db - 4) * 0.07, 0.85, 2.2);
-          let tz = clamp(bz * clamp(0.5 - db * 0.012, 0.2, 0.45), -(GW / 2 - 0.45), GW / 2 - 0.45);
+          const depth = (bx - gx) * dir, db = hyp(depth, bz);
+          const inBox = depth > 0 && depth < HS.BOX_D && Math.abs(bz) < HS.BOX_W;
+          const opponent = seg.own >= 0 && E[seg.own].team !== t;
+          // Direklerin topa göre gördüğü açının ortasında kal. Kanatta yakın direği koru.
+          let advance = clamp(0.72 + db * 0.054, 0.8, 2);
           let spd = RUN * 0.75 * dd.spd;
-          const inBox = Math.abs(bx - gx) < HS.BOX_D && Math.abs(bz) < HS.BOX_W;
-          if (seg.own < 0) icptFresh(now);
-          if (seg.own < 0 && inBox && icpt[k.i]) {
-            // kutudaki boş top: rakipten önce yetişiyorsa çık al
+          if (opponent && inBox) {
+            const o = E[seg.own], d = hyp(bx - k.x, bz - k.z);
+            const central = clamp(1.2 - Math.abs(bz) / 5, 0, 1);
+            const clear = !E.some(p => !p.kp && p.team === t && (p.x - bx) * dir < 0 && hyp(p.x - bx, p.z - bz) < 2.2);
+            advance += central * (clear ? 2.6 : 0.65);
+            spd = RUN * 0.91 * dd.spd;
+            k.smother = d < 1.1 ? k.smother + dt : 0;
+            if (k.smother > 0.22 / dd.keep && now > o.protect) {
+              k.smother = 0; ownBy(k.i, now); k.sv += 1; push("sv", k.i, "smother"); return;
+            }
+          } else k.smother = 0;
+          const dist = clamp(advance, 0.35, Math.max(0.35, depth * 0.82));
+          let tx = gx + dir * dist;
+          const left = hyp(depth, bz + GW / 2), right = hyp(depth, bz - GW / 2);
+          const bisector = (left - right) * (GW / 2) / Math.max(0.1, left + right);
+          let tz = clamp(lerpS(bisector, bz, dist / Math.max(1, depth)), -GW / 2 + 0.23, GW / 2 - 0.23);
+          if (seg.own < 0 && inBox) {
+            icptFresh(now);
+            const meet = icpt[k.i];
             let opp = 9;
-            E.forEach((o) => { if (o.team !== t && icpt[o.i]) opp = Math.min(opp, icpt[o.i].t); });
-            const mineT = icpt[k.i].t;
-            if (mineT < 1.6 && mineT <= opp + 0.15) { tx = icpt[k.i].x; tz = icpt[k.i].z; spd = RUN * 0.92 * dd.spd; }
-          } else if (seg.own >= 0 && E[seg.own].team !== t && inBox) {
-            // birebir: açıyı daralt, ayağına yat
-            const o = E[seg.own];
-            const d = hyp(o.x - k.x, o.z - k.z);
-            tx = o.x + (gx - o.x) * 0.3; tz = o.z * 0.7;
-            spd = RUN * 0.85 * dd.spd;
-            if (d < 1.3) k.smother = (k.smother || 0) + dt; else k.smother = 0;
-            if (k.smother > 0.3 / dd.keep && now > E[seg.own].protect) { k.smother = 0; ownBy(k.i, now); k.sv += 1; push("sv", k.i, "smother"); return; }
+            for (const o of E) if (o.team !== t && icpt[o.i]) opp = Math.min(opp, icpt[o.i].t);
+            if (meet && meet.t < 1.6 && meet.t <= opp + 0.05 &&
+                Math.abs(meet.x - gx) < HS.BOX_D && Math.abs(meet.z) < HS.BOX_W) {
+              tx = meet.x; tz = meet.z; spd = RUN * 0.92 * dd.spd;
+            }
           }
           moveTo(k, tx, tz, spd, dt, true);
         }
         // kaleci elle dağıtım: eğilip topu yerden yuvarlar (atış öncesi kol geri gider: 300 ms)
-        function keeperThrow(k, o, now, dd) {
+        function keeperThrow(k, o, now) {
           if (k.wind) return;
-          const tx = o.x + o.vx * 0.45, tz = o.z + o.vz * 0.45;
-          const a = Math.atan2(tz - k.z, tx - k.x) + (Math.random() - 0.5) * dd.err * 0.4;
-          k.f = a;
-          HS.feet(k.x, k.z, a, F);
-          const pv = HS.passV(hyp(tx - F[0], tz - F[2]), 7, s.surface);
-          k.wind = { at: now + 300, S: [F[0], 0.3, F[2], Math.cos(a) * pv.v, 0.5, Math.sin(a) * pv.v, 0], kind: "throw" };
-          if (k.ai) k.ai.passTo = o.i;
+          k.f = Math.atan2(o.z - k.z, o.x - k.x);
+          k.wind = { at: now + 300, S: [k.x, 0.3, k.z, 0, 0.5, 0, 0], kind: "throw", to: o.i };
           if (!driven(o)) push("pt", o.i);
         }
-        function keeperKick(k, now, dd) {
+        function keeperKick(k, now) {
           const t = k.team;
           let best = null;
           for (const o of E) {
             if (o.team !== t || o.kp) continue;
-            const L = laneOpen(k.x, k.z, o.x, o.z, t);
+            if (o.slide || o.trip > now || (o.x - k.x) * HS.dirOf(t) < 1.5) continue;
+            const L = laneOpen(k.x, k.z, o.x, o.z, t, hyp(o.x - k.x, o.z - k.z) / 11);
             let near = 9;
             for (const q of E) { if (q.team === t) continue; near = Math.min(near, hyp(q.x - o.x, q.z - o.z)); }
             const v = Math.min(near, 6) + Math.min(L, 4) - hyp(o.x - k.x, o.z - k.z) * 0.05 + (driven(o) ? 0 : 1.5);
-            if (L > 1.4 && (!best || v > best.v)) best = { o, v };
+            if (near > 1.8 && L > 1.4 && (!best || v > best.v)) best = { o, v };
           }
-          if (best && Math.random() < 0.8) {
+          if (best) {
             // yakındaki arkadaşa elle yuvarlar, uzaktakine ayakla
-            if (hyp(best.o.x - k.x, best.o.z - k.z) < 21) keeperThrow(k, best.o, now, dd); else aiPass(k, best.o, now, dd);
+            if (hyp(best.o.x - k.x, best.o.z - k.z) < 21) keeperThrow(k, best.o, now); else aiPass(k, best.o, now);
             return;
           }
-          // uzun vuruş: orta sahaya
-          const dir = HS.dirOf(t);
+          // Kısa hatlar kapanınca en boş kanada uzun oyna.
+          const dir = HS.dirOf(t), x = dir * 6;
+          const z = laneOpen(k.x, k.z, x, -7, t) > laneOpen(k.x, k.z, x, 7, t) ? -7 : 7;
+          k.f = Math.atan2(z - k.z, x - k.x);
           HS.feet(k.x, k.z, k.f, F);
-          const a = Math.atan2(rnd(-6, 6) - F[2], dir * rnd(4, 10) - F[0]);
-          windKick(k, [F[0], BR, F[2], Math.cos(a) * rnd(15, 19), rnd(6, 8), Math.sin(a) * rnd(15, 19), 0], "lob", now);
+          const d = hyp(x - F[0], z - F[2]);
+          const { vh, vy } = HS.loft(d, 0.64 + d * 0.041);
+          windKick(k, [F[0], BR, F[2], Math.cos(k.f) * vh, vy, Math.sin(k.f) * vh, 0], "lob", now);
         }
         // pasif top kapma: rakip topun ayağındaki topa değip biraz kalırsa top sekip gider; kayan oyuncu topa çarparsa top gider
         function steals(now, dt) {
