@@ -12,7 +12,7 @@ assert.ok(begin >= 0 && end > begin);
 const isolated = source.slice(begin, end).replace("start() { newGame(); },", `
   inspect() {
     return { E, s, seg, kp, D, loop, ownBy, newSeg, stepWinds, stepBall, aiTouch,
-      aiPass, aiPlan, aiKeeper, keeperKick, keeperOf, shotWindow, goalFor };
+      aiPass, aiPlan, aiKeeper, keeperKick, keeperOf, shotWindow, goalFor, kickBall };
   },
   start() { newGame(); },`);
 const load = Function("require_shared", "__commonJS", "Date", "Math", "setInterval", "clearInterval",
@@ -295,4 +295,88 @@ test("Maçın yıldızı tek insan yerine en yüksek notu alan futbolcudur", () 
   const v = room.view("host");
   assert.equal(v.mvp.id, striker.id);
   assert.equal(v.mvp.rt, Math.max(...v.results.map(r => r.rt)));
+});
+
+test("Savunmadan seken golde yön, asist ve isabetli şut ilk vuruşa göre hesaplanır", () => {
+  for (const team of [0, 1]) for (const onTarget of [true, false]) {
+    const { read, E, now, s, tick } = match();
+    const [a, b] = E.filter(o => !o.kp && o.team === team);
+    const d = E.find(o => !o.kp && o.team !== team);
+    const sign = team ? -1 : 1;
+    const { ownBy, kickBall, newSeg, goalFor } = read();
+    ownBy(a.i, now);
+    ownBy(b.i, now);
+    kickBall(b.i, [sign * 14, 0.17, onTarget ? 0 : 6, sign * 20, 1, 0, 0], "shot", now);
+    newSeg({ by: d.i, s: [sign * 18, 0.17, 0, sign * 8, 0, 0, 0], k: "defl" });
+    s.cl = 0;
+    goalFor(team, now);
+    s.goalAt -= 10000;
+    tick();
+    s.endAt -= 3000;
+    tick();
+    const v = read().s;
+    assert.equal(v.sc[team], 1);
+    assert.equal(v.goals[0].i, onTarget ? b.i : d.i);
+    assert.equal(v.goals[0].a, onTarget ? a.i : -1);
+    assert.equal(v.goals[0].own, +!onTarget);
+    assert.equal(v.stats.ot[team], +onTarget);
+  }
+});
+
+test("Sekmeden sonra top kontrol edilirse önceki şutun gol hakkı sona erer", () => {
+  const { read, E, now } = match();
+  const a = E[0], d = E.find(o => o.team !== a.team && !o.kp);
+  read().kickBall(a.i, [14, 0.17, 0, 20, 1, 0, 0], "shot", now);
+  read().ownBy(d.i, now);
+  read().newSeg({ by: d.i, s: [18, 0.17, 0, 8, 0, 0, 0], k: "defl" });
+  read().goalFor(a.team, now);
+  assert.equal(a.g, 0);
+});
+
+test("Yalnız tek oyuncu güncel golü geçerek santraya veya bitişe gider", () => {
+  for (const ids of [["host"], ["host", "guest"]]) for (const limit of [0, 1]) {
+    const { s, read, room, tick, now } = match(3, 1, 1, false, { ids, ready: r => target(r, limit) });
+    read().goalFor(0, now);
+    tick();
+    const solo = ids.length === 1;
+    assert.equal(room.view("host").skipGoal, solo ? now : undefined);
+    const skip = (id, at) => room.handle(id, "skipGoal", { at }, { isHost: id === "host" });
+    skip("spectator", now);
+    skip("host", now - 1);
+    tick();
+    assert.equal(s.sub, "goal");
+    skip("host", now);
+    tick();
+    assert.equal(s.sub, solo ? (limit ? "end" : "ko") : "goal");
+    assert.deepEqual(s.sc, [1, 0]);
+  }
+});
+
+test("Kalecinin elinden kaçıp giren isabetli şut ikinci isabet veya kurtarış sayılmaz", () => {
+  const { read, now, E, s, tick } = match();
+  for (const e of E) if (!e.kp) e.z = 9;
+  const k = read().keeperOf(1);
+  Object.assign(k, { x: 19, z: 0 });
+  read().ownBy(1, now);
+  read().ownBy(0, now);
+  read().kickBall(0, [14, 0.17, 0, 25, 1, 0, 0], "shot", now);
+  const plan = read().kp[1];
+  assert.equal(plan.r, "parry");
+  // Seken topun kalecinin arkasına düştüğü durumu tekrarla.
+  read().seg.nx.s = [19, 0.45, 0, 6, 0.8, 0, 0];
+  read().stepBall(plan.t1 + 1);
+  assert.equal(k.sv, 1);
+  assert.equal(read().seg.k, "parry");
+  s.cl = 0;
+  read().stepBall(plan.t1 + 300);
+  assert.equal(s.sub, "goal");
+  s.goalAt = now - 10000;
+  tick();
+  s.endAt -= 3000;
+  tick();
+  const v = read().s;
+  assert.equal(v.goals[0].i, 0);
+  assert.equal(v.goals[0].a, 1);
+  assert.equal(v.stats.ot[0], 1);
+  assert.equal(k.sv, 0);
 });

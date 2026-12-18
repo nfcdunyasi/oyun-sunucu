@@ -13255,9 +13255,14 @@ var require_halisaha = __commonJS({
 
         /* ---------- top ---------- */
         function newSeg(o) {
+          // Sekmede önceki şutu yalnız sunucuda tut. Kontrollü dokunuş zinciri keser.
+          const shot = seg?.k === "shot" ? seg : seg?.originalShot;
           const id = o.id || ++sid;
           if (id > sid) sid = id;
           seg = Object.assign({ t0: Date.now(), own: -1, by: -1, k: "" }, o, { id });
+          if ((o.k === "defl" || o.k === "parry") && shot && E[shot.by]?.team !== E[o.by]?.team) {
+            seg.originalShot = shot;
+          }
           if (seg.s) { seg.s = seg.s.map(HS.r4); if (seg.s[1] < BR) seg.s[1] = BR; trk.set(seg, s.surface); }
           kp = [null, null];
           if (seg.own < 0) planKeepers();
@@ -13460,6 +13465,7 @@ var require_halisaha = __commonJS({
           const plan = kp[k.team];
           if (plan) { k.z = plan.z; k.x = lerpS(plan.x0, plan.x, 0.6); k.vx = k.vz = 0; }
           if (seg.k === "shot" && E[seg.by]?.team === 1 - k.team) {
+            if (nx.k === "parry") seg.savedBy = k.i;
             if (ST) ST.ot[1 - k.team] += 1;
             k.sv += 1;
             push("sv", nx.by, nx.k);
@@ -13609,13 +13615,32 @@ var require_halisaha = __commonJS({
           const S = HS.solveKick([bx, BR, bz], [gx, rnd(0.3, 1.5), side * (GW / 2 - rnd(0.3, 1.0)) + rnd(-e2, e2)], plase ? rnd(15, 17) : rnd(18, 23.5), plase ? -side * dir * 0.22 : 0, s.surface);
           windKick(e, S, "shot", now);
         }
+        // Yalnız golle sonuçlanan sekmelerde, ilk vuruşu aynı zeminde tekrar izle.
+        // Duvar veya direk yardımı gerektiren vuruş doğrudan isabet sayılmaz.
+        function directShot(shot, team) {
+          if (!shot || E[shot.by]?.team !== team) return false;
+          const path = shot.s.slice();
+          for (let n = 0; n < 600; n++) {
+            const hit = HS.step(path, s.surface);
+            if (hit & 3) return false;
+            const side = HS.goalSide(path);
+            if (side) return side === HS.dirOf(team);
+            if (HS.atRest(path)) return false;
+          }
+          return false;
+        }
         function goalFor(team, now) {
           s.sc[team] += 1;
-          const by = seg.by >= 0 ? E[seg.by] : null;
+          const shot = seg.originalShot;
+          const credited = directShot(shot, team);
+          const by = E[credited ? shot.by : seg.by] || null;
           const own = !!(by && by.team !== team);
           let ai = -1;
           if (by && !own) {
-            for (let j = hist.length - 2; j >= 0; j--) {
+            // Kalecinin çeldiği top içeri girerse aynı şutu iki kez sayma.
+            const saved = credited && shot.savedBy != null;
+            if (saved) E[shot.savedBy].sv -= 1;
+            for (let j = hist.length - 2 - (saved ? 1 : 0); j >= 0; j--) {
               const h = hist[j];
               if (h.i === by.i) continue;
               if (h.team === team && now - h.t < 9e3 && !E[h.i].kp) ai = h.i;
@@ -13623,13 +13648,14 @@ var require_halisaha = __commonJS({
             }
             by.g += 1;
             if (ai >= 0) E[ai].a += 1;
-            if (ST) ST.ot[team] += 1;
+            if (ST && !saved) ST.ot[team] += 1;
           }
           const min = Math.max(0, Math.floor((opt.dur * 6e4 - s.cl) / 6e4));
           goalsL.push({ t: team, i: by ? by.i : -1, a: ai, own: own ? 1 : 0, m: s.gg ? opt.dur : min, gg: s.gg ? 1 : 0 });
           push("g", team, by ? by.i : -1, ai, own ? 1 : 0, s.sc[0], s.sc[1]);
           s.sub = "goal";
           s.goalAt = now;
+          s.skipGoal = false;
           s.lastGoal = team;
           // sevinç: atan (kendi kalesine golde atan takımın topa en yakın oyuncusu) gol attığı tarafın köşesine koşar
           {
@@ -13683,7 +13709,7 @@ var require_halisaha = __commonJS({
             lastT = now;
             tickN += 1;
             if (s.sub === "goal") {
-              if (now - s.goalAt > GOAL_MS) {
+              if (s.skipGoal || now - s.goalAt > GOAL_MS) {
                 if (s.gg || s.cl <= 0 || (opt.target && s.sc[s.lastGoal] >= opt.target)) { endPhase(now); return; }
                 kickoff(1 - s.lastGoal);
                 push("w", "ko");
@@ -14591,7 +14617,10 @@ var require_halisaha = __commonJS({
           if (s.phase === "play") {
             Object.assign(v, { surface: s.surface, sub: s.sub, sc: s.sc, cl: Math.max(0, Math.round(s.cl)), ct: s.ct, gg: s.gg ? 1 : 0, rs: s.rs, kt: s.koTeam, startAt: s.startAt });
             if (s.sp) v.sp = { t: s.sp.t, k: s.sp.k, x: s.sp.x, z: s.sp.z, tk: s.sp.tk };
-            if (s.sub === "goal" && s.cel) v.cel = s.cel;
+            if (s.sub === "goal") {
+              if (s.cel) v.cel = s.cel;
+              if (E.filter(e => e.human).length === 1) v.skipGoal = s.goalAt;
+            }
             v.P = E.map((e) => {
               let st = 0;
               if (e.slide && (now - e.slide.t0) / 1000 < HS.SLIDE_T + HS.SLIDE_REC) st |= 1;
@@ -14645,6 +14674,12 @@ var require_halisaha = __commonJS({
             if (action === "emote") { emote(pid, p); return; }
             const now = Date.now();
             const e = byId.get(pid);
+            if (action === "skipGoal") {
+              // Sadece tek kişilik maçta ve ekrandaki gol için süreyi kısalt.
+              if (s.phase === "play" && s.sub === "goal" && p?.at === s.goalAt &&
+                  humanCtl(e) && e.human && !E.some(o => o !== e && o.human)) s.skipGoal = true;
+              return;
+            }
             if (action === "look") {
               // Alttaki üç bit krampon (0–7), üstteki iki bit forma deseni (0–3).
               if (s.phase !== "ready" || !humanCtl(e) || !Number.isInteger(p?.code) || p.code < 0 || p.code > 31) return;
