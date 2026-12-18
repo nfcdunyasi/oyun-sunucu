@@ -541,6 +541,68 @@ html.ba-active,html.ba-active body{overscroll-behavior:none;overflow:hidden!impo
 #ky.ba .ba-fail{position:absolute;inset:0;z-index:30;place-content:center;background:#0d2036;color:white;text-align:center;padding:24px;font-weight:800}
 #ky.ba .ba-fail:not([hidden]){display:grid}
 #ky.ba .ba-fail button{color:#132134;background:#ffe091;padding:14px;margin-top:20px;border-radius:12px}
+#ky.ba .ba-btns{gap:9px;align-items:center;justify-items:center}
+#ky.ba .ba-b,#ky.ba .ba-view{background:linear-gradient(#223c53de,#081b30e3);border:2px solid #ffffffb8;box-shadow:0 3px 0 #0a1329a1,inset 0 2px #ffffff30}
+#ky.ba .ba-b{height:var(--bs);width:var(--bs)}
+#ky.ba .ba-b.big{width:calc(var(--bs)*1.14);height:calc(var(--bs)*1.14);border-color:#ffe594;background:linear-gradient(#ffd257,#f29b26);color:var(--ink)}
+#ky.ba .ba-b.on{box-shadow:inset 0 0 0 3px white;transform:scale(.94)}
+#ky.ba .ba-b svg{width:56%;height:56%}
+#ky.ba .ba-b[data-b="tnt"]{color:#ff987a}
+#ky.ba .ba-b[data-b="put"]{color:#82fddf}
+#ky.ba .ba-view[hidden]{display:none}
+#ky.ba .ba-view{display:grid;place-items:center}
+#ky.ba{--bs:clamp(45px,calc(60px * var(--size)),74px)}
+#ky.ba .ba-bar{background:#061629b8;max-width:96%;border:1px solid #ffffff52}
+#ky.ba .ba-slot{width:clamp(34px,12vw,46px);height:clamp(34px,12vw,46px);transition:transform .12s,border-color .12s}
+#ky.ba .ba-slot.no{opacity:.55}
+#ky.ba .ba-slot.on{background:#ffe17855}
+#ky.ba .ba-x{outline:0}
+#ky.ba .ba-progress{position:absolute;inset:-11px;border-radius:50%;background:conic-gradient(#ffe163 var(--dig,0deg),transparent 0);mask:radial-gradient(transparent 55%,#000 57%);-webkit-mask:radial-gradient(transparent 55%,#000 57%)}
+#ky.ba .ba-hint{max-width:min(62vw,510px);width:max-content;font-size:13px;background:#081c31de}
+#ky.ba .ba-tool:empty{display:none}
+#ky.ba .ba-tool{bottom:calc(env(safe-area-inset-bottom,0px) + 214px)}
+#ky.ba .ba-got{bottom:calc(env(safe-area-inset-bottom,0px) + 246px)}
+#ky.ba .ba-feed{bottom:auto;top:calc(env(safe-area-inset-top,0px) + 186px)}
+#ky.ba .ba-joyhint{background:#061b333b}
+#ky.ba .ba-lb div{max-width:29vw;white-space:nowrap;overflow:hidden}
+#ky.ba .ba-lb div.me:only-child{display:none}
+#ky.ba .ba-lb div i{flex-shrink:0}
+#ky.ba .ba-joy{background:#051f37aa;border-width:2px}
+#ky.ba .ba-joy i{background:#effef8;border-color:#91fdd4}
+#ky.ba .ba-joy.run i{background:#ffd967}
+#ky.ba .ba-hint,#ky.ba .ba-joyhint,#ky.ba .ba-tool{pointer-events:none}
+#ky.ba .ba-gear{margin-left:auto}
+@media(orientation:landscape) and (max-height:520px){
+ #ky.ba{--bs:clamp(44px,calc(14dvh * var(--size)),62px)}
+ #ky.ba .ba-btns{gap:7px}
+ #ky.ba .ba-slot{width:clamp(32px,5.1vw,44px);height:clamp(32px,5.1vw,44px)}
+ #ky.ba .ba-joyhint{height:76px;width:76px}
+ #ky.ba .ba-tool{bottom:calc(env(safe-area-inset-bottom,0px) + 109px)}
+ #ky.ba .ba-got{bottom:calc(env(safe-area-inset-bottom,0px) + 136px)}
+ #ky.ba .ba-feed{top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 164px);max-width:30vw}
+ #ky.ba .ba-feed div:not(:last-child){display:none}
+ #ky.ba .ba-hint{max-width:48vw;font-size:12px;padding:4px 10px;top:calc(env(safe-area-inset-top,0px) + 89px)}
+ #ky.ba .ba-lb div:nth-child(n+3){display:none}
+}
+@media(max-width:660px) and (orientation:landscape){
+ #ky.ba .ba-bar{gap:2px;padding:3px}
+ #ky.ba .ba-btns{right:calc(env(safe-area-inset-right,0px) + 7px)}
+ #ky.ba .ba-got{display:none}
+}
+@media(max-width:430px){
+ #ky.ba .hud .r1{gap:4px}
+ #ky.ba .hud .r1 .ib,#ky.ba .ba-gear{width:34px;height:34px;min-height:34px;flex-shrink:0}
+ #ky.ba .hud .pos{font-size:17px;padding:4px 8px}
+ #ky.ba .hud .pos small{display:none}
+ #ky.ba .hud .tm{font-size:13px;padding:6px}
+ #ky.ba .ba-lb{top:calc(env(safe-area-inset-top,0px) + 95px)}
+ #ky.ba .ba-lb div:nth-child(n+3){display:none}
+ #ky.ba .ba-hint{top:calc(env(safe-area-inset-top,0px) + 156px);max-width:90vw}
+ #ky.ba .ba-tool{bottom:calc(env(safe-area-inset-bottom,0px) + 230px)}
+ #ky.ba .ba-got{bottom:calc(env(safe-area-inset-bottom,0px) + 260px)}
+ #ky.ba .ba-feed{top:calc(env(safe-area-inset-top,0px) + 216px)}
+}
+@media(prefers-reduced-motion:reduce){#ky.ba *{animation:none!important;transition:none!important}}
 `;
 function styleBA() {
   if (document.getElementById('ba-style')) return;
@@ -1113,6 +1175,12 @@ ENV.forEach((e) => { e.cloudT = new Float32Array(e.cloud); e.day = Object.assign
 const PW = 0.3, PH = 1.78, EYE = 1.6;
 
 const icons = {
+  dig:'M4 19 15 8l2 2L6 21H4Zm3-15c6-2 14 5 13 13l-3-5-6-6Z',
+  put:'M3 7l9-5 9 5v10l-9 5-9-5ZM3 7l9 5 9-5m-9 5v10M8 4l9 5',
+  jump:'M12 18V4m-7 7 7-7 7 7M5 21h14',
+  tnt:'M5 11a8 8 0 1 0 10-4l1-2-3-1-1 3Q8 7 5 11Zm11-6q5-6 5 1M7 14q0-2 2-3',
+  eye:'M2 12Q12-3 22 12 12 27 2 12Zm13 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+
   back:'M20 12H4m7-7-7 7 7 7', close:'M6 6l12 12M18 6 6 18', next:'M9 5l7 7-7 7',
   play:'M6 4v16l13-8Z', help:'M9 9a3 3 0 1 1 4 3c-1 .5-1 1-1 2m0 3h.01M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0',
   gear:'M3 6h3m4 0h11M3 18h11m4 0h3M3 12h11m4 0h3M10 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M18 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M18 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
@@ -1196,6 +1264,7 @@ class Game {
     this.mats = { V: M.make(), P: M.make(), VP: M.make(), a: M.make(), b: M.make(), c: M.make(), e: M.make() };
     this.build();
     this.snd = new BaSnd();
+    this.reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.opts = readPrefs();
     this.bindMenu();
     try { this.snd.amb('wind', 0.45); } catch { /* yok say */ }
@@ -1383,7 +1452,7 @@ class Game {
     w.innerHTML = `
       <canvas class="ba-cv" aria-label="Blok Adası 3D dünyası"><\/canvas>
       <div class="ba-tags"><\/div>
-      <div class="ba-x"><\/div>
+      <div class="ba-x"><i class="ba-progress"></i><\/div>
       <div class="ba-tgt"><\/div>
       <div class="ba-lb"><\/div>
       <div class="ba-feed"><\/div>
@@ -1394,19 +1463,19 @@ class Game {
       <div class="ba-flash"><\/div>
       <div class="ba-joyhint">Yürümek için<br>sürükle<\/div>
       <div class="ba-joy"><i><\/i><\/div>
-      <button class="ba-view" aria-label="Kamera: birinci / üçüncü kişi">🧍<\/button>
+      <button class="ba-view" aria-label="Kamera: birinci / üçüncü kişi">${icon("eye")}<\/button>
       <div class="ba-btns">
-        <button class="ba-b" data-b="put" aria-label="Blok koy">🧱<\/button>
-        <button class="ba-b big" data-b="dig" aria-label="Kaz (basılı tut)">⛏️<\/button>
-        <button class="ba-b" data-b="tnt" aria-label="Dinamit koy">🧨<u>0<\/u><\/button>
-        <button class="ba-b" data-b="jump" aria-label="Zıpla">⤒<\/button>
+        <button class="ba-b" data-b="put" aria-label="Blok koy">${icon("put")}<\/button>
+        <button class="ba-b big" data-b="dig" aria-label="Kaz (basılı tut)">${icon("dig")}<\/button>
+        <button class="ba-b" data-b="tnt" aria-label="Dinamit koy">${icon("tnt")}<u>0<\/u><\/button>
+        <button class="ba-b" data-b="jump" aria-label="Zıpla">${icon("jump")}<\/button>
       <\/div>
       <div class="ba-bar"><\/div>
       <div class="hud"><div class="r1">
         <div class="pos"><b>0<\/b><small> puan<\/small><\/div>
         <div class="sp"><\/div>
         <button class="ba-gear" aria-label="Ayarlar">${icon("gear")}</button>
-        <div class="tm">⛏️<\/div>
+        <div class="tm">${icon("dig")}<\/div>
         <button class="ib mu ${sfx.isMusicOn && sfx.isMusicOn() ? '' : 'opacity-50'}" data-act="music" aria-label="Müziği aç/kapat">🎵<\/button>
         <button class="ib so" data-act="sound" aria-label="Efektleri aç/kapat">${sfx.isMuted && sfx.isMuted() ? '🔇' : '🔊'}<\/button>
         <button class="ib ex" aria-label="Oyunlardan çık" style="display:none">✕<\/button>
@@ -1441,24 +1510,40 @@ class Game {
       clearTimeout(armT);
       armT = setTimeout(() => { if (this.dead) return; delete b.dataset.act; b.classList.remove('arm'); b.textContent = '✕'; }, 2600);
     });
-    this.el.view.addEventListener('click', () => { this.cam.fp = !this.cam.fp; this.el.view.textContent = this.cam.fp ? '🧍' : '👁️'; });
-    // düğmeler
-    this.el.btns.querySelectorAll('[data-b]').forEach((b) => {
-      const k = b.dataset.b;
-      b.addEventListener('pointerdown', (e) => {
-        e.preventDefault(); e.stopPropagation();
-        try { b.setPointerCapture(e.pointerId); } catch { /* yok */ }
+    this.el.view.addEventListener('click', () => { this.cam.fp = !this.cam.fp; this.el.view.setAttribute('aria-pressed',String(this.cam.fp)); });
+    // Her parmak yalnızca başladığı düğmeyi yönetir. Sürükleyip bırakarak iptal et.
+    this.el.btns.querySelectorAll('[data-b]').forEach(b=>{
+      const k=b.dataset.b;
+      const owns=e=>b.dataset.pointer===String(e.pointerId);
+      const inside=e=>{
+        const r=b.getBoundingClientRect();
+        return e.clientX>=r.left-10 && e.clientX<=r.right+10 && e.clientY>=r.top-10 && e.clientY<=r.bottom+10;
+      };
+      const release=e=>{
+        if (!owns(e)) return;
+        delete b.dataset.pointer;
+        b.classList.remove('on');
+        if (k==='jump') this.jumpHeld=false;
+        if (k==='dig') this.digging=false;
+        if (k==='put') { this.placing=false;this.preview=null; }
+        if (e.type==='pointerup' && inside(e) && this.playing()) {
+          if (k==='put') this.tryPut();
+          if (k==='tnt') this.tryTnt();
+        }
+      };
+      b.addEventListener('pointerdown',e=>{
+        e.preventDefault();
+        if (b.dataset.pointer || !this.playing()) return;
+        b.dataset.pointer=String(e.pointerId);
+        try { b.setPointerCapture(e.pointerId); } catch {}
         b.classList.add('on');
-        if (k === 'dig') this.digging = true;
-        else if (k === 'put') this.tryPut();
-        else if (k === 'tnt') this.tryTnt();
-        else if (k === 'jump') this.jumpHeld = true;
+        if (k==='jump') {this.jumpHeld=true; this.jumpBuffer=.14;}
+        if (k==='dig') this.digging=true;
+        if (k==='put') this.placing=true;
       });
-      const up = (e) => { b.classList.remove('on'); if (k === 'dig') this.digging = false; if (k === 'jump') this.jumpHeld = false; e.preventDefault(); };
-      b.addEventListener('pointerup', up);
-      b.addEventListener('pointercancel', up);
-      b.addEventListener('lostpointercapture', () => { b.classList.remove('on'); if (k === 'dig') this.digging = false; if (k === 'jump') this.jumpHeld = false; });
-      b.addEventListener('contextmenu', (e) => e.preventDefault());
+      b.addEventListener('pointermove',e=>{if (owns(e) && !inside(e)) release(e);});
+      for (const type of ['pointerup','pointercancel','lostpointercapture']) b.addEventListener(type,release);
+      b.addEventListener('contextmenu',e=>e.preventDefault());
     });
     this.el.bar.addEventListener('pointerdown', (e) => {
       const s = e.target.closest('.ba-slot');
@@ -1472,7 +1557,7 @@ class Game {
     const cv = this.el.cv;
     cv.addEventListener('contextmenu', (e) => e.preventDefault());
     cv.addEventListener('pointerdown', (e) => {
-      if (!this.playing()) { if (!this.look) this.look = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, mouse: e.pointerType === 'mouse', t: performance.now() }; return; }
+      if (!this.playing()) return;
       const r = this.el.wrap.getBoundingClientRect();
       const lx = e.clientX - r.left, ly = e.clientY - r.top;
       try { cv.setPointerCapture(e.pointerId); } catch { /* yok */ }
@@ -1498,6 +1583,7 @@ class Game {
         const R = 46, len = Math.hypot(dx, dy);
         if (len > R) { dx *= R / len; dy *= R / len; }
         j.x = dx / R; j.y = dy / R;
+        this.el.joy.classList.toggle('run',len>R*.94);
         this.el.knob.style.transform = `translate(${dx}px, ${dy}px)`;
         return;
       }
@@ -1533,6 +1619,8 @@ class Game {
       if (e.type === 'keydown') {
         if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
         this.keys.add(k);
+        if (e.repeat) return;
+        if (k===' ') this.jumpBuffer=.14;
         if (k >= '1' && k <= '6') { this.sel = +k - 1; this.renderBar(true); }
         if (k === 'v') this.el.view.click();
         if (k === 'f' || k === 'e') this.tryPut();
@@ -1571,7 +1659,7 @@ class Game {
   /* ---------- sunucudan gelen görünüm ---------- */
   update(root, ctx) {
     this.ctx = ctx;
-    if (root && root.dataset.ba !== '1') { root.dataset.ba = '1'; root.innerHTML = '<p class="py-16 text-center">⛏️<\/p>'; }
+    if (root && root.dataset.ba !== '1') { root.dataset.ba = '1'; root.innerHTML = '<p class="py-16 text-center">${icon("dig")}<\/p>'; }
     const v = ctx.view;
     const prev = this.view;
     this.view = v;
@@ -1740,7 +1828,7 @@ class Game {
       this.snd.play('go');
       this.el.msg.innerHTML = '<span class="big">KAZ! ⛏️<\/span>';
       setTimeout(() => { if (!this.dead && this.el.msg.textContent.includes('KAZ')) this.el.msg.innerHTML = ''; }, 1300);
-      this.hint(MAP_HINT[this.map | 0] || MAP_HINT[0], 7000);
+      this.hint('Sol tarafta yürü, sağda bak. Kazmaya basılı tut.', 3900);
     }
     if (v.phase === 'final') { this.snd.play('end'); this.digging = false; }
     if (v.phase === 'ready') this.hint('', 0);
@@ -2012,10 +2100,10 @@ class Game {
     const c = this.cam, p = this.me;
     const asp = (this.vw || 1) / (this.vh || 1);
     this.fovK = damp(this.fovK || 0, p && p.run && p.walk ? 1 : 0, 6, dt);
-    this.fov = this.opts.fov*Math.PI/180 + this.fovK * 0.07;
+    this.fov = this.opts.fov*Math.PI/180 + (this.reduced ? 0 : this.fovK * 0.04);
     const d = this.camDir();
     if (!p || this.view?.phase === 'ready') {
-      const a=this.time*.055+0.65;
+      const a=(this.reduced ? 0 : this.time*.055)+0.65;
       const radius=asp<1 ? 54 : 42;
       c.ex=32+Math.cos(a)*radius; c.ez=32+Math.sin(a)*radius;
       c.ey=(this.map===2||this.map===3 ? 37 : 27)+Math.sin(a*3)*1.3;
@@ -2027,7 +2115,7 @@ class Game {
     if (this.eyeY == null || Math.abs(this.eyeY - p.y) > 2.5) this.eyeY = p.y;
     this.eyeY = damp(this.eyeY, p.y, p.ground ? 14 : 30, dt);
     this.landK = Math.max(0, (this.landK || 0) - dt * 4.5);
-    const fpBob = c.fp && p.walk && p.ground ? Math.sin(p.ph * 2) * 0.04 : 0;
+    const fpBob = !this.reduced && c.fp && p.walk && p.ground ? Math.sin(p.ph * 2) * 0.04 : 0;
     const eye = [p.x, this.eyeY + EYE + fpBob - this.landK * 0.14, p.z];
     if (c.fp) {
       c.ex = eye[0]; c.ey = eye[1]; c.ez = eye[2];
@@ -2285,7 +2373,7 @@ class Game {
     if (this.view.phase!=='ready') { const hx = Math.floor(this.me ? this.me.x : c.ex), hy = Math.floor(this.me ? this.me.y + 1.6 : c.ey), hz = Math.floor(this.me ? this.me.z : c.ez); for (let y = hy + 1; y < H && cov < 6; y++) { const q = this.blk(hx, y, hz); if (isSolid(q) && q !== 6) cov += 1; } }
     this.dark = damp(this.dark || 0, clamp(cov / 3, 0, 1), 3, 0.016);
     const dk = this.dark;
-    if (this.shake > 0.004) { const k = this.shake; c.ex += (Math.random() - 0.5) * k; c.ey += (Math.random() - 0.5) * k; c.tx += (Math.random() - 0.5) * k; c.ty += (Math.random() - 0.5) * k; this.shake *= 0.86; }
+    if (!this.reduced && this.shake > 0.004) { const k = this.shake; c.ex += (Math.random() - 0.5) * k; c.ey += (Math.random() - 0.5) * k; c.tx += (Math.random() - 0.5) * k; c.ty += (Math.random() - 0.5) * k; this.shake *= 0.86; }
     M.look(mt.V, c.ex, c.ey, c.ez, c.tx, c.ty, c.tz);
     M.mul(mt.VP, mt.P, mt.V);
     const E = ENV[this.map | 0] || ENV[0];
@@ -2632,7 +2720,7 @@ class Game {
         ${podiumHTML(sb, ctx.me)}
         <div style="overflow-x:auto"><table class="ba-res"><tr><th><\/th><th style="text-align:left">Oyuncu<\/th><th>💎<\/th><th>🟢<\/th><th>🪙<\/th><th>🟠<\/th><th>⚫<\/th><th>🎁<\/th><th>Puan<\/th><\/tr>
         ${rs.map((r) => `<tr class="${r.id === ctx.me ? 'me' : ''}"><td>${medal(r.place)}<\/td><td class="n"><i style="background:${pcol(r.c)}"><\/i>${esc(r.nickname)}<\/td><td>${r.dia}<\/td><td>${r.emer}<\/td><td>${r.gold}<\/td><td>${r.iron}<\/td><td>${r.coal}<\/td><td>${r.chest}<\/td><td class="t">${r.total}<\/td><\/tr>`).join('')}<\/table><\/div>
-        ${v.most ? `<div class="best">⛏️ En çok kazan: <b>${esc(v.most.n)}<\/b> · ${v.most.v} blok<\/div>` : ''}
+        ${v.most ? `<div class="best">${icon("dig")} En çok kazan: <b>${esc(v.most.n)}<\/b> · ${v.most.v} blok<\/div>` : ''}
         ${ctx.isHost ? '<button class="kb btn" data-game-action="restart">Yeni ada 🔁<\/button><button class="kb alt btn" data-act="exit-game">← Oyunlara dön<\/button>' : `<p class="hint">Yeni adayı ${esc(ctx.hostName)} açacak.<\/p>`}
       <\/div>`;
     }
