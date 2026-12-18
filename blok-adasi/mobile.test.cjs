@@ -218,6 +218,21 @@ async function run(){
         return {id:3,x:b.x+b.width/2,y:b.y+b.height/2};
       };
       const a={x:95,y:281,id:1}, b={x:570,y:185,id:2}, dig=await center('[data-b="dig"]');
+      // A second contact in the walking zone must not steal the camera.
+      const extra={x:140,y:270,id:4};
+      const yaw=()=>page.evaluate(()=>window.__BA._dbg().G.cam.yaw);
+      await touch('touchStart',[a]);
+      const initial=await yaw();
+      await touch('touchStart',[a,extra]);
+      extra.x+=80;
+      await touch('touchMove',[a,extra]);
+      assert.equal(await yaw(),initial);
+      await touch('touchStart',[a,extra,b]);
+      b.x+=80;
+      await touch('touchMove',[a,extra,b]);
+      assert(Math.abs((await yaw())-initial+80*.0062*1.04)<1e-5);
+      await touch('touchCancel',[]);
+      b.x-=80;
       await touch('touchStart',[a]);
       await touch('touchStart',[a,b]);
       a.y-=53; b.x-=65;

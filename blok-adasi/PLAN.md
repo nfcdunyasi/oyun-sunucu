@@ -129,3 +129,10 @@ Pusula blok sayısını ayaktan, yönü gözden ölçüyordu. Ayak yerden 0,2 bl
 - Beş haritada 194814 + i × 17891231 (i=0…19) tohumlarıyla 13.160 yüzey konumu tarandı. Bir üst sırayı hedefleyen 589 örnekte yanlış yön sayısı 589’dan sıfıra düştü. Üç ayak yüksekliği ve dört hedef seviyesi için kalıcı test eklendi.
 - 1.200 başlangıçta sinyal alındı. Ek tohumlar dahil 1.040 bot puan kazandı. Kazma, hareket, 12 istemcili oda ve mobil Chromium testleri WebGL açık ve kapalı olarak geçti. WebKit ilk denemede lobi düğmesi görünür olmadan tıklamaya çalıştı. Tekrarı geçti. Mobil teste görünürlük beklemesi eklendikten sonra WebKit yine geçti.
 - Fiziksel telefon doğrulaması yapılmadı. Sıradaki iş yalnızca regresyonları ve doğrulanmış sorunları izlemek.
+
+## Sonraki kontrol — yürüyüş sırasında çoklu dokunma
+
+Yürüyüş kolu basılıyken aynı alanda başlayan ikinci dokunuş kamera kontrolünü alıyordu. Mobil Chromium’da varsayılan hassasiyette 80 piksel sürükleme ile soldaki ek temas 25,58° dönüşe yol açtı, sağdaki sürükleme 0° kaldı. Ek temas artık bakış kontrolünü almıyor. Tekrarda solda 0°, sağda 25,58° ölçüldü.
+
+- Chromium’da WebGL açık ve kapalı üç parmak testi, WebKit mobil kontrolleri, hareket, kazma ve 12 istemcili oda testleri geçti. Beş haritada yirmişer tohumla 1.200 başlangıcın tümü sinyal aldı. Ek tohumlarla birlikte 1.040 bot puan kazandı.
+- Fiziksel telefonda üç parmak davranışı doğrulanmadı. Sonraki çalışmalarda yalnızca regresyonları ve doğrulanmış eksikleri izle.

@@ -1813,7 +1813,9 @@ class Game {
       const r = this.el.wrap.getBoundingClientRect();
       const lx = e.clientX - r.left, ly = e.clientY - r.top;
       try { cv.setPointerCapture(e.pointerId); } catch { /* yok */ }
-      if (e.pointerType !== 'mouse' && lx < r.width * 0.42 && ly > r.height * 0.35 && !this.joy) {
+      if (e.pointerType !== 'mouse' && lx < r.width * 0.42 && ly > r.height * 0.35) {
+        // Yürüyüş alanındaki ikinci dokunuş sağ elin bakış kontrolünü almasın.
+        if (this.joy) return;
         this.joy = { id: e.pointerId, bx: e.clientX, by: e.clientY, x: 0, y: 0 };
         this.el.joy.classList.remove('run');
         this.el.joy.style.display = 'block';
