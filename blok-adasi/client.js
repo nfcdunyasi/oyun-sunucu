@@ -864,7 +864,7 @@ varying vec2 vT;
 varying vec3 vP,vShadow;
 varying vec3 vLight;
 uniform sampler2D uTex,uShd;
-uniform vec3 uFog,uLight,uTint,uShdK,uCam,uSun,uSky;
+uniform vec3 uFog,uLight,uTint,uShdK,uCam,uSun,uSky,uShallow,uDeep;
 uniform vec2 uFogR;
 uniform float uAlpha,uCut,uTime,uWater,uDetail;
 uniform vec4 uLamp;
@@ -910,7 +910,7 @@ void main(){
     float fr=pow(1.-clamp(abs(dot(n,ray)),0.,1.),3.);
     float sparkle=pow(max(dot(refl,uSun),0.),84.)*sun;
     float depth=clamp(ao,0.,1.);
-    vec3 body=mix(vec3(.09,.78,.75),vec3(.015,.29,.55),depth);
+    vec3 body=mix(uShallow,uDeep,depth);
     c=mix(body*daylight,mix(uFog,uSky,clamp(refl.y,0.,1.)),.19+.68*fr);
     float ripple=sin((p.x+p.y)*9.+a*3.+b+uTime*2.);
     c+=vec3(1.,.94,.73)*sparkle*1.55+.024*(a+b+ripple);
@@ -1271,11 +1271,11 @@ const SUN = new Float32Array(norm3([0.75, 0.82, 0.35]));
 const SKY_TOP = hexRGB('#4aa3f5'), SKY_HOR = hexRGB('#cfeaff'), FOG = new Float32Array(hexRGB('#bfe2ff'));
 // haritaya göre gök, sis, güneş, blok ışığı, bulut tonu
 const ENV = [
-  { top: SKY_TOP, hor: SKY_HOR, fog: FOG, sunC: [1.2, 1.12, 1.0], light: [1.04, 1.02, 0.97], cloud: [1, 1, 1] },
-  { top: hexRGB('#3d8be0'), hor: hexRGB('#ffe2b0'), fog: new Float32Array(hexRGB('#f1d9aa')), sunC: [1.32, 1.16, 0.92], light: [1.1, 1.03, 0.9], cloud: [1, 0.97, 0.9] },
-  { top: hexRGB('#7aa6d8'), hor: hexRGB('#e8f0fa'), fog: new Float32Array(hexRGB('#e1eaf4')), sunC: [1.08, 1.12, 1.22], light: [0.98, 1.02, 1.1], cloud: [0.96, 0.98, 1.02] },
-  { top: hexRGB('#3a2838'), hor: hexRGB('#e57a48'), fog: new Float32Array(hexRGB('#7e4c40')), sunC: [1.25, 0.86, 0.66], light: [1.08, 0.93, 0.84], cloud: [0.42, 0.36, 0.36] },
-  { top: hexRGB('#2c9cf2'), hor: hexRGB('#c4f4ff'), fog: new Float32Array(hexRGB('#bdf1ff')), sunC: [1.22, 1.14, 1.0], light: [1.05, 1.03, 0.97], cloud: [1, 1, 1] }
+  { shallow: hexRGB('#17c7bf'), deep: hexRGB('#044a8c'), top: SKY_TOP, hor: SKY_HOR, fog: FOG, sunC: [1.2, 1.12, 1.0], light: [1.04, 1.02, 0.97], cloud: [1, 1, 1] },
+  { shallow: hexRGB('#45d6a2'), deep: hexRGB('#106d71'), top: hexRGB('#3d8be0'), hor: hexRGB('#ffe2b0'), fog: new Float32Array(hexRGB('#f1d9aa')), sunC: [1.32, 1.16, 0.92], light: [1.1, 1.03, 0.9], cloud: [1, 0.97, 0.9] },
+  { shallow: hexRGB('#88c8fa'), deep: hexRGB('#254d99'), top: hexRGB('#7aa6d8'), hor: hexRGB('#e8f0fa'), fog: new Float32Array(hexRGB('#e1eaf4')), sunC: [1.08, 1.12, 1.22], light: [0.98, 1.02, 1.1], cloud: [0.96, 0.98, 1.02] },
+  { shallow: hexRGB('#748396'), deep: hexRGB('#29213f'), top: hexRGB('#3a2838'), hor: hexRGB('#e57a48'), fog: new Float32Array(hexRGB('#7e4c40')), sunC: [1.25, 0.86, 0.66], light: [1.08, 0.93, 0.84], cloud: [0.42, 0.36, 0.36] },
+  { shallow: hexRGB('#18f5dd'), deep: hexRGB('#0357b4'), top: hexRGB('#2c9cf2'), hor: hexRGB('#c4f4ff'), fog: new Float32Array(hexRGB('#bdf1ff')), sunC: [1.22, 1.14, 1.0], light: [1.05, 1.03, 0.97], cloud: [1, 1, 1] }
 ];
 ENV.forEach((e) => { e.cloudT = new Float32Array(e.cloud); e.day = Object.assign({}, DAY, { sunC: e.sunC }); });
 const PW = 0.3, PH = 1.78, EYE = 1.6;
@@ -1544,7 +1544,10 @@ class Game {
         }
         if (water<t) {
           const q = Math.min(0.9,0.38+(t-water)*0.09);
-          red=lerp(red,13,q); green=lerp(green,145,q); blue=lerp(blue,186,q);
+          const depth=Math.min(1,.16+(t-water)*.12), a=env.shallow, b=env.deep;
+          red=lerp(red,255*lerp(a[0],b[0],depth),q);
+          green=lerp(green,255*lerp(a[1],b[1],depth),q);
+          blue=lerp(blue,255*lerp(a[2],b[2],depth),q);
         }
         this.depth[i]=t;
         data[4*i]=red; data[4*i+1]=green; data[4*i+2]=blue; data[4*i+3]=255;
@@ -2535,8 +2538,16 @@ class Game {
   // Karlı Dağ'da kar yağar, Volkan Adası'nda magmadan közler yükselir (kameranın çevresinde)
   ambient(dt) {
     const m = this.map | 0, c = this.cam, A = this.amb || (this.amb = []);
-    if (!this.X || !this.wb || (m !== 2 && m !== 3)) { if (A.length) this.amb = []; return; }
+    if (!this.X || !this.wb || this.reduced || (m !== 2 && m !== 3)) {
+      A.length=0; this.ambT=0; return;
+    }
     if (m === 2) {
+      // Kamera üzerindeki güncel blokları kontrol et. Kazılan çatılar karı kesmesin.
+      const x=Math.floor(c.ex), z=Math.floor(c.ez);
+      for(let y=Math.floor(c.ey);y<H;y++){
+        const block=this.blk(x,y,z);
+        if(block===10 || isSolid(block)){ A.length=0; this.ambT=0; return; }
+      }
       this.ambT = (this.ambT || 0) + dt * 34;
       while (this.ambT > 1) {
         this.ambT -= 1;
@@ -2559,7 +2570,8 @@ class Game {
       q.y += q.vy * dt;
       q.z += Math.cos(this.time * 1.1 + q.ph) * 0.3 * dt;
       q.life -= dt;
-      if (q.t === 34 && isSolid(this.blk(Math.floor(q.x), Math.floor(q.y), Math.floor(q.z)))) q.life = 0;
+      const block=this.blk(Math.floor(q.x),Math.floor(q.y),Math.floor(q.z));
+      if (block===10 || isSolid(block)) q.life=0;
     }
     this.amb = A.filter((q) => q.life > 0 && q.y > -2);
   }
@@ -2710,6 +2722,8 @@ class Game {
     gl.uniform3fv(u.uSun,SUN);
     gl.uniform3fv(u.uAim,norm3([c.tx-c.ex,c.ty-c.ey,c.tz-c.ez]));
     gl.uniform3fv(u.uSky,E.top);
+    gl.uniform3fv(u.uShallow,E.shallow);
+    gl.uniform3fv(u.uDeep,E.deep);
     gl.uniform1f(u.uDetail,this.level>=3?1:0);
     gl.uniform1f(u.uWater,0);
     gl.uniformMatrix4fv(u.uVP, false, mt.VP);

@@ -52,10 +52,55 @@ async function run(){
       // Open the roof without touching the original height map.
       for(let y=20;y<=27;y++)g.wb[index(y,Math.floor(g.me.z))]=0;
       for(let i=0;i<60;i++)g.stepLight(1/60);
-      return {gl:!!gl,surface,cave,near,far,adaptation,open:g.dark};
+      const open=g.dark;
+      // Same pool, camera and light for each biome. Sample the water above stone.
+      g.wb.fill(0);
+      g.hgt.fill(16);
+      Object.assign(g.cam,{ey:21,ty:16,ez:4,tz:5,fp:false});
+      for(let z=0;z<8;z++)for(let x=0;x<8;x++){
+        g.wb[(16*64+z)*64+x]=3;
+        g.wb[(17*64+z)*64+x]=10;
+      }
+      g.dirty.add(0);g.flushMesh();
+      const pools=[];
+      for(g.map=0;g.map<5;g.map++){
+        if(gl)g.draw();else g.drawCPU();
+        const {width,height}=gl?g.el.cv:g.cpu.canvas;
+        const x=width>>1,y=height>>1,offset=(y*width+x)*4;
+        const pixel=gl?new Uint8Array(4):g.image.data.subarray(offset,offset+4);
+        if(gl)gl.readPixels(x,y,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+        pools.push(Array.from(pixel.slice(0,3)));
+      }
+      g.wb.fill(0);
+      g.map=2;g.amb=[];g.ambT=0;g.reduced=false;
+      for(let i=0;i<60;i++)g.ambient(1/60);
+      const snow=g.amb.length;
+      g.reduced=true;g.ambient(1/20);
+      const reduced=g.amb.length;
+      g.reduced=false;g.dark=1;g.cam.ey=4;
+      g.wb[index(15,4)]=3;
+      for(let i=0;i<60;i++)g.ambient(1/60);
+      const underground=g.amb.length;
+      g.wb[index(15,4)]=0;
+      g.ambient(.05);
+      const reopened=g.amb.length;
+      g.map=3;g.amb=[];g.ambT=0;
+      g.magTop=[index(5,4)];g.wb[g.magTop[0]]=38;
+      for(let i=0;i<30;i++)g.ambient(1/60);
+      const sparks=g.amb.length;
+      g.reduced=true;g.ambient(.05);
+      return {gl:!!gl,surface,cave,near,far,adaptation,open,pools,snow,reduced,underground,
+        reopened,sparks,reducedSparks:g.amb.length};
     });
     console.log(JSON.stringify(result));
     assert.equal(result.gl,!cpu);
+    assert.equal(new Set(result.pools.map(String)).size,5);
+    assert(result.pools[2][2]>result.pools[2][1],'cold blue mountain water');
+    assert(result.pools[4][1]>result.pools[3][1]+20,'brighter tropical shallows');
+    if(!cpu)assert(result.snow>0 && result.reopened>0 && result.sparks>0);
+    assert.equal(result.reducedSparks,0);
+    assert.equal(result.reduced,0);
+    assert.equal(result.underground,0);
     const {surface,cave,near,far,adaptation,open}=result;
     const [stone,...ores]=cave;
     assert(surface[1]>stone[1]+5,'roof reduces daylight');

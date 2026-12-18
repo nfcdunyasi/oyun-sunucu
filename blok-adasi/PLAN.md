@@ -1,12 +1,12 @@
 # Blok Adası geliştirme planı
 
-Sıradaki çalışma 5. aşama. Beş haritanın görsel detaylarını ve atmosferini mobil tarayıcıda karşılaştır. Madenlerin ve kontrollerin görünürlüğünü koru. Puan, kazma süresi ve harita üretimi kurallarını koru.
+Sıradaki çalışma 6. aşama. Kazma seslerini, mağara yankılarını ve çevresel ses geçişlerini mobil tarayıcıda sınayarak doğrulanmış eksikleri gider.
 
 1. **Tamamlandı.** Kazma animasyonları, blok çatlama efektleri, parçacıklar ve titreşim.
 2. **Tamamlandı.** Mağara aydınlatması, parlayan madenler ve gelişmiş ışıklandırma.
 3. **Tamamlandı.** Kamera akıcılığı, zıplama, yürüme ve dokunmatik hassasiyet.
 4. **Tamamlandı.** Maden dağılımı ve oyuncular arasındaki rekabet dengesi.
-5. Haritaların görsel detayları ve atmosferi.
+5. **Tamamlandı.** Haritaların görsel detayları ve atmosferi.
 6. Kazma sesleri, mağara yankıları ve çevresel sesler.
 7. Düşük donanımlı telefonlarda kare hızı ve pil optimizasyonu.
 8. Çok oyunculu senkronizasyon ve bağlantı kopması testleri.
@@ -56,5 +56,14 @@ Yön kolunun merkezinden çıkış kademeli hâle geldi. Koşmaya başlama ve y�
 İlk puan ayrı bir simülasyonda, hareketsiz oda sahibi ve dört botla ölçüldü. 400 botun tümü puan aldı. Volkan Adası ve Takımadalar’da medyan süre biraz uzadı. Botlar pusuladan bağımsız hedef seçtiği için insan oyuncuların rekabet dengesi ayrıca değerlendirilmelidir.
 
 Ek 250 dünyada (her haritada i=0…49 için test girdisi 706551124 + i × 17371991) 3.000 başlangıcın tamamı sinyal aldı. Aynı hedefe yönelen ek oyuncu sayısı 304’ten 50’ye düştü. Hareket, kazma, oda, mobil Chromium, WebKit ve WebGL’siz mod testleri geçti. Fiziksel telefon testi yapılmadı.
+
+## 5. aşama sonuçları
+
+Beş haritanın sığ ve derin su renkleri ayrıldı. Aynı taş tabanlı havuzun merkezinde WebGL kapalıyken önceden her haritada RGB (77, 139, 161) ölçülüyordu. Şimdi Yeşil Ada, Çöl Vahası, Karlı Dağ, Volkan Adası ve Takımadalar sırasıyla (79, 148, 156), (97, 158, 143), (122, 149, 178), (116, 119, 132) ve (80, 165, 172) verdi. WebGL ile de beş ayrı renk ölçüldü.
+
+Kamera kapalı alandayken kar duruyor. WebGL denemesinde yer altındaki parçacık sayısı 35’ten sıfıra indi. Tavan bloğu kaldırılınca kar geri geldi. Azaltılmış hareket açıkken kar ve volkan kıvılcımları durdu. Suya veya katı bloğa ulaşan parçacıklar siliniyor.
+
+- Mobil Chromium, WebGL’siz Chromium ve WebKit ile ışık, maden görünürlüğü ve mobil oyun testleri geçti. Ara denemede WebKit lobide zaman aşımına uğradı. Son ışık testi WebKit’te iki kez geçti. Fiziksel telefonlarda renk ve performans doğrulanmadı.
+- Hareket, kazma ve 12 istemcili oda kontrolleri geçti. Beş haritada yirmişer tohumla 1.200 başlangıcın tamamında sinyal vardı. 400 botun tamamı puan aldı. İlk puan medyanları 10,08–13,16 saniye aralığında kaldı.
 
 Her aşamadan sonra bu dosyaya ölçümleri, açık kalan konuları ve sıradaki işi ekle. Dokuzuncu aşamadan sonra düzenli kalite kontrollerini sürdür. Canlı siteyi ve diğer oyunları değiştirme.
