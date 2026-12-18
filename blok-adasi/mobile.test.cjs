@@ -115,6 +115,38 @@ async function run(){
     for(const [width,height] of [[320,568],[390,844],[568,320],[667,375],[844,390]]){
       await page.setViewportSize({width,height});
       await page.waitForFunction(w=>document.querySelector('#ky').clientWidth===w,width);
+      // Dispatch synchronously so movement, cancellation and tiny drags can
+      // also be checked on WebKit without relying on Chromium's touch driver.
+      const gestures=await page.evaluate(()=>{
+        const g=window.__BA._dbg().G, cv=g.el.cv;
+        const send=(type,x,y,target=cv)=>target.dispatchEvent(new PointerEvent(type,{
+          bubbles:true,cancelable:true,pointerType:'touch',pointerId:91,clientX:x,clientY:y
+        }));
+        const x=Math.round(innerWidth*.6),y=Math.round(innerHeight*.5);
+        const yaw=g.cam.yaw, pitch=g.cam.pitch;
+        send('pointerdown',x,y);
+        send('pointermove',x+1,y+1);
+        const stable=yaw===g.cam.yaw && pitch===g.cam.pitch;
+        send('pointermove',x+40,y);
+        const turn=yaw-g.cam.yaw;
+        send('pointermove',x,y);
+        send('pointerup',x,y);
+        send('pointerdown',70,y);
+        const states=[5,42,45,42,37].map(d=>{
+          send('pointermove',70,y-d);
+          return [g.joy.y, g.joy.run];
+        });
+        send('pointercancel',70,y-37);
+        const jump=g.el.btns.querySelector('[data-b="jump"]');
+        send('pointerdown',x,y,jump);
+        const buffered=g.jumpBuffer>0;
+        send('pointercancel',x,y,jump);
+        return {stable,turn,states,buffered,clean:!g.jumpBuffer&&!g.jumpHeld&&!g.joy&&!g.look};
+      });
+      assert(gestures.stable && gestures.buffered && gestures.clean);
+      assert(Math.abs(gestures.turn-40*.0062*1.04)<1e-6);
+      assert(gestures.states[0][0]===0);
+      assert.deepEqual(gestures.states.map(s=>s[1]),[false,false,true,true,false]);
       const collisions=await page.evaluate(()=>{
         // Stress the widest compass labels alongside another player's score.
         const det=document.querySelector('.ba-det'), lb=document.querySelector('.ba-lb');

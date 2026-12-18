@@ -1280,6 +1280,31 @@ const ENV = [
 ENV.forEach((e) => { e.cloudT = new Float32Array(e.cloud); e.day = Object.assign({}, DAY, { sunC: e.sunC }); });
 const PW = 0.3, PH = 1.78, EYE = 1.6;
 
+// Parmak merkezdeyken kaymayı önle. Koşuyu bırakma eşiği biraz daha içeride.
+function moveStick(j,dx,dy) {
+  const radius=46, distance=Math.hypot(dx,dy);
+  const travel=Math.min(1,distance/radius);
+  const strength=Math.max(0,(travel-.12)/.88);
+  const scale=distance ? strength/distance : 0;
+  j.x=dx*scale;
+  j.y=dy*scale;
+  j.run=travel>(j.run ? .86 : .94);
+  const knob=distance ? travel*34/distance : 0;
+  j.knobX=dx*knob;
+  j.knobY=dy*knob;
+}
+
+// Sarsıntıyı görüş ekseni çevresinde uygula. Ekran merkezi ve kazma ışını sabit kalır.
+function rollView(view,angle) {
+  if (!angle) return;
+  const c=Math.cos(angle),s=Math.sin(angle);
+  for(let i=0;i<16;i+=4){
+    const x=view[i],y=view[i+1];
+    view[i]=c*x-s*y;
+    view[i+1]=s*x+c*y;
+  }
+}
+
 const icons = {
   dig:'M4 19 15 8l2 2L6 21H4Zm3-15c6-2 14 5 13 13l-3-5-6-6Z',
   put:'M3 7l9-5 9 5v10l-9 5-9-5ZM3 7l9 5 9-5m-9 5v10M8 4l9 5',
@@ -1686,7 +1711,10 @@ class Game {
         if (!owns(e)) return;
         delete b.dataset.pointer;
         b.classList.remove('on');
-        if (k==='jump') this.jumpHeld=false;
+        if (k==='jump') {
+          this.jumpHeld=false;
+          if (e.type!=='pointerup' || !inside(e)) this.jumpBuffer=0;
+        }
         if (k==='dig') this.digging=false;
         if (k==='put') { this.placing=false;this.preview=null; }
         if (e.type==='pointerup' && inside(e) && this.playing()) {
@@ -1726,6 +1754,7 @@ class Game {
       try { cv.setPointerCapture(e.pointerId); } catch { /* yok */ }
       if (e.pointerType !== 'mouse' && lx < r.width * 0.42 && ly > r.height * 0.35 && !this.joy) {
         this.joy = { id: e.pointerId, bx: e.clientX, by: e.clientY, x: 0, y: 0 };
+        this.el.joy.classList.remove('run');
         this.el.joy.style.display = 'block';
         this.el.joy.style.transform = `translate(${lx}px, ${ly}px)`;
         this.el.knob.style.transform = '';
@@ -1742,16 +1771,17 @@ class Game {
     cv.addEventListener('pointermove', (e) => {
       const j = this.joy;
       if (j && j.id === e.pointerId) {
-        let dx = e.clientX - j.bx, dy = e.clientY - j.by;
-        const R = 46, len = Math.hypot(dx, dy);
-        if (len > R) { dx *= R / len; dy *= R / len; }
-        j.x = dx / R; j.y = dy / R;
-        this.el.joy.classList.toggle('run',len>R*.94);
-        this.el.knob.style.transform = `translate(${dx}px, ${dy}px)`;
+        moveStick(j,e.clientX-j.bx,e.clientY-j.by);
+        this.el.joy.classList.toggle('run',j.run);
+        this.el.knob.style.transform = `translate(${j.knobX}px, ${j.knobY}px)`;
         return;
       }
       const L = this.look;
       if (L && L.id === e.pointerId) {
+        if (!L.mouse && !L.moved) {
+          if (Math.hypot(e.clientX-L.sx,e.clientY-L.sy)<=2) return;
+          L.moved=true;
+        }
         const dx = e.clientX - L.x, dy = e.clientY - L.y;
         L.x = e.clientX; L.y = e.clientY;
         if (Math.hypot(e.clientX - L.sx, e.clientY - L.sy) > 7) this.mouseDig = false;
@@ -1864,6 +1894,7 @@ class Game {
     this.onBlur();
     this.parts = []; this.booms = []; this.fuses = [];
     this.dugOnce=false;this.swimHint=false;this.sel=0;
+    this.shake=0; this.roll=0; this.landK=0; this.fovK=0;
     this.eyeY = null; this.dark = 0; this.evFirstEdits = true;
     this.seed = v.seed;
     this.map = v.map | 0;
@@ -2186,7 +2217,6 @@ class Game {
     if (k.has('a') || k.has('arrowleft')) fx -= 1;
     if (k.has('d') || k.has('arrowright')) fx += 1;
     const ln = Math.hypot(fx, fz);
-    if (ln<.12) fx=fz=0;
     if (ln > 1) { fx /= ln; fz /= ln; }
     const yaw = this.cam.yaw, sy = Math.sin(yaw), cy = Math.cos(yaw);
     const wx = sy * fz - cy * fx, wz = cy * fz + sy * fx;
@@ -2196,10 +2226,10 @@ class Game {
     if (inW && !p.water && !this.swimHint && this.view && this.view.phase === 'play') { this.swimHint = true; this.hint('Suda 🏊 kendiliğinden yüzeye çıkarsın. Kıyıya doğru yürü, kenara gelince tırmanırsın. ⤒ yukarı, aşağı bakıp ilerle: dal.', 5200); }
     p.water = inW;
     p.jumpCd = Math.max(0, (p.jumpCd || 0) - dt);
-    const run = !inW && !this.digging && ((this.joy && ln > 0.94) || k.has('shift')) && ln > 0.5;
+    const run = !inW && !this.digging && (this.joy?.run || k.has('shift')) && ln > 0.5;
     const spd = (inW ? 2.6 : run ? 5.7 : 4.3) * (this.digging && p.ground ? 0.55 : 1);
     const onIce = p.ground && this.blk(Math.floor(p.x), Math.floor(p.y - 0.5), Math.floor(p.z)) === 35;
-    const fr = onIce ? 2.2 : p.ground || inW ? 14 : 4;
+    const fr = onIce ? 2.2 : p.ground && !inW && !ln ? 25 : p.ground || inW ? 14 : 4;
     p.vx = damp(p.vx, wx * spd, fr, dt);
     p.vz = damp(p.vz, wz * spd, fr, dt);
     const jump = this.jumpHeld || k.has(' ') || this.jumpBuffer>0;
@@ -2225,10 +2255,19 @@ class Game {
       p.coy = p.ground ? 0.12 : Math.max(0, (p.coy || 0) - dt);
       if (jump && (p.ground || p.coy > 0) && !(p.jumpCd > 0)) { this.jumpBuffer=0; p.vy = 8.6; p.ground = false; p.coy = 0; p.jumpCd = 0.22; this.snd.play('jump', 'dirt', 0.6); }
     }
-    // kendiliğinden zıplama: önünde tek blokluk basamak varsa
-    if (p.ground && !inW && Math.hypot(p.vx, p.vz) > 1) {
-      const ax = p.x + Math.sign(p.vx) * (PW + 0.12) * (Math.abs(p.vx) > 0.3 ? 1 : 0), az = p.z + Math.sign(p.vz) * (PW + 0.12) * (Math.abs(p.vz) > 0.3 ? 1 : 0);
-      if (this.hitsAt(ax, p.y + 0.05, az) && !this.hitsAt(ax, p.y + 1.05, az) && !this.hitsAt(p.x, p.y + 1.05, p.z)) { p.vy = 8.0; p.ground = false; }
+    // Yalnız oyuncunun yöneldiği basamağa sıçra. Bırakılan kolun ataleti
+    // ve duvar boyunca yürürken küçük yan sapmalar sıçrama başlatmasın.
+    if (p.ground && !inW && ln>.23 && Math.hypot(p.vx,p.vz)>1) {
+      const magnitude=Math.hypot(wx,wz);
+      const ahead=(PW+.12)/magnitude;
+      const ax=p.x+(Math.abs(wx)>.2*magnitude ? wx*ahead : 0);
+      const az=p.z+(Math.abs(wz)>.2*magnitude ? wz*ahead : 0);
+      if (this.hitsAt(ax,p.y+.05,az) && !this.hitsAt(ax,p.y+1.05,az) && !this.hitsAt(p.x,p.y+1.05,p.z)) {
+        p.vy=8;
+        p.ground=false;
+        p.coy=0;
+        p.jumpCd=.22;
+      }
     }
     if (inW && !p.climb && ln > 0.25 && !(p.hopT > 0)) {
       const dl = Math.hypot(wx, wz) || 1, dx = wx / dl, dz = wz / dl;
@@ -2318,6 +2357,8 @@ class Game {
   /* ---------- kamera + hedef ---------- */
   camDir() { const c = this.cam; return [Math.sin(c.yaw) * Math.cos(c.pitch), Math.sin(c.pitch), Math.cos(c.yaw) * Math.cos(c.pitch)]; }
   stepCam(dt) {
+    this.shake=this.reduced ? 0 : (this.shake||0)*Math.exp(-9*dt);
+    this.roll=this.shake>.004 ? Math.sin(this.time*38)*this.shake*.07 : 0;
     const c = this.cam, p = this.me;
     const asp = (this.vw || 1) / (this.vh || 1);
     this.fovK = damp(this.fovK || 0, p && p.run && p.walk ? 1 : 0, 6, dt);
@@ -2337,7 +2378,7 @@ class Game {
     this.eyeY = damp(this.eyeY, p.y, p.ground ? 14 : 30, dt);
     this.landK = Math.max(0, (this.landK || 0) - dt * 4.5);
     const fpBob = !this.reduced && c.fp && p.walk && p.ground ? Math.sin(p.ph * 2) * 0.04 : 0;
-    const eye = [p.x, this.eyeY + EYE + fpBob - this.landK * 0.14, p.z];
+    const eye = [p.x, this.eyeY + EYE + fpBob - (this.reduced ? 0 : this.landK * 0.14), p.z];
     if (c.fp) {
       c.ex = eye[0]; c.ey = eye[1]; c.ez = eye[2];
     } else {
@@ -2615,8 +2656,8 @@ class Game {
     const c = this.cam, mt = this.mats;
     M.persp(mt.P, this.fov || 1, asp, 0.06, 220);
     const dk = this.dark;
-    if (!this.reduced && this.shake > 0.004) { const k = this.shake; c.ex += (Math.random() - 0.5) * k; c.ey += (Math.random() - 0.5) * k; c.tx += (Math.random() - 0.5) * k; c.ty += (Math.random() - 0.5) * k; this.shake *= 0.86; }
     M.look(mt.V, c.ex, c.ey, c.ez, c.tx, c.ty, c.tz);
+    rollView(mt.V,this.roll);
     M.mul(mt.VP, mt.P, mt.V);
     const E = ENV[this.map | 0] || ENV[0];
     const F = { VP: mt.VP, V: mt.V, fov: this.fov || 1, asp, shift: 0, cx: c.ex, cy: c.ey, cz: c.ez, sun: SUN, fog: E.fog, top: E.top, hor: E.hor, sunVis: SUN, lx: 0, ly: -200, lz: 0, lampC: [0, 0, 0] };
