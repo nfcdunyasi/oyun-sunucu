@@ -2,6 +2,12 @@
 
 Oyun sunucusunu proje kökünde `npm install` ve `npm start` ile çalıştır. Tarayıcıda `http://localhost:3000/oyun/` adresinden bir oda kurup **Blok Adası** seç. Sunucu `client.js` içeriğini başlarken okur. İstemci değişikliklerinden sonra sunucuyu yeniden başlat.
 
+## Puan yarışı
+
+Süre bitmeden madenleri bulup kazarak en yüksek puanı topla. Kömür 1, demir 2, altın 4, zümrüt 7 ve elmas 12 puan kazandırır. Sandık 5 puan ve envanterde yer varsa iki dinamit verir. Taş, toprak ve odun puan getirmez. Puan eşitliğinde sunucu önce elmas sayısını, ardından kazılan blok sayısını karşılaştırır.
+
+Pusula, 15 blok içinde yakındaki madenlere yönelir. Benzer uzaklıktaki madenler arasında daha değerli olanı seçmeye çalışır. Maden kalmadığında yakındaki sandıkları gösterir. Oku yukarı çevirip ilerle. “5 blok · 3 aşağı” hedefin yatayda beş blok ötede, ayak seviyenden üç blok aşağıda olduğunu gösterir. “Altında” yazdığında sağ tarafta parmağını aşağı sürükle ve kazma düğmesini basılı tut. Bir damar kazıldıkça pusula yeni hedef seçer. Tur sonundaki döküm, sunucunun onayladığı puanları gösterir.
+
 ## Tur akışı
 
 - Oda sahibi haritayı ve 3, 5 veya 8 dakikalık süreyi seçer. İlk harita Yeşil Ada. Sırayla seçeneği her yeni turda haritayı değiştirir.
@@ -17,7 +23,9 @@ Sunucu dosyasında pek çok oyunun kodu tek satırda paketli. Başka bir dal da 
 
 ## Tekrarlanabilir testler
 
-Yerel test sunucusunu çalışır durumda tut. Test araçları geliştirme içindir ve sunucunun çalışma bağımlılıklarına eklenmez.
+Sunucu başlatmadan `node blok-adasi/mining.test.cjs` çalıştırılabilir. Bu test beş haritada yirmişer farklı dünyayı, her birinde on iki başlangıç konumunu tarar. Ayrıca aynı bloğu iki test oyuncusu kazmaya çalışınca puanın bir kere verildiğini ve sonuca doğru aktarıldığını kontrol eder. Puan kontrolünde oyuncular blokların yakınına taşınır. Bu bir yürüme veya yol bulma testi değildir.
+
+Aşağıdaki testler için yerel test sunucusunu çalışır durumda tut. Test araçları geliştirme içindir ve sunucunun çalışma bağımlılıklarına eklenmez.
 
 ```sh
 npm install --no-save --package-lock=false playwright@1.62.1 socket.io-client@4.8.4

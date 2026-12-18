@@ -69,6 +69,9 @@ async function run(){
     }
     await tap('[data-ba="go"]');
     await page.waitForFunction(()=>window.__BA._dbg().G.playing());
+    await page.locator('.ba-det.on').waitFor();
+    await page.locator('.ba-lb .me').waitFor({state:'attached'});
+    assert((await page.locator('.ba-det b').innerText()).length>0);
     console.log('play');
     await tap('.ba-gear');
     await page.locator('.sheet').waitFor();
@@ -88,7 +91,16 @@ async function run(){
       await page.setViewportSize({width,height});
       await page.waitForFunction(w=>document.querySelector('#ky').clientWidth===w,width);
       const collisions=await page.evaluate(()=>{
-        const rects=[...document.querySelectorAll('.ba-b,.ba-bar,.ba-view,.ba-gear,.hud .ib,.hud .tm,.hud .pos')].filter(e=>e.offsetWidth);
+        // Stress the widest compass labels alongside another player's score.
+        const det=document.querySelector('.ba-det'), lb=document.querySelector('.ba-lb');
+        const saved=[...det.childNodes];
+        const example=lb.firstElementChild.cloneNode(true);
+        example.className='';
+        example.querySelector('span').textContent='UzunOyuncuAdı';
+        example.querySelector('b').textContent='123';
+        lb.prepend(example);
+        det.innerHTML='<i>➤</i><b>Zümrüt +7</b><span>14 blok · Aynı seviye</span>';
+        const rects=[...document.querySelectorAll('.ba-b,.ba-bar,.ba-view,.ba-gear,.ba-det,.hud .ib,.hud .tm,.hud .pos,.ba-lb div')].filter(e=>e.offsetWidth);
         const bad=[];
         rects.forEach((el,i)=>{
           const r=el.getBoundingClientRect();
@@ -98,6 +110,8 @@ async function run(){
             if(s.left<r.right-1&&s.right>r.left+1&&s.top<r.bottom-1&&s.bottom>r.top+1)bad.push([el.className,prev.className]);
           }
         });
+        example.remove();
+        det.replaceChildren(...saved);
         return bad;
       });
       if(width===320 || width===568 || width===844) await snap('game'+width);
@@ -142,6 +156,8 @@ async function run(){
     }
     await page.evaluate(()=>window.__BA._dbg().G.ctx.send('end',{}));
     await page.waitForFunction(()=>window.__BA._dbg().G.view.phase==='final');
+    await page.locator('.mine-score').waitFor();
+    assert.doesNotMatch(await page.locator('.card .tt').innerText(),/kazandı/);
     await tap('[data-game-action="restart"]');
     await waitLoaded();
     await tap('[aria-label="Lobiye dön"]');

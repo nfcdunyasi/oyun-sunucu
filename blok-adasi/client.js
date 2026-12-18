@@ -386,13 +386,50 @@ const hides = (t) => isSolid(t) && t !== 6;             // arkasındaki yüzü t
 const mat = (t) => (t === 3 || t === 7 || t === 8 || t === 9 || t === 15 || t === 17 || t === 18 || t === 19 || t === 35 || t === 36 || t === 38 || t === 39 || t === 40 ? 'stone' : t === 5 || t === 14 || t === 16 ? 'wood' : t === 6 || t === 37 || isPlant(t) ? 'leaf' : t === 34 ? 'snow' : t===4 ? 'sand' : t >= 20 ? 'block' : 'dirt');
 const I = (x, y, z) => (y * D + z) * W + x;
 
+// Yalnız puan veren blokları bir kez dizine al. Kazılınca veya dinamit
+// patlayınca bu dizin de aynı düzenleme akışı üzerinden güncellenir.
+function oreIndex(blocks) {
+  const sites=new Set();
+  for (let i=0;i<blocks.length;i++) if (PTS[blocks[i]]) sites.add(i);
+  return sites;
+}
+
+function findSignal(blocks,sites,p,previous) {
+  // Benzer uzaklıkta daha değerli madeni yeğle. Hedefin titrememesi
+  // için önceki bloğa küçük bir avantaj ver.
+  const eye=p.y+1.5;
+  let best=null, cost=Infinity;
+  for (const i of sites) {
+    const type=blocks[i];
+    if (!PTS[type]) continue;
+    const dx=i%W+.5-p.x, dz=Math.floor(i/W)%D+.5-p.z;
+    if (Math.abs(dx)>15 || Math.abs(dz)>15) continue;
+    const dy=Math.floor(i/(W*D))+.5-eye;
+    const d2=dx*dx+dy*dy+dz*dz;
+    if (d2>225) continue;
+    const distance=Math.sqrt(d2);
+    // Sandık ancak 15 blok içinde hiç maden kalmadığında gösterilir.
+    const score=distance + (type===14 ? 16 : -Math.log2(PTS[type])*.56) - (previous===i ? .8 : 0);
+    if (score<cost) {
+      best={i,type,dx,dy,dz,distance,aligned:Math.floor(p.x)===i%W && Math.floor(p.z)===Math.floor(i/W)%D};
+      cost=score;
+    }
+  }
+  return best;
+}
+
+function bearing(dx,dz,yaw) {
+  // Sağ vektörü (-cos(yaw), sin(yaw)). Ok yukarı baktığında ileri yürü.
+  return Math.atan2(-dx*Math.cos(yaw)+dz*Math.sin(yaw),
+                    dx*Math.sin(yaw)+dz*Math.cos(yaw));
+}
+
 /* ============================ stil ============================ */
 const STYLE = `
 #ky.ba{background:#8fd0ff;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
 #ky.ba canvas.ba-cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
 #ky.ba .hud{z-index:6;pointer-events:none}
 #ky.ba .hud .ib,#ky.ba .hud .ex{pointer-events:auto}
-#ky.ba .msg{z-index:7;pointer-events:none}
 #ky.ba .panel{z-index:9}
 #ky.ba .ba-x{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;pointer-events:none;z-index:3;opacity:.9}
 #ky.ba .ba-x:before,#ky.ba .ba-x:after{content:"";position:absolute;background:#fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.45);border-radius:2px}
@@ -431,10 +468,6 @@ const STYLE = `
 #ky.ba .ba-got:empty{display:none}
 #ky.ba .ba-pop.emer{color:#5dffa0;text-shadow:0 3px 0 #0e3320,0 0 18px rgba(93,255,160,.8)}
 #ky.ba .ba-pop.sm{font-size:22px;top:44%}
-#ky.ba .ba-det{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 58px);transform:translateX(-50%);font-weight:900;font-size:13px;letter-spacing:.02em;background:rgba(12,10,26,.62);border-radius:99px;padding:4px 12px;pointer-events:none;z-index:4;white-space:nowrap;opacity:0;transition:opacity .2s}
-#ky.ba .ba-det.on{opacity:1}
-#ky.ba .ba-det.l3{animation:bdet .5s ease-in-out infinite alternate;box-shadow:0 0 0 2px currentColor}
-@keyframes bdet{to{transform:translateX(-50%) scale(1.12)}}
 #ky.ba .ba-flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:3}
 #ky.ba .ba-b[data-b="tnt"]{position:relative}
 #ky.ba .ba-b[data-b="tnt"] u{position:absolute;right:-4px;top:-6px;min-width:20px;height:20px;border-radius:99px;background:#ffd23f;color:#1c1633;font:900 12px system-ui,sans-serif;display:grid;place-items:center;text-decoration:none;border:2px solid #1c1633}
@@ -570,6 +603,8 @@ html.ba-active,html.ba-active body{overscroll-behavior:none;overflow:hidden!impo
 #ky.ba .ba-lb div{max-width:29vw;white-space:nowrap;overflow:hidden}
 #ky.ba .ba-lb div.me:only-child{display:none}
 #ky.ba .ba-lb div i{flex-shrink:0}
+#ky.ba .ba-lb div span{overflow:hidden;text-overflow:ellipsis}
+#ky.ba .ba-lb div b{flex-shrink:0}
 #ky.ba .ba-joy{background:#051f37aa;border-width:2px}
 #ky.ba .ba-joy i{background:#effef8;border-color:#91fdd4}
 #ky.ba .ba-joy.run i{background:#ffd967}
@@ -621,6 +656,24 @@ html.ba-active,html.ba-active body{overscroll-behavior:none;overflow:hidden!impo
  #ky.ba .ba-joyhint{width:76px;height:76px;left:15px}
  #ky.ba{--bs:clamp(44px,calc(51px * var(--size)),60px)}
 }
+#ky.ba .ba-det{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 58px);transform:translateX(-50%);font-weight:900;pointer-events:none;z-index:4;white-space:nowrap;opacity:0;display:flex;align-items:center;gap:7px;min-height:30px;padding:3px 11px 3px 5px;background:#071d31ed;color:#fff;border:1px solid #ffffff55;line-height:1;font-size:12px;letter-spacing:0;font-variant-numeric:tabular-nums;transition:opacity .2s,border-color .2s}
+#ky.ba .ba-det.on{opacity:1}
+#ky.ba .ba-det.l3{box-shadow:0 0 11px #71ffe452;border-color:var(--ore)}
+#ky.ba .ba-det b{color:var(--ore,#fff);font-weight:900}
+#ky.ba .ba-det i{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--ore);color:#0a2038;font:900 15px/1 system-ui}
+#ky.ba .ba-det.vertical i{font-size:18px}
+#ky.ba .ba-det span{padding-left:7px;border-left:1px solid #ffffff70}
+#ky.ba .ba-det.quiet{padding-left:11px;--ore:#e3edf9!important}
+#ky.ba .ba-det.quiet i{display:none}
+#ky.ba .ba-tgt.valuable{color:#ffe080;background:#061c30ed;box-shadow:0 0 0 1px #ffe080a6}
+#ky.ba .ba-lb .gap{font-size:11px;color:#fff;background:#081e30dd;padding:4px 8px;white-space:nowrap;border-radius:12px}
+#ky.ba .mine-score{margin:10px auto 0;font-size:14px;line-height:1.45;font-weight:750;text-align:center}
+#ky.ba .hero p{letter-spacing:.01em;font-size:clamp(12px,1.4vw,17px);max-width:21em}
+@media(max-height:360px){#ky.ba .hero p{display:block;margin:10px 0 0;font-size:11px}}
+@media(max-height:520px){#ky.ba .ba-det{top:calc(env(safe-area-inset-top,0px) + 53px)}}
+@media(min-width:431px){#ky.ba .ba-lb div{max-width:min(23vw,calc(50vw - 142px - env(safe-area-inset-left,0px)))}}
+@media(max-width:430px){#ky.ba .ba-lb div{max-width:44vw}}
+@media(max-width:375px){#ky.ba .ba-det{left:calc(50% - 16px);font-size:11px;gap:4px;padding-right:7px}#ky.ba .ba-det span{padding-left:4px}}
 @media(prefers-reduced-motion:reduce){#ky.ba *{animation:none!important;transition:none!important}}
 `;
 function styleBA() {
@@ -1514,7 +1567,7 @@ class Game {
       <div class="ba-lb"><\/div>
       <div class="ba-feed"><\/div>
       <div class="ba-hint"><\/div>
-      <div class="ba-det"><\/div>
+      <div class="ba-det" aria-label="Maden yönü"><i aria-hidden="true"></i><b></b><span></span></div>
       <div class="ba-tool"><\/div>
       <div class="ba-got"><\/div>
       <div class="ba-flash"><\/div>
@@ -1538,11 +1591,10 @@ class Game {
         <button class="ib ex" aria-label="Oyunlardan çık" style="display:none">✕<\/button>
       <\/div><\/div>
       <div class="vig"><\/div>
-      <div class="msg"><\/div>
       <div class="panel"><\/div>`;
     document.body.appendChild(w);
     const q = (s) => w.querySelector(s);
-    this.el = { wrap: w, cv: q('canvas'), tags: q('.ba-tags'), x: q('.ba-x'), tgt: q('.ba-tgt'), lb: q('.ba-lb'), feed: q('.ba-feed'), hint: q('.ba-hint'), det: q('.ba-det'), got: q('.ba-got'), tool: q('.ba-tool'), flashEl: q('.ba-flash'), tntB: q('[data-b="tnt"]'), joyhint: q('.ba-joyhint'), joy: q('.ba-joy'), knob: q('.ba-joy i'), view: q('.ba-view'), btns: q('.ba-btns'), bar: q('.ba-bar'), posB: q('.pos b'), tm: q('.tm'), ex: q('.ex'), msg: q('.msg'), panel: q('.panel') };
+    this.el = { wrap: w, cv: q('canvas'), tags: q('.ba-tags'), x: q('.ba-x'), tgt: q('.ba-tgt'), lb: q('.ba-lb'), feed: q('.ba-feed'), hint: q('.ba-hint'), det: q('.ba-det'), bearing:q('.ba-det i'), ore:q('.ba-det b'), depth:q('.ba-det span'), got: q('.ba-got'), tool: q('.ba-tool'), flashEl: q('.ba-flash'), tntB: q('[data-b="tnt"]'), joyhint: q('.ba-joyhint'), joy: q('.ba-joy'), knob: q('.ba-joy i'), view: q('.ba-view'), btns: q('.ba-btns'), bar: q('.ba-bar'), posB: q('.pos b'), tm: q('.tm'), ex: q('.ex'), panel: q('.panel') };
     document.documentElement.classList.add('ba-active');
     const prevent = e => { if (e.cancelable) e.preventDefault(); };
     for (const type of ['contextmenu','selectstart','dragstart','gesturestart','gesturechange','gestureend','dblclick'])
@@ -1651,7 +1703,7 @@ class Game {
         if (Math.hypot(e.clientX - L.sx, e.clientY - L.sy) > 7) this.mouseDig = false;
         const k = (L.mouse ? 0.0055 : 0.0062)*this.opts.sense/100;
         this.cam.yaw -= dx * k;
-        this.cam.pitch = clamp(this.cam.pitch - dy * k * 0.85, -1.35, 1.25);
+        this.cam.pitch = clamp(this.cam.pitch - dy * k * 0.85, -1.569, 1.569);
       }
     });
     const end = (e) => {
@@ -1756,7 +1808,7 @@ class Game {
     this.ackAt = this.progress = 0;
     this.onBlur();
     this.parts = []; this.booms = []; this.fuses = [];
-    this.el.msg.textContent=''; this.dugOnce=false;this.swimHint=false;this.sel=0;
+    this.dugOnce=false;this.swimHint=false;this.sel=0;
     this.eyeY = null; this.dark = 0; this.evFirstEdits = true;
     this.seed = v.seed;
     this.map = v.map | 0;
@@ -1766,6 +1818,11 @@ class Game {
     if (MAGL) for (let i = 0; i < g.b.length; i++) if (g.b[i] === 38 && i + W * D < g.b.length && g.b[i + W * D] === 0) this.magTop.push(i);
     this.amb = [];
     this.wb = g.b;
+    this.sites=oreIndex(g.b);
+    this.signalTarget=null;
+    this.detLv=0;
+    this.lastBearing=null;
+    this.detT=1;
     this.hgt = g.hgt;
     this.applied = 0;
     this.pend.clear();
@@ -1809,6 +1866,10 @@ class Game {
   }
   setLocal(i, t) {
     if (!this.wb || this.wb[i] === t) return;
+    if (PTS[this.wb[i]] || PTS[t]) {
+      if (PTS[t]) this.sites.add(i); else this.sites.delete(i);
+      this.detT=1;
+    }
     this.wb[i] = t;
     this.markDirty(i);
   }
@@ -1908,9 +1969,8 @@ class Game {
     try { this.snd.music(document.hidden?null:v.phase === 'play' ? 'race' : v.phase === 'ready' || v.phase === 'final' ? 'idle' : null); } catch { /* yok */ }
     if (v.phase === 'play' && prev && prev.phase === 'ready') {
       this.snd.play('go');
-      this.el.msg.innerHTML = '<span class="big">KAZ! ⛏️<\/span>';
-      setTimeout(() => { if (!this.dead && this.el.msg.textContent.includes('KAZ')) this.el.msg.innerHTML = ''; }, 1300);
-      this.hint('Sol tarafta yürü, sağda bak. Kazmaya basılı tut.', 3900);
+      this.detT=1;
+      this.hint('Oku takip et. Kazma düğmesini basılı tut.',4200);
     }
     if (v.phase === 'final') { this.snd.play('end'); this.digging = false; }
     if (v.phase === 'ready') this.hint('', 0);
@@ -1966,24 +2026,48 @@ class Game {
     this.hint('Uzaklaş! 🧨', 1500);
     try { this.ctx.send('tnt', { i }); } catch { /* yok */ }
   }
-  // maden dedektörü: yakındaki en değerli maden
   detect() {
-    const p = this.me, el = this.el.det;
-    if (!p || !this.wb || !this.view || this.view.phase !== 'play') { if (el.textContent) { el.textContent = ''; el.className = 'ba-det'; } return; }
-    const px = Math.floor(p.x), py = Math.floor(p.y + 1), pz = Math.floor(p.z), R = 7;
-    let best = 0, bd = 99, bv = 0;
-    for (let y = Math.max(1, py - R); y <= Math.min(H - 1, py + R); y++) for (let z = Math.max(0, pz - R); z <= Math.min(D - 1, pz + R); z++) for (let x = Math.max(0, px - R); x <= Math.min(W - 1, px + R); x++) {
-      const t = this.wb[I(x, y, z)];
-      if (!PTS[t] || t === 17) continue;
-      const d = Math.hypot(x - px, y - py, z - pz);
-      if (d > R) continue;
-      const val = PTS[t] * (1.3 - d / R);
-      if (val > bv) { bv = val; best = t; bd = d; }
+    const el=this.el.det;
+    if (!this.me || !this.sites || this.view?.phase!=='play') {
+      this.signalTarget=null;
+      el.className='ba-det';
+      return;
     }
-    const lv = best ? (bd < 2.5 ? 3 : bd < 4.5 ? 2 : 1) : 0;
-    const txt = best ? `${ORE_LBL[best][0]} ${ORE_LBL[best][1]} ${'▮'.repeat(lv)}${'▯'.repeat(3 - lv)}` : '';
-    if (el.textContent !== txt) { el.textContent = txt; el.className = 'ba-det' + (best ? ' on l' + lv : ''); el.style.color = best ? ORE_RGB[best] : ''; if (lv === 3 && this.detLv !== 3) this.snd.play('tick', 'stone', 0.6); }
-    this.detLv = lv;
+    const target=findSignal(this.wb,this.sites,this.me,this.signalTarget?.i);
+    this.signalTarget=target;
+    if (!target) {
+      el.className='ba-det on quiet';
+      this.el.ore.textContent='Sinyal yok';
+      this.el.depth.textContent=this.me.water?'Kıyıya dön':'Mağara ara';
+      this.detLv=0;
+      return;
+    }
+    const {type,dx,dy,dz,distance}=target;
+    const level=distance<2.8?3:distance<5?2:1;
+    const aligned=target.aligned;
+    const vertical=Math.abs(Math.floor(target.i/(W*D))-Math.floor(this.me.y+.001));
+    const height=vertical<1?'Aynı seviye':vertical+' '+(dy<0?'aşağı':'yukarı');
+    const name=NAME[type]+' +'+PTS[type];
+    const steps=Math.max(1,Math.round(Math.hypot(dx,dz)));
+    const label=aligned ? (dy<0?'Altında':'Üstünde')+' · '+vertical+' blok' : steps+' blok · '+height;
+    el.className='ba-det on l'+level+(aligned?' vertical':'');
+    el.style.setProperty('--ore',type===17?'#d3dbe4':ORE_RGB[type]);
+    if (this.el.ore.textContent!==name) this.el.ore.textContent=name;
+    if (this.el.depth.textContent!==label) this.el.depth.textContent=label;
+    this.el.bearing.textContent=aligned ? (dy<0?'↓':'↑') : '➤';
+    if (level===3 && this.detLv!==3) this.snd.play('tick','stone',.6);
+    this.detLv=level;
+    this.turnSignal();
+  }
+  turnSignal() {
+    const spot=this.signalTarget;
+    if (!spot) return;
+    const dx=spot.i%W+.5-this.me.x, dz=Math.floor(spot.i/W)%D+.5-this.me.z;
+    const angle=spot.aligned ? 0 : Math.round(bearing(dx,dz,this.cam.yaw)*180/Math.PI)-90;
+    if (angle!==this.lastBearing) {
+      this.el.bearing.style.transform='rotate('+angle+'deg)';
+      this.lastBearing=angle;
+    }
   }
   pop(text, gem) {
     const d = document.createElement('div');
@@ -2252,7 +2336,12 @@ class Game {
     this.preview = this.placing && h ? this.placement(h) : null;
     this.el.x.classList.toggle('on', !!h);
     const lab = h && (!h.bed || h.b === 38) ? (NAME[h.b] || (h.b >= 20 ? 'Renkli blok' : '')) : '';
-    if (lab !== this.lastLab) { this.lastLab = lab; this.el.tgt.textContent = lab; }
+    const points=h && PTS[h.b];
+    if (lab !== this.lastLab) {
+      this.lastLab=lab;
+      this.el.tgt.textContent=points ? lab+'  +'+points+' puan' : lab;
+      this.el.tgt.classList.toggle('valuable',!!points);
+    }
     // kazma
     const can = this.playing();
     const want = (this.digging || this.mouseDig) && can && h && !h.bed && h.b!==33;
@@ -2281,7 +2370,7 @@ class Game {
       this.snd.play('break', mat(old), 1);
       vibrate(10);
       try { this.ctx.send('dig', { i }); } catch { /* yok */ }
-      if (!this.dugOnce) { this.dugOnce = true; this.hint('Derine in: değerli madenler aşağıda! Çıkmak için 🧱 ile basamak koy.', 5500); }
+      if (!this.dugOnce) { this.dugOnce = true; if (!PTS[old]) this.hint('Taş ve toprak puan vermez. Maden damarını bul!', 3400); }
     }
   }
   placement(h) {
@@ -2703,10 +2792,11 @@ class Game {
       const sc = me ? String(me.s) : '–';
       if (this.el.posB.textContent !== sc) this.el.posB.textContent = sc;
       const top = v.players.map((p, i) => ({ p, i })).sort((a, b) => b.p.s - a.p.s).slice(0, 4);
-      const key = v.phase + top.map((o) => o.p.id + o.p.s).join(',') + v.me;
+      const behind=me && top.length>1 ? top[0].p.s-me.s : 0;
+      const key = v.phase + '|'+behind+'|'+top.map((o) => o.p.id + o.p.s).join(',') + v.me;
       if (key !== this.lbKey) {
         this.lbKey = key;
-        this.el.lb.innerHTML = v.phase === 'play' ? top.map((o, k) => `<div class="${o.i === v.me ? 'me' : ''}"><i style="background:${pcol(o.p.c)}"><\/i>${medal(k + 1)} ${esc(o.p.n)} · ${o.p.s}<\/div>`).join('') : '';
+        this.el.lb.innerHTML = v.phase === 'play' ? (behind>0 ? '<div class="gap">Fark · '+behind+'</div>' : '') + top.map((o) => `<div class="${o.i === v.me ? 'me' : ''}"><i style="background:${pcol(o.p.c)}"><\/i><span>${esc(o.p.n)}</span><b>${o.p.s}</b><\/div>`).join('') : '';
       }
     }
   }
@@ -2762,7 +2852,9 @@ class Game {
         Object.entries(prefs).filter(([k])=>k!=='quality' && !(this.cpu && k==='range')).map(([k,[label,min,max,,unit]])=>`<label class="setting"><span>${label} <output>${opt[k]}${unit}</output></span><input type="range" aria-label="${label}" data-opt="${k}" min="${min}" max="${max}" value="${opt[k]}"></label>`).join('')+
         '<p>Ses düzeyleri, masanın müzik ve efekt düğmeleri açıkken geçerlidir.</p>';
       if (this.page==='help') content=`
-        <p><strong>Hedef</strong> · Süre dolmadan en çok maden puanını topla. Üstteki çubuklar doldukça madene yaklaşırsın.</p>
+        <p><strong>Hedef</strong> · Süre dolmadan en çok maden puanını topla. Taş, toprak ve ağaç puan vermez.</p>
+        <p><strong>Maden pusulası</strong> · Ok yukarı bakana kadar dön ve ilerle. “5 blok · 3 aşağı” gördüğünde ok yönünde beş blok ilerle, ardından üç blok aşağı kaz. “Altında” yazınca doğrudan aşağı bak. Pusula, yakında maden kalmazsa sandıkları gösterir.</p>
+        <p><strong>${BA_MAPS[v.map][1]}</strong> · ${MAP_HINT[v.map]}</p>
         <p><strong>Hareket</strong> · Sol alanda sürükle, sonuna kadar iterek koş. Sağda sürükleyerek etrafa bak. Ok ile zıpla, suda yükselmek için basılı tut.</p>
         <p><strong>Kaz ve inşa et</strong> · Artıyı bloğa doğrult, kazmaya basılı tut. Alttan bir blok seç ve küp düğmesine dokun. Önizleme için basılı tut, iptal için parmağını düğmeden dışarı kaydır. Dinamit çevresindeki madenleri toplar.</p>
         <p><strong>Puanlar</strong> · Kömür 1 · Demir 2 · Altın 4 · Sandık 5 · Zümrüt 7 · Elmas 12</p>
@@ -2779,7 +2871,7 @@ class Game {
         <button class="icon" data-page="help" aria-label="Nasıl oynanır?">${icon('help')}</button>
         <button class="icon" data-page="settings" aria-label="Ayarlar">${icon('gear')}</button>
       </div>
-      <div class="hero"><h1>BLOK<span>ADASI</span></h1><p>Kaz · Keşfet · İnşa et</p></div>
+      <div class="hero"><h1>BLOK<span>ADASI</span></h1><p>Maden kaz, en çok puanı topla!</p></div>
       <div class="ba-status" role="status">${status}</div>
       <div class="dock">
         <button class="chooser" data-page="maps" ${host?'':'disabled'}><img alt="" src="${thumbnail(v.map)}"><span><small>HARİTA</small>${selected}</span>${host?next:''}</button>
@@ -2809,13 +2901,17 @@ class Game {
       const sb = rs.map((r) => ({ id: r.id, nickname: r.nickname, score: r.total, c: r.c }));
       key = `final|${rs.map((r) => r.id + r.total).join(',')}|${ctx.isHost}`;
       const top = rs[0];
+      const mine=rs.find(r=>r.id===ctx.me);
+      const tally=mine && [[8,mine.dia],[19,mine.emer],[7,mine.gold],[18,mine.iron],[17,mine.coal],[14,mine.chest]]
+        .filter(([,n])=>n).map(([t,n])=>NAME[t]+' '+n+'×'+PTS[t]).join(' + ');
+      const title=rs.length===1 ? 'Tur bitti · '+top.total+' puan' :
+        !top?.total ? 'Kimse puan alamadı' : esc(top.nickname)+' kazandı!';
       html = `<div class="card">
-        <div class="tt">🏆 ${top ? `${esc(top.nickname)} kazandı!` : 'Süre bitti!'}<\/div>
-        <div class="sub">${((v.maps || BA_MAPS)[v.map | 0] || BA_MAPS[0]).slice(0, 2).join(' ')} · toplanan madenlerin puanı<\/div>
-        ${podiumHTML(sb, ctx.me)}
+        <div class="tt">${title}<\/div>
+        ${rs.length>1 && top?.total ? podiumHTML(sb, ctx.me) : ''}
+        ${mine ? `<div class="mine-score">${tally ? tally+' = '+mine.total+' puan' : 'Puan için pusuladaki madeni bulup kaz.'}</div>` : ''}
         <div style="overflow-x:auto"><table class="ba-res"><tr><th><\/th><th style="text-align:left">Oyuncu<\/th><th>💎<\/th><th>🟢<\/th><th>🪙<\/th><th>🟠<\/th><th>⚫<\/th><th>🎁<\/th><th>Puan<\/th><\/tr>
-        ${rs.map((r) => `<tr class="${r.id === ctx.me ? 'me' : ''}"><td>${medal(r.place)}<\/td><td class="n"><i style="background:${pcol(r.c)}"><\/i>${esc(r.nickname)}<\/td><td>${r.dia}<\/td><td>${r.emer}<\/td><td>${r.gold}<\/td><td>${r.iron}<\/td><td>${r.coal}<\/td><td>${r.chest}<\/td><td class="t">${r.total}<\/td><\/tr>`).join('')}<\/table><\/div>
-        ${v.most ? `<div class="best">${icon("dig")} En çok kazan: <b>${esc(v.most.n)}<\/b> · ${v.most.v} blok<\/div>` : ''}
+        ${rs.map((r) => `<tr class="${r.id === ctx.me ? 'me' : ''}"><td>${r.total ? medal(r.place) : "–"}<\/td><td class="n"><i style="background:${pcol(r.c)}"><\/i>${esc(r.nickname)}<\/td><td>${r.dia}<\/td><td>${r.emer}<\/td><td>${r.gold}<\/td><td>${r.iron}<\/td><td>${r.coal}<\/td><td>${r.chest}<\/td><td class="t">${r.total}<\/td><\/tr>`).join('')}<\/table><\/div>
         ${ctx.isHost ? '<button class="kb btn" data-game-action="restart">Yeni ada 🔁<\/button><button class="kb alt btn" data-act="exit-game">← Oyunlara dön<\/button>' : `<p class="hint">Yeni adayı ${esc(ctx.hostName)} açacak.<\/p>`}
       <\/div>`;
     }
@@ -2861,8 +2957,6 @@ class Game {
         this.ambientAt=this.time+.55;
         this.snd.landscape(this);
       }
-      this.detT = (this.detT || 0) + dt;
-      if (this.detT > 0.35) { this.detT = 0; this.detect(); }
       if (this.flash > 0.003) { this.flash *= 0.88; this.el.flashEl.style.opacity = this.flash.toFixed(3); } else if (this.flash) { this.flash = 0; this.el.flashEl.style.opacity = '0'; }
       if (!this.wb || !this.vw || !this.vh) return;
       const v = this.view;
@@ -2871,6 +2965,14 @@ class Game {
         const steps=Math.ceil(dt*90);
         for(let n=0;n<steps;n++) this.stepMe(dt/steps);
       }
+      // Koşarken bile hedefin sütununa girdiğimiz karede yönü güncelle.
+      const column=this.me && v?.phase==='play' ? Math.floor(this.me.z)*W+Math.floor(this.me.x) : -1;
+      this.detT=(this.detT||0)+dt;
+      if (this.detT>.2 || column!==this.detColumn) {
+        this.detColumn=column;
+        this.detT=0;
+        this.detect();
+      } else if (column>=0) this.turnSignal();
       this.stepCam(dt);
       this.stepTarget(dt);
       this.stepPending();
