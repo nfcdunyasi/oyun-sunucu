@@ -5,7 +5,8 @@ const section=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)));
 const pulses=[],device={vibrate:pattern=>pulses.push(pattern)};
 const Miner=Function('navigator','vibrate',
   section('// ==GEN==','/* ============================ stil')+
-  'return class Miner {'+section('  pulse(pattern)','  placement(h)')+
+  'return class Miner {'+section('  setLocal(i, t)','  syncPlayers(v)')+
+  section('  pulse(pattern)','  placement(h)')+section('  tryPut()','  burst(x, y, z, t, n, nrm)')+
   section('  burst(x, y, z, t, n, nrm)','  ambient(dt)')+'}')(device,device.vibrate);
 const el={style:{setProperty(){}},classList:{toggle(){}}};
 function fixture(tool=0){
@@ -13,8 +14,9 @@ function fixture(tool=0){
   const g=Object.assign(new Miner(),{
     el:{x:el,tgt:el},playing:()=>true,reachOk:()=>true,blk:()=>0,
     ray:()=>({x:5,y:18,z:7,b:3,n:[1,0,0]}),digging:true,dugOnce:true,
+    wb:new Uint8Array(64*64*40),sites:new Set(),markDirty(){},
     view:{tool},opts:{haptics:100},X:true,level:1,parts:[],pend:new Map(),
-    snd:{play:s=>sounds.push(s)},ctx:{send:s=>sent.push(s)},setLocal(){}
+    snd:{play:s=>sounds.push(s)},ctx:{send:s=>sent.push(s)}
   });
   return {g,sounds,sent};
 }
@@ -69,3 +71,28 @@ for (const [b,expected] of [[2,'dirt'],[3,'stone'],[14,'wood'],...[7,8,17,18,19]
   assert(materials.every(([,material])=>material===expected));
 }
 console.log('PASS mining materials including all five ores');
+
+// Dig a diamond, then place a block before either command is acknowledged.
+for(const edits of [[],[0],[0,20]]){
+  const {g,sent}=fixture();
+  const i=(18*64+7)*64+5;
+  Object.assign(g,{
+    sites:new Set([i]),applied:0,evFirstEdits:true,
+    me:{},inv:{20:2},slotT:()=>20,putAt:-1000,renderBar(){},
+    ray:()=>({x:5,y:18,z:7,b:8,n:[1,0,0]}),
+    placement:()=>({tx:5,ty:18,tz:7,cur:g.wb[i]})
+  });
+  g.wb[i]=8;
+  for(let k=0;k<40 && !sent.length;k++)g.stepTarget(.05);
+  assert.equal(g.wb[i],0);
+  g.tryPut();
+  assert.deepEqual(sent,['dig','put']);
+  assert.equal(g.wb[i],20);
+  for(const pending of g.pend.values())pending.t-=3600;
+  g.applyEdits({e0:0,es:edits.flatMap(t=>[i,t])});
+  g.stepPending();
+  assert.equal(g.wb[i],edits.at(-1)??8,'restore last confirmed block');
+  assert.equal(g.sites.has(i),!edits.length);
+  assert.equal(g.pend.size,0);
+}
+console.log('PASS overlapping dig and placement rollback, partial and full confirmation');

@@ -136,3 +136,11 @@ Yürüyüş kolu basılıyken aynı alanda başlayan ikinci dokunuş kamera kont
 
 - Chromium’da WebGL açık ve kapalı üç parmak testi, WebKit mobil kontrolleri, hareket, kazma ve 12 istemcili oda testleri geçti. Beş haritada yirmişer tohumla 1.200 başlangıcın tümü sinyal aldı. Ek tohumlarla birlikte 1.040 bot puan kazandı.
 - Fiziksel telefonda üç parmak davranışı doğrulanmadı. Sonraki çalışmalarda yalnızca regresyonları ve doğrulanmış eksikleri izle.
+
+## Regresyon kontrolü — Aynı konumda art arda kazma ve blok koyma
+
+Elmas kazılıp yerine hemen blok konduğunda iki komut da kaybolursa zaman aşımı boş hücreye dönüyordu (0, beklenen 8). Pusula da elması kaybediyordu. İstemci artık aynı hücrede ilk bekleyen işlemden önceki değeri saklıyor. Yeni test onaysız, yalnız kazmanın onaylandığı ve iki işlemin de onaylandığı durumlarda bloğu ve maden kaydını doğruladı.
+
+- Beş haritada 20'şer tohumla 1.200/1.200 başlangıç sinyal aldı. İlk puana kadar geçen medyan süre haritaya göre 10,08–13,16 saniye oldu. Ek tohumlarla 1.040/1.040 bot puan aldı.
+- Kazma, hareket, süre, 12 istemcili oda ve yeniden bağlanma testleri geçti. Mobil Chromium (WebGL açık ve kapalı) ve WebKit geçti. Chromium'da dokunarak kömür kazınca 1 puan göründü.
+- Komut kaybı testte taklit edildi. Fiziksel telefon ve gerçek mobil ağ kesintisi doğrulanmadı. Sıradaki çalışmada yalnızca regresyonları ve doğrulanmış eksikleri izle.

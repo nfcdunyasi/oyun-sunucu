@@ -2028,6 +2028,12 @@ class Game {
     this.wb[i] = t;
     this.markDirty(i);
   }
+  predictBlock(i, t) {
+    // Art arda tahminlerde ilk değişiklikten önceki sunucu değerini koru.
+    const old=this.pend.get(i)?.old ?? this.wb[i];
+    this.pend.set(i,{old,t:performance.now()});
+    this.setLocal(i,t);
+  }
   applyEdits(v) {
     const e0 = v.e0 | 0, es = v.es;
     if (e0 > this.applied) {
@@ -2174,8 +2180,7 @@ class Game {
     for (let k = 0; k < this.R.length; k++) { if (k === v.me) continue; const r = this.R[k]; if (r && inside(r)) { this.snd.play('deny'); return; } }
     this.tntAt = performance.now();
     const i = I(tx, ty, tz);
-    this.pend.set(i, { old: cur, t: performance.now() });
-    this.setLocal(i, 33);
+    this.predictBlock(i, 33);
     this.snd.play('place', 'wood', 1);
     this.pulse(12);
     this.hint('Uzaklaş! 🧨', 1500);
@@ -2547,12 +2552,10 @@ class Game {
       this.digI = -1;
       const old = h.b;
       const wet = h.y <= SEA && [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]].some(([a, b, c]) => this.blk(h.x + a, h.y + b, h.z + c) === 10);
-      this.pend.set(i, { old, t: performance.now() });
-      this.setLocal(i, wet ? 10 : 0);
+      this.predictBlock(i, wet ? 10 : 0);
       if (h.y+1<H && isPlant(this.blk(h.x,h.y+1,h.z))) {
         const above=I(h.x,h.y+1,h.z);
-        this.pend.set(above,{old:this.wb[above],t:performance.now()});
-        this.setLocal(above,0);
+        this.predictBlock(above,0);
       }
       this.burst(h.x, h.y, h.z, old, 12);
       this.snd.play('break', digMaterial(old), 1);
@@ -2578,11 +2581,10 @@ class Game {
     if (!this.inv[t]) { this.snd.play('deny'); this.hint('Önce bu bloktan topla.',1500); return; }
     const place=this.placement(this.hit);
     if (!place) { this.snd.play('deny'); this.hint('Boş bir yüzeye nişan al.',1300); return; }
-    const {tx,ty,tz,cur}=place;
+    const {tx,ty,tz}=place;
     this.putAt = performance.now();
     const i = I(tx, ty, tz);
-    this.pend.set(i, { old: cur, t: performance.now() });
-    this.setLocal(i, t);
+    this.predictBlock(i, t);
     this.inv = Object.assign({}, this.inv, { [t]: this.inv[t] - 1 });
     this.renderBar();
     p.placeT = performance.now();
