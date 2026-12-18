@@ -12751,7 +12751,20 @@ var require_halisaha = __commonJS({
       const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
       // Topun bir adımı. b = [x, y, z, vx, vy, vz, falso]. Dönen: olay bitleri (1 duvar, 2 direk, 4 file, 8 zıplama)
-      function step(b) {
+      // Zemin maç başında sabitlenir. 0 eski istemciler, 1 kuru, 2 ıslak, 3 karlı.
+      const TURF = [
+        { roll: ROLL, bounce: E_GND, skid: 0.9 },
+        { roll: 2.4, bounce: 0.53, skid: 0.92 },
+        { roll: 1.85, bounce: 0.43, skid: 0.97 },
+        { roll: 3.25, bounce: 0.32, skid: 0.82 },
+      ];
+      function surfaceOf(wx, startAt) {
+        if (wx >= 1 && wx <= 3) return wx;
+        const k = Math.floor(startAt / 1000) % 20;
+        return k < 5 ? 2 : k < 8 ? 3 : 1;
+      }
+      function step(b, surface = 0) {
+        const turf = TURF[surface];
         let x = b[0], y = b[1], z = b[2], vx = b[3], vy = b[4], vz = b[5], sp = b[6];
         let ev = 0;
         const ground = y === BR && vy === 0;
@@ -12761,7 +12774,7 @@ var require_halisaha = __commonJS({
         if (ground) {
           const hv = Math.sqrt(vx * vx + vz * vz);
           if (hv > 0) {
-            const nv = hv - ROLL * DT;
+            const nv = hv - turf.roll * DT;
             if (nv > 0) { const k = nv / hv; vx *= k; vz *= k; } else { vx = 0; vz = 0; }
           }
           sp *= 1 - 4 * DT;
@@ -12779,7 +12792,16 @@ var require_halisaha = __commonJS({
         x += vx * DT; y += vy * DT; z += vz * DT;
         if (y < BR) {
           y = BR;
-          if (vy < -1.5) { vy = -vy * E_GND; vx *= 0.9; vz *= 0.9; sp *= 0.5; ev |= 8; } else vy = 0;
+          if (vy < -1.5) {
+            // Sert inişlerde daha çok enerji kaybı. Yan falso zemine değince yönü de etkiler.
+            const impact = surface ? clamp((-vy - 1.5) / 10, 0, 1) : 0;
+            const turn = sp * impact * 0.12, keep = turf.skid - 0.065 * impact;
+            const oldX = vx;
+            vx = (vx - vz * turn) * keep;
+            vz = (vz + oldX * turn) * keep;
+            vy = -vy * (turf.bounce - 0.09 * impact);
+            sp *= 0.5; ev |= 8;
+          } else vy = 0;
         }
         if (y > ROOF - BR) { y = ROOF - BR; if (vy > 0) vy = -vy * 0.4; ev |= 1; }
         const sx = x < 0 ? -1 : 1, sz = z < 0 ? -1 : 1;
@@ -12848,7 +12870,7 @@ var require_halisaha = __commonJS({
       // Bir top yolunun (segment) üzerinde gezinme: istenen adıma ilerler; geri gitmek gerekirse 32 adımda bir alınan kayıttan başlar.
       class Track {
         constructor() { this.seg = null; this.n = 0; this.b = [0, BR, 0, 0, 0, 0, 0]; this.cps = []; this.ev = 0; }
-        set(seg) { this.seg = seg; this.n = 0; this.b = seg.s.slice(); this.cps = [this.b.slice()]; this.ev = 0; }
+        set(seg, surface = 0) { this.surface = surface; this.seg = seg; this.n = 0; this.b = seg.s.slice(); this.cps = [this.b.slice()]; this.ev = 0; }
         nAt(t) { const n = Math.floor((t - this.seg.t0) * 0.12); return n > 0 ? n : 0; }
         to(N) {
           if (N > 120 * 90) N = 120 * 90;
@@ -12856,7 +12878,7 @@ var require_halisaha = __commonJS({
           let ev = 0;
           while (this.n < N) {
             if (atRest(this.b)) { this.n = N; break; }
-            ev |= step(this.b);
+            ev |= step(this.b, this.surface);
             this.n += 1;
             if ((this.n & 31) === 0 && (this.n >> 5) === this.cps.length) this.cps.push(this.b.slice());
           }
@@ -12871,7 +12893,7 @@ var require_halisaha = __commonJS({
           out[0] = a[0]; out[1] = a[1]; out[2] = a[2]; out[3] = a[3]; out[4] = a[4]; out[5] = a[5];
           if (fr > 0 && !atRest(a)) {
             const c = a.slice();
-            step(c);
+            step(c, this.surface);
             out[0] += (c[0] - a[0]) * fr; out[1] += (c[1] - a[1]) * fr; out[2] += (c[2] - a[2]) * fr;
           }
           return out;
@@ -12892,27 +12914,59 @@ var require_halisaha = __commonJS({
       };
 
       // Yerden pas: d metre öteye en az vEnd hızla varacak ilk hız ve varış süresi (topun kendi fiziğiyle hesaplanmış tablo)
-      const PASS_T = (() => {
+      // Yalnız oynanan zeminlerin tablolarını oluştur. Farklı odaların zemini bağımsızdır.
+      const passTables = [];
+      function passTable(surface) {
+        if (passTables[surface]) return passTables[surface];
         const L = [];
         for (let v = 3; v <= 30.01; v += 0.5) {
           const x0 = -HX + BR + 0.01, b = [x0, BR, 0, v, 0, 0, 0], pts = [];
-          for (let i = 1; i <= 1500; i++) { step(b); if (i % 4 === 0) pts.push([b[0] - x0, b[3], i * DT]); if (b[3] <= 0.02 || b[0] > HX - 1) break; }
+          for (let i = 1; i <= 1500; i++) { step(b, surface); if (i % 4 === 0) pts.push([b[0] - x0, b[3], i * DT]); if (b[3] <= 0.02 || b[0] > HX - 1) break; }
           L.push({ v, pts });
         }
+        passTables[surface] = L;
         return L;
-      })();
-      function passV(d, vEnd = 4.5) {
-        for (const row of PASS_T) {
-          for (const p of row.pts) {
-            if (p[0] >= d) { if (p[1] >= vEnd) return { v: row.v, t: p[2] }; break; }
+      }
+      function passV(d, vEnd = 4.5, surface = 0) {
+        const table = passTable(surface);
+        for (const row of table) {
+          const pts = row.pts;
+          if (!pts.length || pts[pts.length - 1][0] < d) continue;
+          let lo = 0, hi = pts.length - 1;
+          while (lo < hi) {
+            const mid = (lo + hi) >> 1;
+            if (pts[mid][0] < d) lo = mid + 1; else hi = mid;
+          }
+          const p = pts[lo], prev = pts[lo - 1];
+          const x0 = prev ? prev[0] : 0;
+          const k = clamp((d - x0) / Math.max(1e-6, p[0] - x0), 0, 1);
+          if (lerpN(prev ? prev[1] : row.v, p[1], k) >= vEnd) {
+            return { v: row.v, t: lerpN(prev ? prev[2] : 0, p[2], k) };
           }
         }
-        const last = PASS_T[PASS_T.length - 1];
+        const last = table[table.length - 1];
         return { v: last.v, t: d / last.v };
+      }
+      // Havadan pası alıcının önüne indir. Uçuş, yatay sürüklenme ve yerçekimi
+      // step ile aynı sırada hesaplanır. Deneme sırasında saha kenarlarını yok say.
+      function loft(d, time) {
+        const frames = Math.round(clamp(time, 0.55, 1.78) / DT), t = frames * DT;
+        let vh = d / t, vy = GRAV * t * 0.5;
+        for (let i = 0; i < 4; i++) {
+          let x = 0, h = 0, vx = vh, up = vy;
+          for (let j = 0; j < frames; j++) {
+            const drag = 1 - DT * (0.05 + 0.011 * Math.sqrt(vx * vx + up * up));
+            vx *= drag; up = up * drag - GRAV * DT;
+            x += vx * DT; h += up * DT;
+          }
+          vh = clamp(vh + (d - x) / t, 0, 27);
+          vy = clamp(vy + (0.12 - h) / t, 0, 11.8);
+        }
+        return { vh, vy, t };
       }
 
       // Hedef noktaya (yükseklik dahil) giden vuruşun dikey hızını iki denemede ayarlar (botların şutu, aşırtma pas)
-      function aimVy(x0, z0, tx, ty, tz, vh, sp = 0, vyGuess = 2) {
+      function aimVy(x0, z0, tx, ty, tz, vh, sp = 0, vyGuess = 2, surface = 0) {
         const dx = tx - x0, dz = tz - z0, d = Math.sqrt(dx * dx + dz * dz) || 1;
         const ux = dx / d, uz = dz / d;
         let vy = vyGuess;
@@ -12920,7 +12974,7 @@ var require_halisaha = __commonJS({
           const b = [x0, BR, z0, ux * vh, vy, uz * vh, sp];
           let yAt = null;
           for (let i = 0; i < 600; i++) {
-            step(b);
+            step(b, surface);
             const p = (b[0] - x0) * ux + (b[2] - z0) * uz;
             if (p >= d) { yAt = b[1]; break; }
             if (atRest(b)) break;
@@ -12964,7 +13018,7 @@ var require_halisaha = __commonJS({
       const lerpN = (a, b, t) => a + (b - a) * t;
 
       // Hedefe (x, y, z) varan vuruş: topun gerçek fiziğiyle (sürtünme, falso, sekme) deneme atışları, sapmayı düzelt
-      function solveKick(P, T, vh, sp = 0) {
+      function solveKick(P, T, vh, sp = 0, surface = 0) {
         const dx = T[0] - P[0], dz = T[2] - P[2], d = Math.sqrt(dx * dx + dz * dz) || 1, ux = dx / d, uz = dz / d;
         let a = Math.atan2(dz, dx);
         const tt = d / vh;
@@ -12974,7 +13028,7 @@ var require_halisaha = __commonJS({
           b[0] = P[0]; b[1] = P[1]; b[2] = P[2]; b[3] = Math.cos(a) * vh; b[4] = vy; b[5] = Math.sin(a) * vh; b[6] = sp;
           let n = 0, hit = false, best = -1e9, qx = 0, qy = 0, qz = 0;
           while (n < 480) {
-            step(b); n++;
+            step(b, surface); n++;
             const al = (b[0] - P[0]) * ux + (b[2] - P[2]) * uz;
             if (al > best) { best = al; qx = b[0]; qy = b[1]; qz = b[2]; }
             if (al >= d) { hit = true; break; }
@@ -13013,10 +13067,10 @@ var require_halisaha = __commonJS({
       }
 
       // Aşırtma: top ~3 m tepe yapıp hedefte (kale çizgisinde yt yüksekliğinde) aşağı iner; yakından kısa "kaşık"
-      function chip(bx, bz, tx, tz, yt) {
+      function chip(bx, bz, tx, tz, yt, surface = 0) {
         const dx = tx - bx, dz = tz - bz, d = Math.sqrt(dx * dx + dz * dz);
         const vh = clamp(d / 1.18, 6, 16.5);
-        return solveKick([bx, BR, bz], [tx, yt, tz], vh, 0);
+        return solveKick([bx, BR, bz], [tx, yt, tz], vh, 0, surface);
       }
 
       // Topu süren oyuncunun ayağındaki top
@@ -13042,7 +13096,7 @@ var require_halisaha = __commonJS({
       return {
         HX, HZ, GW, GH, GD, PR, CR, BR, GRAV, DT, STEP_MS, ROOF, REACH, REACH_Y, CTRL_V, KREACH, PRAD, FOOT, RUN, RUN_B, ACC,
         SLIDE_V, SLIDE_DEC, SLIDE_T, SLIDE_REC, BOX_D, BOX_W, CC, KEEP_X,
-        r4, clamp, step, atRest, goalSide, Track, FORM, dirOf, slotOf, passV, aimVy, feet, slideS, clampP, SKILL, skillAt, solveKick, steer, chip,
+        r4, clamp, step, surfaceOf, loft, atRest, goalSide, Track, FORM, dirOf, slotOf, passV, aimVy, feet, slideS, clampP, SKILL, skillAt, solveKick, steer, chip,
       };
     })();
     // ==/HS==
@@ -13098,6 +13152,7 @@ var require_halisaha = __commonJS({
         let scores = new Scoreboard(api);
         let s = { phase: "loading" };
         const opt = { dur: 3, size: 3, diff: 1, wx: 0 };
+        const physicsV3 = new Set();
         let E = [];                      // saha oyuncuları (Kırmızı, Mavi) + iki kaleci; sıra maç boyunca sabit
         const byId = new Map();
         const botIds = new Set(), colors = new Map(), pref = new Map(), ping = new Map();
@@ -13188,7 +13243,7 @@ var require_halisaha = __commonJS({
           const id = o.id || ++sid;
           if (id > sid) sid = id;
           seg = Object.assign({ t0: Date.now(), own: -1, by: -1, k: "" }, o, { id });
-          if (seg.s) { seg.s = seg.s.map(HS.r4); if (seg.s[1] < BR) seg.s[1] = BR; trk.set(seg); }
+          if (seg.s) { seg.s = seg.s.map(HS.r4); if (seg.s[1] < BR) seg.s[1] = BR; trk.set(seg, s.surface); }
           kp = [null, null];
           if (seg.own < 0) planKeepers();
           if (seg.own >= 0) { const e = E[seg.own]; e.protect = Date.now() + 450; }
@@ -13208,6 +13263,8 @@ var require_halisaha = __commonJS({
         }
         function ownBy(i, t) {
           const e = E[i];
+          // Verkaç yalnız istenen takım arkadaşı topu gerçekten kontrol ederse geçerli.
+          if (e.ai) e.ai.returnTo = seg?.wall && seg.to === i ? seg.by : null;
           if (ST && LP && i !== LP.by && Date.now() - LP.at < 7000 && e.team === LP.t) { ST.pc[e.team] += 1; if (E[LP.by]) E[LP.by].pc += 1; }
           LP = null;
           newSeg({ t0: Math.round(t), own: i, by: i, k: "own" });
@@ -13276,7 +13333,7 @@ var require_halisaha = __commonJS({
           const b = seg.s.slice(), now = Date.now(), dd = D();
           let crossed = false;
           for (let n = 1; n <= 330 && !crossed; n++) {
-            HS.step(b);
+            HS.step(b, s.surface);
             if (HS.atRest(b)) break;
             const sx = b[0] < 0 ? -1 : 1, team = sx < 0 ? 0 : 1;
             const k = keeperOf(team);
@@ -13348,6 +13405,7 @@ var require_halisaha = __commonJS({
           stopLoop();
           buildTeams();
           const startAt = Date.now() + READY_MS;
+          physicsV3.clear();
           s = { phase: "ready", startAt, endsAt: startAt, N: s.N };
           upd(true);
           after(startPlay, READY_MS);
@@ -13357,6 +13415,8 @@ var require_halisaha = __commonJS({
           buildTeams();
           const now = Date.now();
           s = { phase: "play", sub: "ko", N: s.N, sc: [0, 0], cl: opt.dur * 6e4, ct: now, gg: false, startAt: now, koTeam: Math.random() < 0.5 ? 0 : 1 };
+          // Karışık sürümlü odada herkes eski fiziği kullanır. Maç ortasında değiştirme.
+          s.surface = E.every(e => !e.human || physicsV3.has(e.id)) ? HS.surfaceOf(opt.wx, now) : 0;
           evl = []; evAt = []; hist = []; goalsL = []; ST = newST(); LP = null;
           E.forEach((e) => { if (e.human && api.isConnected(e.id)) e.rcv = now; });
           kickoff(s.koTeam);
@@ -13464,7 +13524,7 @@ var require_halisaha = __commonJS({
         function aiPen(e, now, dd, bx, bz) {
           const dir = HS.dirOf(e.team), gx = dir * HX, side = Math.random() < 0.5 ? -1 : 1, e2 = dd.err * 4;
           const plase = Math.random() < 0.4;
-          const S = HS.solveKick([bx, BR, bz], [gx, rnd(0.3, 1.5), side * (GW / 2 - rnd(0.3, 1.0)) + rnd(-e2, e2)], plase ? rnd(15, 17) : rnd(18, 23.5), plase ? -side * dir * 0.22 : 0);
+          const S = HS.solveKick([bx, BR, bz], [gx, rnd(0.3, 1.5), side * (GW / 2 - rnd(0.3, 1.0)) + rnd(-e2, e2)], plase ? rnd(15, 17) : rnd(18, 23.5), plase ? -side * dir * 0.22 : 0, s.surface);
           windKick(e, S, "shot", now);
         }
         function goalFor(team, now) {
@@ -13716,7 +13776,7 @@ var require_halisaha = __commonJS({
           for (let k = 0; k < 60; k++) {
             samples.push([b[0], b[1], b[2], b[3], b[5]]);
             if (HS.atRest(b)) { for (let q = k + 1; q < 60; q++) samples.push([b[0], b[1], b[2], 0, 0]); break; }
-            for (let j = 0; j < 6; j++) HS.step(b);
+            for (let j = 0; j < 6; j++) HS.step(b, s.surface);
           }
         }
         function icptOf(e) {
@@ -14031,6 +14091,16 @@ var require_halisaha = __commonJS({
             }
             ai.sk = null; ai.decide = now + 120;
           }
+          if (ai.returnTo != null && !e.wind && now - ai.got >= 90) {
+            const runner = E[ai.returnTo];
+            ai.returnTo = null;
+            HS.feet(e.x, e.z, e.f, F);
+            if (runner && runner.team === e.team && now - ai.got < 900 &&
+                laneOpen(F[0], F[2], runner.x, runner.z, t) > 0.85) {
+              aiPass(e, runner, now, dd);
+              return;
+            }
+          }
           if (now < ai.decide) { dribble(e, now, dt, dd); return; }
           ai.decide = now + rnd(dd.think[0] * 0.7, dd.think[1] * 0.8);
           const held = now - (ai.got || 0);
@@ -14146,11 +14216,11 @@ var require_halisaha = __commonJS({
             if (!blocked) {
               const e2 = dd.err * d * 0.5;
               const cz = clamp(bz * 0.25 + rnd(-0.9, 0.9) + rnd(-e2, e2), -(GW / 2 - 0.35), GW / 2 - 0.35);
-              const S = HS.chip(bx, bz, gx, cz, rnd(1.25, 1.7) + rnd(-e2, e2) * 0.6);
+              const S = HS.chip(bx, bz, gx, cz, rnd(1.25, 1.7) + rnd(-e2, e2) * 0.6, s.surface);
               // kalecinin birazdan olacağı hizada top eli yetişmeyecek kadar yüksek mi?
               const kx = Math.abs(k.x + k.vx * 0.3), b = S.slice();
               let yk = 0;
-              for (let n = 0; n < 240; n++) { HS.step(b); if (Math.abs(b[0]) >= kx) { yk = b[1]; break; } }
+              for (let n = 0; n < 240; n++) { HS.step(b, s.surface); if (Math.abs(b[0]) >= kx) { yk = b[1]; break; } }
               if (yk > 2.5) {
                 e.f = Math.atan2(S[5], S[3]);
                 windKick(e, S, "shot", now);
@@ -14161,11 +14231,11 @@ var require_halisaha = __commonJS({
           if (d > 7.5 && d < 22 && Math.random() < 0.3) {
             // plase: köşeye kavisli
             const e2 = dd.err * d * 0.9, sp = -side * dir * clamp(0.18 + d * 0.012, 0.2, 0.34);
-            const S = HS.solveKick([bx, BR, bz], [gx, rnd(0.4, 1.1) + rnd(-e2, e2) * 0.5, side * (GW / 2 - 0.42) + rnd(-e2, e2)], clamp(15.5 + d * 0.2, 16, 20.5), sp);
+            const S = HS.solveKick([bx, BR, bz], [gx, rnd(0.4, 1.1) + rnd(-e2, e2) * 0.5, side * (GW / 2 - 0.42) + rnd(-e2, e2)], clamp(15.5 + d * 0.2, 16, 20.5), sp, s.surface);
             windKick(e, S, "shot", now);
             return;
           }
-          let vy = HS.aimVy(bx, bz, gx + dir * 0.4, ty, tz, vh, 0, 2);
+          let vy = HS.aimVy(bx, bz, gx + dir * 0.4, ty, tz, vh, 0, 2, s.surface);
           let a = Math.atan2(tz - bz, gx - bx) + (Math.random() + Math.random() - 1) * dd.err * 1.6;
           vy *= rnd(0.9, 1.1);
           windKick(e, [bx, BR, bz, Math.cos(a) * vh, vy, Math.sin(a) * vh, 0], "shot", now);
@@ -14174,7 +14244,7 @@ var require_halisaha = __commonJS({
           HS.feet(e.x, e.z, e.f, F);
           const bx = F[0], bz = F[2];
           const d0 = hyp(o.x - bx, o.z - bz);
-          const p0 = HS.passV(d0, 7);
+          const p0 = HS.passV(d0, 7, s.surface);
           // koşan arkadaşa ara pas: koşusunun önüne, yetişeceği yere
           const runner = (RUNS[o.team].i === o.i && now < RUNS[o.team].until) || o.vx * HS.dirOf(o.team) > 3.2;
           const lead = runner ? Math.min(p0.t * 1.05, 1.7) : Math.min(p0.t, 1.1) * 0.75;
@@ -14185,10 +14255,10 @@ var require_halisaha = __commonJS({
           let a = Math.atan2(tp[2] - bz, tp[0] - bx) + (Math.random() + Math.random() - 1) * dd.err * 0.6;
           if (lane < 1.2 && d > 9) {
             // aşırtma
-            const vh = clamp(d * 0.62, 7, 17), vy = clamp(3 + d * 0.22, 4, 8.5);
+            const { vh, vy } = HS.loft(d, 0.64 + d * 0.04);
             windKick(e, [bx, BR, bz, Math.cos(a) * vh, vy, Math.sin(a) * vh, 0], "lob", now);
           } else {
-            const pv = HS.passV(d, 7);
+            const pv = HS.passV(d, 7, s.surface);
             windKick(e, [bx, BR, bz, Math.cos(a) * pv.v * rnd(0.97, 1.04), 0, Math.sin(a) * pv.v * rnd(0.97, 1.04), 0], "pass", now);
           }
           e.f = a;
@@ -14253,7 +14323,7 @@ var require_halisaha = __commonJS({
           const a = Math.atan2(tz - k.z, tx - k.x) + (Math.random() - 0.5) * dd.err * 0.4;
           k.f = a;
           HS.feet(k.x, k.z, a, F);
-          const pv = HS.passV(hyp(tx - F[0], tz - F[2]), 7);
+          const pv = HS.passV(hyp(tx - F[0], tz - F[2]), 7, s.surface);
           k.wind = { at: now + 300, S: [F[0], 0.3, F[2], Math.cos(a) * pv.v, 0.5, Math.sin(a) * pv.v, 0], kind: "throw" };
           if (k.ai) k.ai.passTo = o.i;
           if (!driven(o)) push("pt", o.i);
@@ -14363,7 +14433,7 @@ var require_halisaha = __commonJS({
           const v = { phase: s.phase, opt: { dur: opt.dur, size: opt.size, diff: opt.diff, wx: opt.wx, durs: DURS, sizes: SIZES }, N: s.N, T: roster() };
           if (s.phase === "ready") Object.assign(v, { startAt: s.startAt, endsAt: s.endsAt });
           if (s.phase === "play") {
-            Object.assign(v, { sub: s.sub, sc: s.sc, cl: Math.max(0, Math.round(s.cl)), ct: s.ct, gg: s.gg ? 1 : 0, rs: s.rs, kt: s.koTeam, startAt: s.startAt });
+            Object.assign(v, { surface: s.surface, sub: s.sub, sc: s.sc, cl: Math.max(0, Math.round(s.cl)), ct: s.ct, gg: s.gg ? 1 : 0, rs: s.rs, kt: s.koTeam, startAt: s.startAt });
             if (s.sp) v.sp = { t: s.sp.t, k: s.sp.k, x: s.sp.x, z: s.sp.z, tk: s.sp.tk };
             if (s.sub === "goal" && s.cel) v.cel = s.cel;
             v.P = E.map((e) => {
@@ -14412,6 +14482,10 @@ var require_halisaha = __commonJS({
             if (action === "emote") { emote(pid, p); return; }
             const now = Date.now();
             const e = byId.get(pid);
+            if (action === "physics") {
+              if (s.phase === "ready" && e && e.human && p?.version === 3) physicsV3.add(pid);
+              return;
+            }
             if (action === "p") {
               if (s.phase !== "play" || !humanCtl(e)) return;
               const d = Array.isArray(p && p.d) ? p.d : null;
@@ -14448,7 +14522,11 @@ var require_halisaha = __commonJS({
               S[4] = clamp(S[4], 0, 12);
               S[6] = clamp(S[6], -0.5, 0.5);
               kickBall(e.i, S, kind, t);
-              if (Number.isInteger(to) && E[to] && E[to].team === e.team && to !== e.i) { seg.to = to; if (!driven(E[to]) && kind !== "shot") push("pt", to); }
+              if (Number.isInteger(to) && E[to] && E[to].team === e.team && to !== e.i) {
+                seg.to = to;
+                if (kind === "pass" && p.wall === true) seg.wall = true;
+                if (!driven(E[to]) && kind !== "shot") push("pt", to);
+              }
               upd(true);
               return;
             }
