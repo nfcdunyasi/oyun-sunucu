@@ -39,9 +39,14 @@ node blok-adasi/room.test.cjs
 node blok-adasi/mobile.test.cjs
 CPU=1 node blok-adasi/mobile.test.cjs
 WEBKIT=1 node blok-adasi/mobile.test.cjs
+node blok-adasi/lighting.test.cjs
+CPU=1 node blok-adasi/lighting.test.cjs
+WEBKIT=1 node blok-adasi/lighting.test.cjs
 ```
 
 Sistem Chromium tarayıcısını kullanmak için `CHROMIUM_PATH` tanımlanabilir. Testler varsayılan olarak yerel 3000 portuna bağlanır. Farklı bir port için sunucu ve test süreçlerinde aynı `PORT` değerini kullan.
+
+Işık testi, oda sunucusundaki haritayı değiştirmeden tarayıcıda örnek bir tünel çizer. Aynı yüzeyin açıkta, tavan altında ve lambaya farklı uzaklıklardaki piksellerini karşılaştırır. Beş cevher türünün taş zeminden ayrılmasını, tavan açıldığında ortamın aydınlanmasını ve farklı kare sürelerinde geçişin tutarlılığını sınar.
 
 Tarayıcı testleri altı ekran boyutunda menü yerleşimini, beş boyutta oyun düğmelerini, tüm haritaları, turu ve lobiye dönüşü kontrol eder. Chromium ayrıca çoklu dokunmayı, yakınlaştırmayı ve WebGL bağlamı kaybını sınar. Oda testi gerçek Socket.IO istemcileri ile sunucu kurallarını kontrol eder.
 

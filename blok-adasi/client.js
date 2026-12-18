@@ -760,7 +760,7 @@ function drawAtlas() {
   };
   tile(T.gold, ore([250, 204, 52], [255, 246, 176], 1, true));
   tile(T.gem, ore([92, 226, 255], [236, 255, 255], 2, true));
-  tile(T.coal, ore([36, 36, 42], [86, 86, 96], 3, true));
+  tile(T.coal, ore([36, 36, 42], [82, 102, 142], 3, true));
   tile(T.iron, ore([214, 150, 108], [255, 214, 178], 4, false));
   tile(T.emer, ore([38, 206, 98], [196, 255, 214], 5, true));
   tile(T.tnt, (x, y, r) => (y >= 6 && y <= 10 ? ((x + 1) % 5 < 3 && y >= 7 && y <= 9 ? [40, 30, 30] : [244, 238, 226]) : vary(x % 4 === 3 ? [150, 24, 24] : [214, 44, 40], r, 16)));
@@ -849,7 +849,7 @@ void main(){
     p.x+=sin(uTime*1.4+p.z*.6+p.y*.72)*.039;
     p.z+=cos(uTime*1.1+p.x*.58)*.027;
   }
-  float emission=type>5.5?0.0:type>4.5?1.22+.2*sin(uTime*2.1+dot(p,vec3(1.7,2.3,1.9))):type>3.5?.54+.22*sin(uTime*3.2+dot(p,vec3(5.7,7.3,6.1))):0.0;
+  float emission=type>5.5?0.0:type>4.5?1.22+.2*sin(uTime*2.1+dot(p,vec3(1.7,2.3,1.9))):type>3.5?-1.0:0.0;
   float heat=type>5.5?(type-6.0)*(.82+.15*sin(uTime*2.3+p.x+p.z)):0.0;
   vLight=vec3(aL.x,emission,heat);
   vT=aT;vP=p;vShadow=(uLVP*vec4(p,1.0)).xyz*.5+.5;
@@ -868,6 +868,7 @@ uniform vec3 uFog,uLight,uTint,uShdK,uCam,uSun,uSky;
 uniform vec2 uFogR;
 uniform float uAlpha,uCut,uTime,uWater,uDetail;
 uniform vec4 uLamp;
+uniform vec3 uAim;
 float sampleDepth(vec2 uv,float d){
   return step(d,dot(texture2D(uShd,uv),vec4(1.,.00392157,.00001538,0.)));
 }
@@ -883,10 +884,20 @@ void main(){
   vec4 tex=texture2D(uTex,vT);
   if(tex.a<uCut)discard;
   float ao=vLight.x, sun=sunlight(), dist=length(vP-uCam);
-  float lf=clamp(1.-distance(vP,uLamp.xyz)/9.,0.,1.);
-  vec3 lamp=vec3(1.,.82,.55)*lf*lf*uLamp.w*(1.-smoothstep(.4,.85,ao));
+  vec3 offset=vP-uLamp.xyz;
+  float reach=length(offset);
+  float focus=smoothstep(.64,.98,dot(offset,uAim)/max(.01,reach));
+  float lf=1.-smoothstep(.5,9.,reach);
+  vec3 lamp=vec3(1.,.86,.68)*lf*(.42+.58*focus)*uLamp.w*(1.-smoothstep(.4,.85,ao));
   vec3 daylight=mix(vec3(.54,.67,.83),vec3(1.12,1.07,.99),sun);
   vec3 lit=ao*uLight*daylight+lamp+vec3(1.,.42,.10)*vLight.z;
+  // Mineral pixels have a color spread above the neutral stone background.
+  // Use the same atlas sample, with no additional texture or geometry pass.
+  if(vLight.y<0.) {
+    float spread=max(tex.r,max(tex.g,tex.b))-min(tex.r,min(tex.g,tex.b));
+    float vein=smoothstep(.032,.07,spread);
+    lit=mix(lit,max(lit,vec3(1.06)),vein);
+  }
   vec3 c=tex.rgb*uTint*max(lit,vec3(vLight.y));
   vec3 ray=normalize(vP-uCam);
   float alpha=tex.a*uAlpha;
@@ -910,7 +921,7 @@ void main(){
     float facing=max(dot(ray,uSun),0.);
     float shaft=pow(facing,6.)*(.62+.38*sin(ray.x*72.+ray.z*60.+.2*uTime));
     c+=vec3(1.,.82,.53)*shaft*.17*smoothstep(2.,28.,dist)*smoothstep(.1,.7,ao);
-    if(vP.y<12.9 && ao>.38 && vLight.y<.1) {
+    if(vP.y<12.9 && ao>.38 && vLight.y==0.) {
       float wave=sin(vP.x*3.1+uTime)+cos(vP.z*3.8+uTime*.8);
       c+=vec3(.035,.10,.12)*pow(1.-min(1.,abs(wave)),4.)*sun*ao;
     }
@@ -1026,7 +1037,7 @@ function meshChunk(wb, cx, cz) {
         const cov = topOf(nx, nz) - ny, sky = cov <= 0 ? 1 : Math.max(0.17, 0.72 - cov * 0.085);
         const L = ao.map((a) => AO_K[a] * F.k * sky);
         const ml = MAGL && ny >= 0 && ny < H && nx >= 0 && nz >= 0 && nx < W && nz < D ? MAGL[I(nx, ny, nz)] : 0;
-        const glow = t === 6 ? -1 : t === 38 ? 5 : t === 7 || t === 8 || t === 19 ? 4 : ml > 0 ? 6 + ml * 0.95 : 0;
+        const glow = t === 6 ? -1 : t === 38 ? 5 : PTS[t] && t !== 14 ? 4 : ml > 0 ? 6 + ml * 0.95 : 0;
         const V = F.c.map((q, k) => [x + q[0], y + q[1], z + q[2], uv[0] + (uv[2] - uv[0]) * F.uv[k][0], uv[1] + (uv[3] - uv[1]) * F.uv[k][1], L[k]]);
         const flip = ao[0] + ao[2] < ao[1] + ao[3];
         const ord = flip ? [1, 2, 3, 1, 3, 0] : [0, 1, 2, 0, 2, 3];
@@ -1413,6 +1424,19 @@ class Game {
     if (this.view?.phase === 'ready') this.signal('unload');
     if (this.view?.phase === 'play') this.hint('Uyumluluk modu etkin. Birinci kişi kamerası açık.', 4000);
   }
+  // İki çizim modunda da güncel tavana bak. Kazılan veya örülen tavan
+  // ışığı değiştirir. Geçiş hızı saniye cinsindendir.
+  stepLight(dt) {
+    let cover=0;
+    if (this.me && this.view.phase==='play') {
+      const x=Math.floor(this.me.x), z=Math.floor(this.me.z);
+      for (let y=Math.floor(this.me.y+1.6)+1;y<H && cover<3;y++) {
+        const t=this.blk(x,y,z);
+        if (isSolid(t) && t!==6) cover++;
+      }
+    }
+    this.dark=damp(this.dark||0,cover/3,3,dt);
+  }
   drawCPU() {
     const g = this.cpu, cv = g.canvas, c = this.cam, m = this.mats;
     const aspect = this.vw / this.vh, f = Math.tan(this.fov / 2);
@@ -1429,7 +1453,7 @@ class Game {
     const [dx,dy,dz] = norm3([c.tx-c.ex,c.ty-c.ey,c.tz-c.ez]);
     const inv = 1 / (Math.hypot(dx,dz) || 1), rx = -dz*inv, rz = dx*inv;
     const max = this.view.phase === 'ready' ? 92 : 32;
-    this.dark=this.me && this.me.y+3<this.hgt[Math.floor(this.me.z)*W+Math.floor(this.me.x)]?1:0;
+    const cave=this.dark>.005 ? this.dark : 0;
     const hit = this.hit;
     const crack=hit && this.digT>.02 && I(hit.x,hit.y,hit.z)===this.digI
       ? T.crack0+Math.min(9,Math.floor(this.digT*10)) : -1;
@@ -1438,6 +1462,7 @@ class Game {
       const b = dy+v/inv, sy = b>0?1:-1, iy = 1/Math.max(1e-6,Math.abs(b));
       const mix = clamp(b,0,1);
       const sky = env.hor.map((q,k)=>255*lerp(q,env.top[k],mix));
+      const fogR=lerp(sky[0],8,cave), fogG=lerp(sky[1],8,cave), fogB=lerp(sky[2],13,cave);
       for (let l=0; l<w; l++,i++) {
         const u = ((2*l+1)-w)*f/h;
         const a = dx + u*rx - v*dy*rz, d = dz + u*rz + v*dy*rx;
@@ -1459,7 +1484,27 @@ class Game {
               const edge=target && (U===0||U===15||V===0||V===15);
               const light = edge ? 1.8 : FACES[face].k * (block===38 ? 1.6 : 1);
               const haze = clamp(t/max,0,1)**3;
-              red=lerp(atlas[k]*light,red,haze); green=lerp(atlas[k+1]*light,green,haze); blue=lerp(atlas[k+2]*light,blue,haze);
+              let r=atlas[k]*light, gr=atlas[k+1]*light, bl=atlas[k+2]*light;
+              if (cave && block!==38) {
+                // Baş lambası merkezde daha güçlü, uzak duvarlar serin gölgede.
+                const d=clamp((t-.5)/8.5,0,1);
+                const lamp=.83*cave*(1-d*d*(3-2*d))/(1+2*(u*u+v*v));
+                const shade=1-cave*.78;
+                r=r*shade+atlas[k]*lamp;
+                gr=gr*shade+atlas[k+1]*lamp*.86;
+                bl=bl*shade+atlas[k+2]*lamp*.68;
+                if (PTS[block] && block!==14) {
+                  const spread=Math.max(atlas[k],atlas[k+1],atlas[k+2])-Math.min(atlas[k],atlas[k+1],atlas[k+2]);
+                  if (spread>8) {
+                    r=Math.max(r,atlas[k]*cave*1.06);
+                    gr=Math.max(gr,atlas[k+1]*cave*1.06);
+                    bl=Math.max(bl,atlas[k+2]*cave*1.06);
+                  }
+                }
+              }
+              red=lerp(r,fogR,haze);
+              green=lerp(gr,fogG,haze);
+              blue=lerp(bl,fogB,haze);
               if (target && crack>=0) {
                 const q=4*((crack&7)*16+U+((crack>>3)*16+V)*128);
                 const opacity=atlas[q+3]/255;
@@ -2569,10 +2614,6 @@ class Game {
     const [Wp, Hp, asp] = this.resize();
     const c = this.cam, mt = this.mats;
     M.persp(mt.P, this.fov || 1, asp, 0.06, 220);
-    // üstü kapalı yerde (mağara, kuyu) ortam kararır, baş lambası yanar
-    let cov = 0;
-    if (this.view.phase!=='ready') { const hx = Math.floor(this.me ? this.me.x : c.ex), hy = Math.floor(this.me ? this.me.y + 1.6 : c.ey), hz = Math.floor(this.me ? this.me.z : c.ez); for (let y = hy + 1; y < H && cov < 6; y++) { const q = this.blk(hx, y, hz); if (isSolid(q) && q !== 6) cov += 1; } }
-    this.dark = damp(this.dark || 0, clamp(cov / 3, 0, 1), 3, 0.016);
     const dk = this.dark;
     if (!this.reduced && this.shake > 0.004) { const k = this.shake; c.ex += (Math.random() - 0.5) * k; c.ey += (Math.random() - 0.5) * k; c.tx += (Math.random() - 0.5) * k; c.ty += (Math.random() - 0.5) * k; this.shake *= 0.86; }
     M.look(mt.V, c.ex, c.ey, c.ez, c.tx, c.ty, c.tz);
@@ -2626,6 +2667,7 @@ class Game {
     gl.uniformMatrix4fv(u.uLVP,false,X.shd?.VP || IDM);
     shadowSet(X,true);
     gl.uniform3fv(u.uSun,SUN);
+    gl.uniform3fv(u.uAim,norm3([c.tx-c.ex,c.ty-c.ey,c.tz-c.ez]));
     gl.uniform3fv(u.uSky,E.top);
     gl.uniform1f(u.uDetail,this.level>=3?1:0);
     gl.uniform1f(u.uWater,0);
@@ -2635,7 +2677,7 @@ class Game {
     const fogC = under ? [0.12, 0.3, 0.55] : FOGD;
     gl.uniform3fv(u.uFog, fogC);
     gl.uniform2f(u.uFogR, under ? 1 : lerp(range*.52,4,dk), under ? 14 : lerp(range,20,dk));
-    { const lp = this.me || { x: c.ex, y: c.ey - 1.4, z: c.ez }; gl.uniform4f(u.uLamp, lp.x, lp.y + 1.5, lp.z, 0.35 + 0.65 * dk); }
+    { const lp = this.me || { x: c.ex, y: c.ey - 1.4, z: c.ez }; gl.uniform4f(u.uLamp, lp.x, lp.y + 1.5, lp.z, 0.35 + 0.48 * dk); }
     gl.uniform3f(u.uLight, under ? 0.7 : E.light[0], under ? 0.85 : E.light[1], under ? 1.05 : E.light[2]);
     gl.uniform3f(u.uTint, 1, 1, 1);
     gl.uniform1f(u.uAlpha, 1);
@@ -3004,6 +3046,7 @@ class Game {
         this.detect();
       } else if (column>=0) this.turnSignal();
       this.stepCam(dt);
+      this.stepLight(dt);
       this.stepTarget(dt);
       this.stepPending();
       this.stepParts(dt);
