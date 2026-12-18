@@ -13151,7 +13151,14 @@ var require_halisaha = __commonJS({
         }
         let scores = new Scoreboard(api);
         let s = { phase: "loading" };
-        const opt = { dur: 3, size: 3, diff: 1, wx: 0 };
+        const opt = { dur: 3, size: 3, diff: 1, wx: 0, target: 0 };
+        const looks = new Map();
+        let rosterRev = 0, rosterCache = null;
+        function rosterChanged() {
+          rosterRev++;
+          rosterCache = null;
+          shareV = null;
+        }
         const physicsV3 = new Set();
         let E = [];                      // saha oyuncuları (Kırmızı, Mavi) + iki kaleci; sıra maç boyunca sabit
         const byId = new Map();
@@ -13226,6 +13233,7 @@ var require_halisaha = __commonJS({
           const nn = [0, 0];
           L.forEach((e) => { e.num = e.kp ? 1 : NUMS[nn[e.team]++ % NUMS.length]; });
           E = L;
+          rosterChanged();
           byId.clear();
           E.forEach((e, i) => {
             e.i = i;
@@ -13235,7 +13243,14 @@ var require_halisaha = __commonJS({
           });
           s.N = N;
         }
-        const roster = () => E.map((e) => [e.id, e.n, e.team, e.c, e.num, e.kp, e.human ? 0 : 1]);
+        function roster() {
+          if (!rosterCache) rosterCache = E.map((e) => {
+            const row = [e.id, e.n, e.team, e.c, e.num, e.kp, e.human ? 0 : 1];
+            if (e.human && looks.has(e.id)) row.push(looks.get(e.id));
+            return row;
+          });
+          return rosterCache;
+        }
         const keeperOf = (t) => E.find((e) => e.kp && e.team === t);
 
         /* ---------- top ---------- */
@@ -13650,9 +13665,8 @@ var require_halisaha = __commonJS({
             v += -r.fo * 0.25 - r.yc * 0.5 + (win < 0 ? 0 : r.win ? 0.4 : -0.3);
             r.rt = Math.round(clamp(v, 3, 10) * 10) / 10;
           });
-          const val = (r) => r.rt * 10 + r.g;
-          const cand = rows.filter((r) => !r.bot);
-          const mvp = (cand.length ? cand : rows).slice().sort((a, b) => val(b) - val(a))[0];
+          // En yüksek maç notu belirleyici. Eşitlikte goller ve ardından insan oyuncu öncelikli.
+          const mvp = rows.slice().sort((a, b) => b.rt - a.rt || b.g - a.g || a.bot - b.bot)[0];
           const Z = ST || newST(), pt = Z.poss[0] + Z.poss[1];
           const tsum = (k) => [0, 1].map((t) => rows.filter((r) => r.team === t).reduce((a, r) => a + (r[k] || 0), 0));
           const stats = { poss: pt > 0 ? [Math.round((Z.poss[0] / pt) * 100), 100 - Math.round((Z.poss[0] / pt) * 100)] : [50, 50], sh: Z.sh, ot: [Math.min(Z.ot[0], Z.sh[0]), Math.min(Z.ot[1], Z.sh[1])], pa: Z.pa, pc: Z.pc, tk: tsum("tk"), fo: Z.fo, yc: Z.yc, sv: tsum("sv") };
@@ -13670,7 +13684,7 @@ var require_halisaha = __commonJS({
             tickN += 1;
             if (s.sub === "goal") {
               if (now - s.goalAt > GOAL_MS) {
-                if (s.gg || s.cl <= 0) { endPhase(now); return; }
+                if (s.gg || s.cl <= 0 || (opt.target && s.sc[s.lastGoal] >= opt.target)) { endPhase(now); return; }
                 kickoff(1 - s.lastGoal);
                 push("w", "ko");
                 upd(true);
@@ -14572,7 +14586,7 @@ var require_halisaha = __commonJS({
         function shared() {
           const now = Date.now();
           if (shareV && shareT === now) return shareV;
-          const v = { phase: s.phase, opt: { dur: opt.dur, size: opt.size, diff: opt.diff, wx: opt.wx, durs: DURS, sizes: SIZES }, N: s.N, T: roster() };
+          const v = { phase: s.phase, opt: { dur: opt.dur, size: opt.size, diff: opt.diff, wx: opt.wx, target: opt.target, durs: DURS, sizes: SIZES }, N: s.N, T: roster() };
           if (s.phase === "ready") Object.assign(v, { startAt: s.startAt, endsAt: s.endsAt });
           if (s.phase === "play") {
             Object.assign(v, { surface: s.surface, sub: s.sub, sc: s.sc, cl: Math.max(0, Math.round(s.cl)), ct: s.ct, gg: s.gg ? 1 : 0, rs: s.rs, kt: s.koTeam, startAt: s.startAt });
@@ -14605,6 +14619,13 @@ var require_halisaha = __commonJS({
           const e = byId.get(pid);
           v.me = e ? e.i : -1;
           if (e) { v.tr = e.trip; v.ctl = driven(e) ? 0 : 1; }
+          if (s.phase === "play") {
+            // Yalnızca bu kadroyu aldığını bildiren oyuncuda tekrarı azalt.
+            // Eski istemci, kopma ve sekme yenilemede tam kadroya geri dön.
+            v.rv = rosterRev;
+            if (e && e.ack === rosterRev && v.srv - e.rcv < 1e3 && v.srv - e.fullAt < 2e3) delete v.T;
+            else if (e) e.fullAt = v.srv;
+          }
           const pg = ping.get(pid);
           if (pg) v.pg = pg;
           return v;
@@ -14618,12 +14639,21 @@ var require_halisaha = __commonJS({
             if (botIds.has(id)) return;
             botIds.add(id);
             if (s.phase === "ready") { buildTeams(); upd(true); }
-            else { const e = byId.get(id); if (e) { e.bot = true; e.human = false; } }
+            else { const e = byId.get(id); if (e) { e.bot = true; e.human = false; rosterChanged(); } }
           },
           handle(pid, action, p, { isHost }) {
             if (action === "emote") { emote(pid, p); return; }
             const now = Date.now();
             const e = byId.get(pid);
+            if (action === "look") {
+              // Alttaki üç bit krampon (0–7), üstteki iki bit forma deseni (0–3).
+              if (s.phase !== "ready" || !humanCtl(e) || !Number.isInteger(p?.code) || p.code < 0 || p.code > 31) return;
+              if ((looks.get(pid) || 0) === p.code) return;
+              if (p.code) looks.set(pid, p.code); else looks.delete(pid);
+              rosterChanged();
+              upd(true);
+              return;
+            }
             if (action === "physics") {
               if (s.phase === "ready" && e && e.human && p?.version === 3) physicsV3.add(pid);
               return;
@@ -14646,6 +14676,7 @@ var require_halisaha = __commonJS({
               e.hw = fl & 2 ? { k: fl & 4 ? "shot" : "pass", at: now } : null;
               if (fl & 8) e.ks = now + 300;
               e.rcv = now;
+              e.ack = p.rv === rosterRev ? rosterRev : 0;
               return;
             }
             if (action === "k") {
@@ -14779,6 +14810,7 @@ var require_halisaha = __commonJS({
               if (k === "dur" && DURS.includes(val)) opt.dur = val;
               else if (k === "size" && SIZES.includes(val)) opt.size = val;
               else if (k === "diff" && [0, 1, 2].includes(val)) opt.diff = val;
+              else if (k === "target" && [0, 1, 3].includes(p.v)) opt.target = val;
               else if (k === "wx" && [0, 1, 2, 3].includes(val)) opt.wx = val;
               else return;
               buildTeams();
@@ -14796,6 +14828,7 @@ var require_halisaha = __commonJS({
             if (action === "restart" && isHost && s.phase === "final") newGame();
           },
           playerJoined(id) {
+            rosterChanged();
             colorOf(id);
             scores.add(id, 0);
             if (s.phase === "ready") buildTeams();
@@ -14814,7 +14847,7 @@ var require_halisaha = __commonJS({
             }
             upd(true);
           },
-          playerLeft() { if (s.phase === "ready") buildTeams(); upd(true); },
+          playerLeft() { if (s.phase === "ready") buildTeams(); else rosterChanged(); upd(true); },
           dispose() { clear(); stopLoop(); },
           view
         };

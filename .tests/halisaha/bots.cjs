@@ -12,13 +12,13 @@ assert.ok(begin >= 0 && end > begin);
 const isolated = source.slice(begin, end).replace("start() { newGame(); },", `
   inspect() {
     return { E, s, seg, kp, D, loop, ownBy, newSeg, stepWinds, stepBall, aiTouch,
-      aiPass, aiPlan, aiKeeper, keeperKick, keeperOf, shotWindow };
+      aiPass, aiPlan, aiKeeper, keeperKick, keeperOf, shotWindow, goalFor };
   },
   start() { newGame(); },`);
 const load = Function("require_shared", "__commonJS", "Date", "Math", "setInterval", "clearInterval",
   "console", isolated + "\nreturn require_halisaha()");
 
-function match(size = 3, diff = 1, weather = 1, kickoff = false) {
+function match(size = 3, diff = 1, weather = 1, kickoff = false, setup = {}) {
   let now = 1e6, seed = 1287, ready;
   const math = Object.create(Math);
   math.random = () => ((seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296);
@@ -28,13 +28,15 @@ function match(size = 3, diff = 1, weather = 1, kickoff = false) {
     { now: () => now }, math, () => 1, () => {}, { error: (_, err) => { throw err; } }
   );
   const room = game.create({
-    players: () => [], isConnected: () => false, setTimer: f => { ready = f; },
+    players: () => (setup.ids || []).map(id => ({ id })), nickname: id => id,
+    isConnected: id => setup.ids?.includes(id) || false, setTimer: f => { ready = f; },
     clearTimer() {}, update() {}
   });
   room.start();
   for (const [k, v] of Object.entries({ size, diff, wx: weather, dur: 2 })) {
     room.handle("host", "opt", { k, v }, { isHost: true });
   }
+  setup.ready?.(room);
   now += 30000;
   ready();
   const tick = () => { now += 33; room.inspect().loop(); };
@@ -42,7 +44,7 @@ function match(size = 3, diff = 1, weather = 1, kickoff = false) {
   const { E, s } = room.inspect();
   assert.equal(s.N, size);
   if (!kickoff) s.sub = "live";
-  return { read: room.inspect, tick, now, E, s };
+  return { room, read: room.inspect, tick, now, E, s };
 }
 
 test("Pasör döndüğünde top belirlenen alıcının koşu yoluna çıkar", () => {
@@ -187,4 +189,110 @@ test("Üç zorluk ve kadroda maç biter, kalecilerin tepki ve konumları geçerl
     assert.equal(s.phase, "final");
     assert.ok(s.stats.pa.every((n, t) => n > 0 && n >= s.stats.pc[t]));
   }
+});
+
+const target = (room, v, isHost = true) => room.handle("host", "opt", { k: "target", v }, { isHost });
+const look = (room, code) => room.handle("host", "look", { code }, { isHost: true });
+
+test("Yalnızca oda sahibi maç öncesinde geçerli bir gol hedefi seçebilir", () => {
+  const { room } = match(3, 1, 1, false, { ready(r) {
+    target(r, 1, false);
+    assert.equal(r.view("host").opt.target, 0);
+    target(r, 3);
+    for (const invalid of [2, -1, 5, null, "1", 0.1]) target(r, invalid);
+    assert.equal(r.view("host").opt.target, 3);
+  } });
+  target(room, 0);
+  assert.equal(room.view("host").opt.target, 3);
+});
+
+test("İlk gol ve 3 gol maçları galibiyet tekrarından sonra biter, klasik maç sürer", () => {
+  for (const [limit, goals] of [[0, [0, 0, 0]], [1, [1]], [3, [0, 1, 0, 1, 1]]]) {
+    const { room, s, read, tick } = match(3, 1, 1, false, { ready: r => target(r, limit) });
+    for (const team of goals) {
+      read().goalFor(team, s.ct);
+      tick();
+      assert.equal(s.sub, "goal");
+      s.goalAt -= 10000;
+      tick();
+      assert.equal(s.sub, s.sc[team] === limit ? "end" : "ko");
+    }
+    if (!limit) continue;
+    s.endAt -= 3000;
+    tick();
+    const v = room.view("host");
+    assert.equal(v.phase, "final");
+    assert.equal(v.win, 1);
+    assert.equal(v.goals.length, goals.length);
+    room.handle("host", "restart", {}, { isHost: true });
+    assert.equal(room.view("host").phase, "ready");
+    assert.equal(room.view("host").opt.target, limit);
+  }
+});
+
+test("Hedefe ulaşılamazsa süre işler, eşitlikte altın gol uygulanır", () => {
+  for (const lead of [0, 1]) {
+    const { s, tick, read } = match(3, 1, 1, false, { ready: r => target(r, 3) });
+    s.cl = 1;
+    s.sc[0] = lead;
+    tick();
+    assert.equal(s.gg, !lead);
+    if (!lead) {
+      read().goalFor(0, s.ct);
+      s.goalAt -= 10000;
+      tick();
+    }
+    assert.equal(s.sub, "end");
+  }
+});
+
+test("Forma ve krampon oyuncuya bağlıdır ve santradan sonra kilitlenir", () => {
+  const { room } = match(3, 1, 1, false, { ids: ["host", "other"], ready(r) {
+    look(r, 31);
+    for (const code of [32, "2", -1, null, 0.3]) look(r, code);
+    r.handle("host", "team", {}, { isHost: true });
+  } });
+  look(room, 0);
+  const v = room.view("other");
+  assert.equal(v.T.find(row => row[0] === "host")[7], 31);
+  assert.equal(v.T[v.me].length, 7);
+});
+
+test("Kadro onayı kişiye özeldir, sürüm değişiminde ve bağlantı kesilince sıfırlanır", () => {
+  const ids = ["host", "other"];
+  const { room, tick, E } = match(3, 1, 1, false, { ids });
+  const full = room.view("host");
+  const e = E[full.me];
+  const move = rv => room.handle("host", "p", { d: [e.x, e.z, e.f, 0, 0, 0], rv }, { isHost: true });
+  move(full.rv);
+  assert.equal(room.view("host").T, undefined);
+  assert.deepEqual(room.view("other").T, full.T);
+  move(undefined);
+  assert.deepEqual(room.view("host").T, full.T);
+  move(full.rv);
+  for (let i = 0; i < 32; i++) tick();
+  assert.deepEqual(room.view("host").T, full.T);
+  move(full.rv);
+  assert.equal(room.view("host").T, undefined);
+  ids.push("late");
+  room.playerJoined("late");
+  const joined = room.view("host");
+  assert.notEqual(joined.rv, full.rv);
+  assert.ok(joined.T.some(row => row[0] === "late"));
+  move(full.rv);
+  assert.ok(room.view("host").T);
+  move(joined.rv);
+  assert.equal(room.view("host").T, undefined);
+  room.playerLeft("other");
+  assert.ok(room.view("host").T);
+});
+
+test("Maçın yıldızı tek insan yerine en yüksek notu alan futbolcudur", () => {
+  const { E, room } = match(3, 1, 1, false, { ids: ["host"] });
+  const striker = E.find(e => e.bot && !e.kp);
+  striker.g = 3;
+  room.handle("host", "end", {}, { isHost: true });
+  const v = room.view("host");
+  assert.equal(v.mvp.id, striker.id);
+  assert.equal(v.mvp.rt, Math.max(...v.results.map(r => r.rt)));
 });
