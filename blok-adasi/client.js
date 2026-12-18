@@ -383,7 +383,7 @@ const isSolid = (t) => (t >= 1 && t <= 9) || (t >= 14 && t <= 19) || t >= 20;
 const isPlant = (t) => t >= 11 && t <= 13;
 const isCube = (t) => isSolid(t);                       // tam küp (yaprak dahil)
 const hides = (t) => isSolid(t) && t !== 6;             // arkasındaki yüzü tamamen kapatır
-const mat = (t) => (t === 3 || t === 7 || t === 8 || t === 9 || t === 15 || t === 17 || t === 18 || t === 19 || t === 35 || t === 36 || t === 38 || t === 39 || t === 40 ? 'stone' : t === 5 || t === 14 || t === 16 ? 'wood' : t === 6 || t === 37 || isPlant(t) ? 'leaf' : t === 4 || t === 34 ? 'sand' : t >= 20 ? 'block' : 'dirt');
+const mat = (t) => (t === 3 || t === 7 || t === 8 || t === 9 || t === 15 || t === 17 || t === 18 || t === 19 || t === 35 || t === 36 || t === 38 || t === 39 || t === 40 ? 'stone' : t === 5 || t === 14 || t === 16 ? 'wood' : t === 6 || t === 37 || isPlant(t) ? 'leaf' : t === 34 ? 'snow' : t===4 ? 'sand' : t >= 20 ? 'block' : 'dirt');
 const I = (x, y, z) => (y * D + z) * W + x;
 
 /* ============================ stil ============================ */
@@ -1090,6 +1090,22 @@ class BaSnd extends Snd {
     this.musVol=2.4*opts.music/100;
     if (this.mus?.g) this.mus.g.gain.setTargetAtTime(this.musVol,this.k.ctx.currentTime,.04);
   }
+  landscape(game) {
+    const p=game.me, water=p?.water, cave=game.dark>.54;
+    const coast=water || (p && p.y<=SEA+2) || game.view?.phase==='ready';
+    const kind=cave?'night':game.map===3?'wind+fire':coast?'wind+sea':'wind';
+    this.amb(kind,(water?.58:cave?.29:.42)*this.fx);
+    this.cave=cave;
+    if (!this.on() || !this.fx || game.time<(this.nextBird||0)) return;
+    this.nextBird=game.time+4+Math.random()*7;
+    const now=this.k.ctx.currentTime, pan=Math.random()*1.6-.8;
+    if (cave) {
+      const f=720+Math.random()*290;
+      for (let i=0;i<3;i++) this.tone(f,now+i*.18,.16,'sine',this.fx*.028/(i+1),f*1.6,.006,pan);
+    } else if (!water && (game.map===0 || game.map===4)) {
+      for(let i=0;i<3;i++) this.tone(1650+i*170,now+i*.14,.1,'sine',this.fx*.022,2700-i*240,.025,pan);
+    }
+  }
   tempo() { return this.mode === 'race' ? 96 : 76; }
   beat(t, s, bar, spb) {
     // Fa majör pentatonik, sakin ve aydınlık: marimba kalıbı + yumuşak bas + hafif vuruş
@@ -1120,10 +1136,17 @@ class BaSnd extends Snd {
         if (m === 'stone') { this.noise(t, 0.05, 0.22 * k * v, { type: 'bandpass', freq: 2300, q: 1.4 }, pan); this.tone(320 + Math.random() * 80, t, 0.05, 'triangle', 0.08 * k * v, 220, 0.002, pan); }
         else if (m === 'wood') { this.tone(210 + Math.random() * 40, t, 0.07, 'triangle', 0.16 * k * v, 160, 0.002, pan); this.noise(t, 0.05, 0.12 * k * v, { type: 'bandpass', freq: 900, q: 1.2 }, pan); }
         else if (m === 'leaf') this.noise(t, 0.09, 0.16 * k * v, { type: 'highpass', freq: 2600, attack: 0.01 }, pan);
+        else if (m === 'snow') {
+          this.noise(t,.13,.15*k*v,{type:'bandpass',freq:1600,to:430,attack:.012},pan);
+          this.noise(t+.02,.07,.065*k*v,{type:'highpass',freq:3600},pan);
+        }
         else if (m === 'sand') this.noise(t, 0.08, 0.16 * k * v, { type: 'bandpass', freq: 3400, q: 0.6, attack: 0.01 }, pan);
         else if (m === 'block') { this.tone(520, t, 0.05, 'square', 0.04 * k * v, 380, 0.002, pan); this.noise(t, 0.04, 0.1 * k * v, { type: 'bandpass', freq: 1600, q: 1 }, pan); }
         else { this.noise(t, 0.07, 0.22 * k * v, { type: 'lowpass', freq: 700, q: 0.7 }, pan); this.tone(130, t, 0.06, 'sine', 0.1 * k * v, 80, 0.002, pan); }
       };
+      if (this.cave && ['hit','step','break','place'].includes(name)) {
+        for(let i=1;i<=2;i++) this.noise(t+i*.105,.16,.045*v/i,{type:'bandpass',freq:920,to:440},-pan);
+      }
       switch (name) {
         case 'hit': hit(0.8); break;
         case 'break': hit(1.4); this.noise(t + 0.02, 0.16, 0.12 * v, { type: 'lowpass', freq: m === 'stone' ? 1800 : 900, to: 300 }, pan); break;
@@ -1267,7 +1290,7 @@ class Game {
     this.reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.opts = readPrefs();
     this.bindMenu();
-    try { this.snd.amb('wind', 0.45); } catch { /* yok say */ }
+    try { this.snd.amb('wind', 0.42*this.snd.fx); } catch { /* yok say */ }
     this.emo = new EmoteUI(this.el.wrap, (e) => { const c = this.ctx; try { c.sendQuiet ? c.sendQuiet('emote', { e }) : c.send('emote', { e }); } catch { /* yok say */ } }, () => this.snd.play('emote'));
     this.X = null;
     try { this.X = makeGL(this.el.cv); } catch (e) { console.warn('[blok] WebGL açılamadı', e); this.X = null; }
@@ -1551,7 +1574,7 @@ class Game {
       e.preventDefault();
       this.sel = +s.dataset.k;
       this.renderBar(true);
-      try { sfx.play('tap'); } catch { /* yok */ }
+      this.snd.play('tick','wood',.32);
     });
     // dokunma: sol alt yarım = yürüme kolu, gerisi = bakış
     const cv = this.el.cv;
@@ -1641,6 +1664,8 @@ class Game {
     this.visibility = () => {
       this.onBlur();
       this.lastT = performance.now();
+      if (document.hidden) { this.snd.music(null); this.snd.amb(null); }
+      else { this.snd.music(this.view?.phase==='play'?'race':'idle'); this.ambientAt=0; }
       if (this.view?.phase === 'ready') {
         this.ackAt = 0;
         if (document.hidden) this.signal('unload');
@@ -1659,7 +1684,7 @@ class Game {
   /* ---------- sunucudan gelen görünüm ---------- */
   update(root, ctx) {
     this.ctx = ctx;
-    if (root && root.dataset.ba !== '1') { root.dataset.ba = '1'; root.innerHTML = '<p class="py-16 text-center">${icon("dig")}<\/p>'; }
+    if (root && root.dataset.ba !== '1') { root.dataset.ba = '1'; root.innerHTML = '<p class="py-16 text-center">Blok Adası<\/p>'; }
     const v = ctx.view;
     const prev = this.view;
     this.view = v;
@@ -1812,7 +1837,7 @@ class Game {
         }
       } else if (e[1] === 't') {
         const who = v.players[e[2]];
-        if (e[2] === v.me) { this.pop(e[3] === 2 ? '💎 Elmas kazma!' : '⚒️ Demir kazma!', e[3] === 2 ? 'gem' : ''); this.hint('Kazman gelişti: artık daha hızlı kazıyorsun', 3600); this.snd.play('chest');  }
+        if (e[2] === v.me) { this.pop(e[3] === 2 ? '💎 Elmas kazma!' : '⚒️ Demir kazma!', e[3] === 2 ? 'gem' : ''); this.hint('Kazman gelişti: artık daha hızlı kazıyorsun', 3600); this.snd.play('chest'); }
         else if (who) this.feed(`<b style="color:${pcol(who.c)}">${esc(who.n)}<\/b> ${e[3] === 2 ? 'elmas' : 'demir'} kazmaya geçti`);
       } else if (e[1] === 'f') {
         const i = e[3], x = i % W, z = Math.floor(i / W) % D, y = Math.floor(i / (W * D));
@@ -1823,7 +1848,7 @@ class Game {
     this.evFirst = false;
   }
   onPhase(prev, v) {
-    try { this.snd.music(v.phase === 'play' ? 'race' : v.phase === 'ready' || v.phase === 'final' ? 'idle' : null); } catch { /* yok */ }
+    try { this.snd.music(document.hidden?null:v.phase === 'play' ? 'race' : v.phase === 'ready' || v.phase === 'final' ? 'idle' : null); } catch { /* yok */ }
     if (v.phase === 'play' && prev && prev.phase === 'ready') {
       this.snd.play('go');
       this.el.msg.innerHTML = '<span class="big">KAZ! ⛏️<\/span>';
@@ -2620,6 +2645,7 @@ class Game {
     this.el.panel.addEventListener('click', e=>{
       const b=e.target.closest('button');
       if (!b || b.disabled) return;
+      this.snd.play('tick','wood',.48);
       if (b.dataset.ba) this.signal(b.dataset.ba);
       if (b.dataset.map) this.ctx.send('map',{m:Number(b.dataset.map)});
       if (b.dataset.dur) this.ctx.send('dur',{m:Number(b.dataset.dur)});
@@ -2760,6 +2786,10 @@ class Game {
       this.vh = this.el.wrap.clientHeight;
       this.uiT += dt;
       if (this.uiT > 0.12) { this.uiT = 0; this.ui(); }
+      if (!document.hidden && this.view && this.time>=(this.ambientAt||0)) {
+        this.ambientAt=this.time+.55;
+        this.snd.landscape(this);
+      }
       this.detT = (this.detT || 0) + dt;
       if (this.detT > 0.35) { this.detT = 0; this.detect(); }
       if (this.flash > 0.003) { this.flash *= 0.88; this.el.flashEl.style.opacity = this.flash.toFixed(3); } else if (this.flash) { this.flash = 0; this.el.flashEl.style.opacity = '0'; }
