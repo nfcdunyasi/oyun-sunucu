@@ -1004,12 +1004,14 @@ function charParts(ci) {
   leg.rbox(-0.13, -0.75, -0.16, 0.13, -0.71, 0.18, 0.02, C('#f2efe8', 0), 1);
   return { body, head, arm, leg };
 }
-function pickaxeMB() {
+function pickaxeMB(level=0) {
+  const head=['#8993a5','#e0ebf5','#36ebec'][level];
+  const edge=['#c2d0da','#ffffff','#99fff9'][level];
   const mb = new MB('lit');
   mb.rbox(-0.025, -0.05, -0.025, 0.025, 0.55, 0.025, 0.01, C('#8a5a30', 0), 1);
-  mb.rbox(-0.2, 0.47, -0.035, 0.2, 0.56, 0.035, 0.02, C('#9aa3ad', -0.6), 1);
-  mb.rbox(-0.26, 0.44, -0.03, -0.18, 0.52, 0.03, 0.02, C('#b8c2cc', -0.6), 1);
-  mb.rbox(0.18, 0.44, -0.03, 0.26, 0.52, 0.03, 0.02, C('#b8c2cc', -0.6), 1);
+  mb.rbox(-0.2, 0.47, -0.035, 0.2, 0.56, 0.035, 0.02, C(head, -0.6), 1);
+  mb.rbox(-0.26, 0.44, -0.03, -0.18, 0.52, 0.03, 0.02, C(edge, -0.6), 1);
+  mb.rbox(0.18, 0.44, -0.03, 0.26, 0.52, 0.03, 0.02, C(edge, -0.6), 1);
   return mb;
 }
 function cloudMB(mb, x, y, z, w, d, k) {
@@ -1177,7 +1179,7 @@ class Game {
     this.panelKey = '';
     this.R = [];
     this.me = null;
-    this.cam = { yaw: Math.PI, pitch: -0.36, fp: false, ex: 0, ey: 10, ez: 0, dist: 5.2 };
+    this.cam = { yaw: Math.PI, pitch: -0.36, fp: true, ex: 0, ey: 10, ez: 0, dist: 5.2 };
     this.keys = new Set();
     this.joy = null;
     this.look = null;
@@ -1335,7 +1337,7 @@ class Game {
     this.tex = tex;
     this.cubes = {};
     this.chars = {};
-    this.pick = pickaxeMB().build(X);
+    this.pickLevel=0; this.pick = pickaxeMB().build(X);
     const cl = new MB('lit');
     [[-30, 34, -20, 9, 6], [10, 36, -28, 12, 7], [36, 33, 2, 8, 5], [-14, 35, 30, 11, 6], [24, 37, 40, 10, 8], [50, 34, 22, 9, 6], [-36, 36, 8, 10, 7], [4, 35, 56, 9, 5], [62, 36, -12, 10, 6]].forEach(([x, y, z, w, d], k) => cloudMB(cl, x, y, z, w, d, k));
     this.clouds = cl.build(X);
@@ -1392,7 +1394,7 @@ class Game {
       <div class="ba-flash"><\/div>
       <div class="ba-joyhint">Yürümek için<br>sürükle<\/div>
       <div class="ba-joy"><i><\/i><\/div>
-      <button class="ba-view" aria-label="Kamera: birinci / üçüncü kişi">👁️<\/button>
+      <button class="ba-view" aria-label="Kamera: birinci / üçüncü kişi">🧍<\/button>
       <div class="ba-btns">
         <button class="ba-b" data-b="put" aria-label="Blok koy">🧱<\/button>
         <button class="ba-b big" data-b="dig" aria-label="Kaz (basılı tut)">⛏️<\/button>
@@ -1542,6 +1544,7 @@ class Game {
     this.onBlur = () => {
       this.keys.clear();
       this.jumpHeld = this.mouseDig = this.digging = false;
+      this.placing=false; this.preview=null;
       this.digT = this.jumpBuffer = 0;
       this.joy = this.look = null;
       this.el.joy.style.display = 'none';
@@ -1581,6 +1584,11 @@ class Game {
     if (v.seed && (v.seed !== this.seed || (v.map | 0) !== (this.map | 0)) && v.phase !== 'final') this.newWorld(v);
     if (v.es && this.wb) this.applyEdits(v);
     if (v.inv) this.inv = v.inv;
+    if (this.X && v.tool!=null && this.pickLevel!==v.tool) {
+      freeMesh(this.X,this.pick);
+      this.pickLevel=v.tool;
+      this.pick=pickaxeMB(v.tool).build(this.X);
+    }
     if (v.players) this.syncPlayers(v);
     if (v.ev) this.onEvents(v);
     if (!prev || prev.phase !== v.phase) this.onPhase(prev, v);
@@ -1592,6 +1600,7 @@ class Game {
     this.ackAt = this.progress = 0;
     this.onBlur();
     this.parts = []; this.booms = []; this.fuses = [];
+    this.el.msg.textContent=''; this.dugOnce=false;this.swimHint=false;this.sel=0;
     this.eyeY = null; this.dark = 0; this.evFirstEdits = true;
     this.seed = v.seed;
     this.map = v.map | 0;
@@ -1662,7 +1671,7 @@ class Game {
       if (old !== t) {
         this.setLocal(i, t);
         // başkasının kazdığı/koyduğu blok: parçacık + ses (uzaklığa göre)
-        if (!pd && !this.evFirstEdits) {
+        if (!pd && !this.evFirstEdits && n<=130) {
           const x = i % W, z = Math.floor(i / W) % D, y = Math.floor(i / (W * D));
           const dist = this.me ? Math.hypot(x + 0.5 - this.me.x, y + 0.5 - this.me.y, z + 0.5 - this.me.z) : 99;
           const vol = clamp(1 - dist / 22, 0, 1) * 0.7;
@@ -1690,7 +1699,7 @@ class Game {
     if (v.me >= 0 && !this.me && this.wb && ps[v.me]) {
       const s = ps[v.me];
       this.me = { x: s[0], y: s[1], z: s[2], vx: 0, vy: 0, vz: 0, ground: false, water: false, ph: 0, sw: 0, placeT: 0 };
-      this.cam.yaw = s[3];
+      this.cam.cur=null; this.cam.yaw = s[3];
       this.cam.pitch = -0.5;
     }
   }
@@ -1715,7 +1724,7 @@ class Game {
         }
       } else if (e[1] === 't') {
         const who = v.players[e[2]];
-        if (e[2] === v.me) { this.pop(e[3] === 2 ? '💎 Elmas kazma!' : '⚒️ Demir kazma!', e[3] === 2 ? 'gem' : ''); this.hint('Kazman gelişti: artık daha hızlı kazıyorsun', 3600); this.snd.play('chest'); this.pick = null; }
+        if (e[2] === v.me) { this.pop(e[3] === 2 ? '💎 Elmas kazma!' : '⚒️ Demir kazma!', e[3] === 2 ? 'gem' : ''); this.hint('Kazman gelişti: artık daha hızlı kazıyorsun', 3600); this.snd.play('chest');  }
         else if (who) this.feed(`<b style="color:${pcol(who.c)}">${esc(who.n)}<\/b> ${e[3] === 2 ? 'elmas' : 'demir'} kazmaya geçti`);
       } else if (e[1] === 'f') {
         const i = e[3], x = i % W, z = Math.floor(i / W) % D, y = Math.floor(i / (W * D));
@@ -1868,6 +1877,7 @@ class Game {
     if (k.has('a') || k.has('arrowleft')) fx -= 1;
     if (k.has('d') || k.has('arrowright')) fx += 1;
     const ln = Math.hypot(fx, fz);
+    if (ln<.12) fx=fz=0;
     if (ln > 1) { fx /= ln; fz /= ln; }
     const yaw = this.cam.yaw, sy = Math.sin(yaw), cy = Math.cos(yaw);
     const wx = sy * fz - cy * fx, wz = cy * fz + sy * fx;
@@ -1883,7 +1893,8 @@ class Game {
     const fr = onIce ? 2.2 : p.ground || inW ? 14 : 4;
     p.vx = damp(p.vx, wx * spd, fr, dt);
     p.vz = damp(p.vz, wz * spd, fr, dt);
-    const jump = this.jumpHeld || k.has(' ');
+    const jump = this.jumpHeld || k.has(' ') || this.jumpBuffer>0;
+    this.jumpBuffer=Math.max(0,(this.jumpBuffer||0)-dt);
     if (p.hopT > 0) {
       // sudan çıkış: kenarın üstüne doğru küçük sıçrayış (su direnci yok)
       p.hopT -= dt;
@@ -1903,7 +1914,7 @@ class Game {
       if (p.vy < -30) p.vy = -30;
       // kenardan düşerken kısa bir süre daha zıplanabilir (coyote), arka arkaya çift zıplama olmaz
       p.coy = p.ground ? 0.12 : Math.max(0, (p.coy || 0) - dt);
-      if (jump && (p.ground || p.coy > 0) && !(p.jumpCd > 0)) { p.vy = 8.6; p.ground = false; p.coy = 0; p.jumpCd = 0.22; this.snd.play('jump', 'dirt', 0.6); }
+      if (jump && (p.ground || p.coy > 0) && !(p.jumpCd > 0)) { this.jumpBuffer=0; p.vy = 8.6; p.ground = false; p.coy = 0; p.jumpCd = 0.22; this.snd.play('jump', 'dirt', 0.6); }
     }
     // kendiliğinden zıplama: önünde tek blokluk basamak varsa
     if (p.ground && !inW && Math.hypot(p.vx, p.vz) > 1) {
@@ -2027,7 +2038,7 @@ class Game {
       let best = want;
       for (let s = 0.3; s <= want; s += 0.15) {
         const qx = eye[0] - d[0] * s + right[0] * sh * (s / want), qy = eye[1] - d[1] * s + 0.25 * (s / want), qz = eye[2] - d[2] * s + right[2] * sh * (s / want);
-        if (hides(this.blk(Math.floor(qx), Math.floor(qy), Math.floor(qz))) || hides(this.blk(Math.floor(qx), Math.floor(qy - 0.15), Math.floor(qz)))) { best = Math.max(0.3, s - 0.3); break; }
+        if (isSolid(this.blk(Math.floor(qx), Math.floor(qy), Math.floor(qz))) || isSolid(this.blk(Math.floor(qx), Math.floor(qy - 0.15), Math.floor(qz)))) { best = Math.max(0.3, s - 0.3); break; }
       }
       c.cur = c.cur == null ? best : best < c.cur ? best : damp(c.cur, best, 5, dt);
       const s = c.cur;
@@ -2063,17 +2074,19 @@ class Game {
   reachOk(x, y, z) { const p = this.me; if (!p) return false; return Math.hypot(x + 0.5 - p.x, y + 0.5 - (p.y + 1.5), z + 0.5 - p.z) <= REACH; }
   stepTarget(dt) {
     let h = null;
-    if (this.me && this.view && (this.view.phase === 'play' || this.view.phase === 'ready')) {
+    if (this.playing()) {
       h = this.ray();
       if (h && (!this.reachOk(h.x, h.y, h.z) || h.b === 9 || h.b === 38)) h = h && (h.b === 9 || h.b === 38) && this.reachOk(h.x, h.y, h.z) ? Object.assign(h, { bed: true }) : null;
     }
     this.hit = h;
+    this.preview = this.placing && h ? this.placement(h) : null;
     this.el.x.classList.toggle('on', !!h);
     const lab = h && (!h.bed || h.b === 38) ? (NAME[h.b] || (h.b >= 20 ? 'Renkli blok' : '')) : '';
     if (lab !== this.lastLab) { this.lastLab = lab; this.el.tgt.textContent = lab; }
     // kazma
     const can = this.playing();
-    const want = (this.digging || this.mouseDig) && can && h && !h.bed;
+    const want = (this.digging || this.mouseDig) && can && h && !h.bed && h.b!==33;
+    this.el.x.style.setProperty('--dig',want ? Math.round(this.digT*360)+'deg' : '0deg');
     if (!want) { this.digT = Math.max(0, this.digT - dt * 3); if (!h || I(h.x, h.y, h.z) !== this.digI) { this.digT = 0; } this.swing = (this.digging || this.mouseDig) ? (this.swing || 0) + dt : 0; return; }
     const i = I(h.x, h.y, h.z);
     if (i !== this.digI) { this.digI = i; this.digT = 0; this.hitT = 0; }
@@ -2089,7 +2102,11 @@ class Game {
       const wet = h.y <= SEA && [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]].some(([a, b, c]) => this.blk(h.x + a, h.y + b, h.z + c) === 10);
       this.pend.set(i, { old, t: performance.now() });
       this.setLocal(i, wet ? 10 : 0);
-      if (h.y + 1 < H && isPlant(this.blk(h.x, h.y + 1, h.z))) this.setLocal(I(h.x, h.y + 1, h.z), 0);
+      if (h.y+1<H && isPlant(this.blk(h.x,h.y+1,h.z))) {
+        const above=I(h.x,h.y+1,h.z);
+        this.pend.set(above,{old:this.wb[above],t:performance.now()});
+        this.setLocal(above,0);
+      }
       this.burst(h.x, h.y, h.z, old, 12);
       this.snd.play('break', mat(old), 1);
       vibrate(10);
@@ -2097,23 +2114,24 @@ class Game {
       if (!this.dugOnce) { this.dugOnce = true; this.hint('Derine in: değerli madenler aşağıda! Çıkmak için 🧱 ile basamak koy.', 5500); }
     }
   }
+  placement(h) {
+    if (!h || !this.me || !this.playing()) return null;
+    const [dx,dy,dz]=isPlant(h.b)?[0,0,0]:h.n;
+    const tx=h.x+dx, ty=h.y+dy, tz=h.z+dz;
+    if (tx<0 || tz<0 || tx>=W || tz>=D || ty<1 || ty>=H-1 || !this.reachOk(tx,ty,tz)) return null;
+    const cur=this.blk(tx,ty,tz);
+    if (cur!==0 && cur!==10 && !isPlant(cur)) return null;
+    const inside=q=>Math.abs(q.x-tx-.5)<.8 && Math.abs(q.z-tz-.5)<.8 && q.y<ty+.98 && q.y+PH>ty;
+    if (inside(this.me) || this.R.some((r,i)=>i!==this.view.me && inside(r))) return null;
+    return {tx,ty,tz,cur};
+  }
   tryPut() {
-    const v = this.view, h = this.hit, p = this.me;
-    if (!v || v.phase !== 'play' || !h || !p) return;
-    if (performance.now() - (this.putAt || 0) < 170) return;
-    const t = this.slotT(this.sel);
-    if (!((this.inv || {})[t] > 0)) { this.snd.play('deny'); this.hint(t >= 20 ? 'Renkli bloğun bitti.' : `Hiç ${NAME[t] || 'blok'} yok — önce kaz!`, 1800); return; }
-    const x = h.x + h.n[0], y = h.y + h.n[1], z = h.z + h.n[2];
-    if (isPlant(h.b) && !(h.n[0] || h.n[1] || h.n[2])) return;
-    const tx = isPlant(h.b) ? h.x : x, ty = isPlant(h.b) ? h.y : y, tz = isPlant(h.b) ? h.z : z;
-    if (tx < 0 || tz < 0 || tx >= W || tz >= D || ty < 1 || ty >= H - 1) return;
-    const cur = this.blk(tx, ty, tz);
-    if (!(cur === 0 || cur === 10 || isPlant(cur))) return;
-    if (!this.reachOk(tx, ty, tz)) return;
-    // kendimin ya da bir başkasının içine koyma
-    const inside = (q) => Math.abs(q.x - (tx + 0.5)) < 0.5 + PW - 0.02 && Math.abs(q.z - (tz + 0.5)) < 0.5 + PW - 0.02 && q.y < ty + 1 - 0.02 && q.y + PH > ty;
-    if (inside(p)) { this.snd.play('deny'); return; }
-    for (let k = 0; k < this.R.length; k++) { if (k === v.me) continue; const r = this.R[k]; if (r && inside(r)) { this.snd.play('deny'); return; } }
+    if (!this.playing() || performance.now()-(this.putAt||0)<170) return;
+    const t=this.slotT(this.sel), p=this.me;
+    if (!this.inv[t]) { this.snd.play('deny'); this.hint('Önce bu bloktan topla.',1500); return; }
+    const place=this.placement(this.hit);
+    if (!place) { this.snd.play('deny'); this.hint('Boş bir yüzeye nişan al.',1300); return; }
+    const {tx,ty,tz,cur}=place;
     this.putAt = performance.now();
     const i = I(tx, ty, tz);
     this.pend.set(i, { old: cur, t: performance.now() });
@@ -2412,6 +2430,15 @@ class Game {
       }
       gl.disable(gl.BLEND);
     }
+    if (this.preview && this.inv[hold]) {
+      const {tx,ty,tz}=this.preview;
+      gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      gl.uniform1f(u.uAlpha,.46);
+      M.set(mt.a,tx+.5,ty+.5,tz+.5,0,0,0,.98);
+      voxDraw(X,this.cube(hold),mt.a);
+      gl.depthMask(true);
+    }
     // su (saydam, en son)
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -2650,7 +2677,11 @@ class Game {
       if (this.flash > 0.003) { this.flash *= 0.88; this.el.flashEl.style.opacity = this.flash.toFixed(3); } else if (this.flash) { this.flash = 0; this.el.flashEl.style.opacity = '0'; }
       if (!this.failure.hidden || !this.wb || document.hidden) return;
       const v = this.view;
-      if (this.playing()) this.stepMe(dt);
+      if (this.playing()) {
+        // Küçük adımlar düşük kare hızında da zıplama yüksekliğini korur.
+        const steps=Math.ceil(dt*90);
+        for(let n=0;n<steps;n++) this.stepMe(dt/steps);
+      }
       this.stepCam(dt);
       this.stepTarget(dt);
       this.stepPending();
