@@ -1,6 +1,6 @@
 # Blok Adası geliştirme planı
 
-Sıradaki çalışma 7. aşama. Beş haritada kare sürelerini, otomatik çözünürlüğün toparlanmasını ve arka plandaki çizim yükünü ölç.
+Sıradaki çalışma 8. aşama. Aynı madenin eşzamanlı kazılmasını, gecikme ve kopma sonrası süre, blok ve puan tutarlılığını sına.
 
 1. **Tamamlandı.** Kazma animasyonları, blok çatlama efektleri, parçacıklar ve titreşim.
 2. **Tamamlandı.** Mağara aydınlatması, parlayan madenler ve gelişmiş ışıklandırma.
@@ -8,7 +8,7 @@ Sıradaki çalışma 7. aşama. Beş haritada kare sürelerini, otomatik çözü
 4. **Tamamlandı.** Maden dağılımı ve oyuncular arasındaki rekabet dengesi.
 5. **Tamamlandı.** Haritaların görsel detayları ve atmosferi.
 6. **Tamamlandı.** Kazma sesleri, mağara yankıları ve çevresel sesler.
-7. Düşük donanımlı telefonlarda kare hızı ve pil optimizasyonu.
+7. **Tamamlandı.** Düşük donanımlı telefonlarda kare hızı ve pil optimizasyonu.
 8. Çok oyunculu senkronizasyon ve bağlantı kopması testleri.
 9. Son kalite kontrolleri ve yayına hazırlık. Canlıya yayınlama.
 
@@ -82,5 +82,25 @@ Taşla aynı sesi kullanan beş maden için kısa metalik vuruş eklendi. Toprak
 - Mobil Chromium ve WebKit üzerinde `audio.test.cjs` geçti. Eski sürümde gizli sekmede tek vuruş iki ses başlatıyordu. Artık sıfır. Efektler sıfırlandığında volkan ortamı duruyor, bekleyen seslerin çıkışı ayrılıyor. Sekmeye dönüşte yeni çıkıştan tekrar ses üretiliyor.
 - Mağara sınırında tek ortam kaynağı korundu. Mağarada 105 ve 210 ms gecikmeli iki yankı, yüzeyde sıfır yankı ölçüldü. Kıyı ve volkan geçişleri geçti. Testler Web Audio çağrılarını ve benzetilmiş sekme geçişlerini kapsıyor. Gerçek telefon hoparlöründe ses dengesi ve işletim sistemi kesintileri doğrulanmadı.
 - Kazma, hareket, 12 istemcili oda, mobil Chromium, WebKit ve WebGL’siz Chromium kontrolleri geçti. Beş haritada yirmişer tohumla 1.200 başlangıçta 1.200 sinyal görüldü. 400 botun tamamı puan aldı. Harita sırasıyla ilk puan medyanları 10,08 / 10,64 / 10,64 / 11,62 / 13,16 saniye oldu.
+
+## 7. aşama sonuçları
+
+WebGL’siz çizimde menü beklemeleri artık kalite ölçümüne katılmıyor. Sürekli yükte hedef piksel sayısı 34.000 → 26.000 → 19.000 basamaklarıyla azalıyor. Yeterli hız sürdüğünde her basamakta en az beş saniye bekleyerek geri yükseliyor. Sekme gizlenince bekleyen kare isteği iptal ediliyor, dönüşte tek döngü başlatılıyor.
+
+`performance.test.cjs` ile kontrollü aralıklarda eski sürüm 900 hızlı kare sonunda 19.000 pikselde kaldı. Yeni sürüm 34.000’e döndü. Tek 900 ms takılma kaliteyi düşürmedi. Gizli sekme benzetiminde 250 ms içindeki döngü çağrısı 16’dan sıfıra indi. İki sürümde de gizliyken çizim yoktu. Dönüşten sonraki 250 ms içinde 15 kare çizildi.
+
+`LONG=1` ile mobil Chromium, WebGL kapalı, düşük ayar, 740 × 360. Beş ayrı oda aynı makinede eşzamanlı çalıştı. Her tur 180 saniye sürdü. Her altı saniyede aynı dönüş, aşağı bakış ve üç saniye kazma dizisi tekrarlandı. Ölçüm oyun döngüsüne girişler arasındaki süreyi gösteriyor.
+
+| Harita | Tohum | Medyan (ms) | Yüzde 95 (ms) | 33,3 ms üzeri / toplam |
+|---|---|---:|---:|---:|
+| Yeşil Ada | 1748930726 | 16,7 | 20,2 | 35 / 10.720 |
+| Çöl Vahası | 1520095372 | 16,7 | 20,1 | 31 / 10.726 |
+| Karlı Dağ | 1735836725 | 16,7 | 20,2 | 33 / 10.715 |
+| Volkan Adası | 1186049201 | 16,7 | 20,0 | 33 / 10.721 |
+| Takımadalar | 1025988650 | 16,7 | 20,2 | 29 / 10.714 |
+
+161 / 53.596 aralık (%0,30) sınırı aştı. Bu turlarda hedef 34.000 pikselde kaldı. Çözünürlük geçişleri ayrı kontrollü testte ölçüldü. Fiziksel telefonun kare hızı, ısınması ve pil tüketimi doğrulanmadı.
+
+Mobil Chromium, WebKit, WebGL’siz Chromium, ses, kazma, hareket ve 12 istemci testleri geçti. Ayrı puan simülasyonunda beş haritada yirmişer farklı tohumla 1.200 başlangıcın tümünde sinyal vardı. 400 botun tümü puan aldı. İlk puan medyanları harita sırasıyla 10,08 / 10,64 / 10,64 / 11,62 / 13,16 saniyeydi.
 
 Her aşamadan sonra bu dosyaya ölçümleri, açık kalan konuları ve sıradaki işi ekle. Dokuzuncu aşamadan sonra düzenli kalite kontrollerini sürdür. Canlı siteyi ve diğer oyunları değiştirme.

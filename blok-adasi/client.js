@@ -1480,7 +1480,8 @@ class Game {
     const cv = document.createElement('canvas');
     cv.className = 'ba-cpu';
     this.el.cv.before(cv);
-    this.cpuSlow=0;
+    this.cpuPixels=34000;
+    this.cpuSlow=this.cpuFast=this.cpuAvg=0;
     this.cpu = cv.getContext('2d', {alpha:false});
     if (!this.cpu) { this.failure.hidden = false; return; }
     this.pixels = this.atlasCv.getContext('2d').getImageData(0,0,128,128).data;
@@ -1881,6 +1882,8 @@ class Game {
     this.visibility = () => {
       this.onBlur();
       this.lastT = performance.now();
+      cancelAnimationFrame(this.raf);
+      if (!document.hidden && !this.dead) this.raf=requestAnimationFrame(this.frameB);
       if (document.hidden) { this.snd.music(null); this.snd.silenceEffects(); }
       else { this.snd.music(this.view?.phase==='play'?'race':'idle'); this.ambientAt=0; }
       if (this.view?.phase === 'ready') {
@@ -2687,7 +2690,23 @@ class Game {
 
   /* ---------- çizim ---------- */
   adapt(raw) {
-    if (this.cpu || this.opts.quality || !this.prepared || raw>1 || this.view.phase!=='play') return;
+    if (!this.prepared || raw>1 || this.view.phase!=='play') return;
+    if (this.cpu) {
+      // Menüdeki 80 ms beklemeyi ölçme. Geçici takılmalarda tuvali yeniden ayırma.
+      const sample=Math.min(raw,.1);
+      this.cpuAvg=lerp(this.cpuAvg || sample,sample,.12);
+      this.cpuSlow=this.cpuAvg>.039 ? this.cpuSlow+sample : 0;
+      this.cpuFast=this.cpuAvg<.022 ? this.cpuFast+sample : 0;
+      if (this.cpuSlow>1 && this.cpuPixels>19000) {
+        this.cpuPixels=this.cpuPixels===34000 ? 26000 : 19000;
+        this.cpuSlow=0;
+      } else if (this.cpuFast>5 && this.cpuPixels<34000) {
+        this.cpuPixels=this.cpuPixels===19000 ? 26000 : 34000;
+        this.cpuFast=0;
+      }
+      return;
+    }
+    if (this.opts.quality) return;
     this.avg=lerp(this.avg || .02,raw,.1);
     this.slow=this.avg>.039 ? (this.slow||0)+raw : 0;
     this.fast=this.avg<.019 ? (this.fast||0)+raw : 0;
@@ -3108,9 +3127,9 @@ class Game {
   emoName(pid) { const v = this.view || {}; const p = (v.players || []).find((x) => x.id === pid); return p ? p.n : ''; }
 
   loop(now) {
-    if (this.dead) return;
+    if (this.dead || document.hidden) return;
     this.raf = requestAnimationFrame(this.frameB);
-    if (document.hidden || !this.failure.hidden) return;
+    if (!this.failure.hidden) return;
     if (this.prepared && this.view?.phase!=='play' && now-this.lastT<(this.cpu?80:32)) return;
     let dt = (now - this.lastT) / 1000;
     this.lastT = now;
@@ -3162,11 +3181,8 @@ class Game {
         this.showProgress();
         return;
       }
-      if (this.cpu) {
-        this.drawCPU();
-        if (raw>.09 && ++this.cpuSlow>8) { this.cpuPixels=19000; this.cpuSlow=0; }
-        else if (raw<.05) this.cpuSlow=0;
-      } else this.draw();
+      if (this.cpu) this.drawCPU();
+      else this.draw();
       if (!this.prepared) {
         if (this.X?.gl.isContextLost()) return;
         this.prepared = true;
