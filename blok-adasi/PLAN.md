@@ -8,8 +8,8 @@ V2 öncesindeki son sürüm `4d98ea1`. V1 kayıtları aşağıda geçmiş testle
 2. **Tamamlandı.** Kazma animasyonları ve darbe hissi. Savrulma, malzemeye göre çatlama ve parçacıklar, elmas geri bildirimi, titreşim ve azaltılmış hareketi iyileştir.
 3. **Tamamlandı.** Blok dokuları. Taş, toprak, çimen ve cevherleri özgün, net ve uzaktan ayırt edilebilir yap.
 4. **Tamamlandı.** Gelişmiş ışık ve gölgeler. Doğal güneş, blok birleşimlerinde derinlik, mobilde akıcı, yüksek kaliteli aydınlatma.
-5. **Sırada.** Su, gökyüzü, bulutlar ve atmosfer. Performans bütçesi içinde yansıma ve derinlik.
-6. Mağaralar ve madenlerin görsel kalitesi. Karanlıkta yön ve tür okunabilirliği, parıltı ve kontrast.
+5. **Tamamlandı.** Su, gökyüzü, bulutlar ve atmosfer. Performans bütçesi içinde yansıma ve derinlik.
+6. **Sırada.** Mağaralar ve madenlerin görsel kalitesi. Karanlıkta yön ve tür okunabilirliği, parıltı ve kontrast.
 7. Beş haritanın çevresel detayları. Kimliği ve rotaları güçlendir, kazılabilir alanı koru.
 8. Mobil arayüz ve oyun menüsü. Küçük ekranlarda görüş alanı, düğmeler, envanter, pusula, harita seçimi, ayarlar ve oyun sonu ekranı.
 9. Kamera, hareket ve dokunma hissi. Çoklu dokunma, gecikme, ekran kayması ve istemsiz yakınlaştırma.
@@ -72,7 +72,15 @@ Yüz parlaklığı artık güneş vektörü ve yüz normalinden bir kez hesaplan
 - `lighting.test.cjs` aynı taşı 4,5 blok öteden ölçtü. Piksel başına en yüksek renk kanalının medyanı +X / +Z yüzlerinde `eccb5fd` sürümünde 113 / 127, şimdi 137 / 115 (WebGL). Güneş +X yönünde daha güçlü. Yazılım çiziminde 103 / 116 → 125 / 106.
 - Zeminsiz, zeminli ve zemin kaldırıldıktan sonraki medyanlar WebGL kapalıyken 85 / 85 / 85 → 88 / 81 / 88, WebGL açıkken 102 / 98 / 102 → 103 / 98 / 103. Chromium ve WebKit ışık testleri, Chromium mobil turları (iki çizim yolu), kısa performans, doku ve kazma testleri geçti.
 - Yerel mobil Chromium'da yakın taş duvarı 20 ısınma ve 60 ölçüm karesinde WebGL olmadan çizme medyanı son karşılaştırmada 3,3 → 3,4 ms oldu. İlk denemede 2,9 → 3,5 ms ölçüldü. Gerçek telefon FPS ve pil tüketimi doğrulanmadı.
-- Beş haritada 100 dünyada 1.200 başlangıç sinyal aldı. Ek tohumlarla 1.040 botun hepsi puan aldı. Medyan ilk puan süreleri aşama 3 ile aynı. Sırada aşama 5 için su yansımaları, gökyüzü, bulut ve atmosfer karşılaştırması var.
+- Beş haritada 100 dünyada 1.200 başlangıç sinyal aldı. Ek tohumlarla 1.040 botun hepsi puan aldı. Medyan ilk puan süreleri aşama 3 ile aynı.
+
+### V2 aşama 5 — Su derinliği, bulut hareketi ve yansımalar
+
+- Önceki `c4141dc` sürümünde bir ve yedi blok derinlikteki suyun kesiştiği ortak köşede dört parça 0,28 / 1 / 0,28 / 1 değerlerini üretiyordu. `water.test.cjs` artık dört tarafta da 0,64 ve kıyıya taş konduğunda kalan yüzlerde sıfır ölçtü.
+- Bulutlar 150. saniyede yaklaşık 90 blok sıçrıyordu. Kesintisiz hareketle 149,99–150,00 saniye arasında fark 0,01 bloktan az. Azaltılmış harekette bulutlar sabit.
+- Yüksek ve ultra WebGL ayarları, dalga yönüne ve haritanın atmosferine göre bulutların yaklaşık yansımasını gösteriyor. Tek yükseklik düzlemi ve bir kez üretilen 64 KiB doku kullanılıyor. İkinci sahne çizimi yok. Aynı havuzda boş maskeye göre 64×64 örnekte Chromium'da 1.680, WebKit'te 1.677 pikselin kırmızı kanalı 4'ten fazla arttı.
+- Su, doku, ışık, kısa performans ve Chromium mobil tur testleri geçti. WebGL kapalı uyumluluk modu bulut yansıması çizmez. Beş haritada 100 dünyada 1.200 sinyal, ek tohumlarla 1.040/1.040 puan alan bot. İlk puan medyanları değişmedi.
+- Fiziksel telefonda GPU yükü ve pil tüketimi doğrulanmadı. Sırada aşama 6 için mağarada maden türü, yön ve kontrast kontrolü var.
 
 ## V1 arşivi
 

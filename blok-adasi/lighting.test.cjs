@@ -81,6 +81,32 @@ async function run(){
         if(gl)gl.readPixels(x,y,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
         pools.push(Array.from(pixel.slice(0,3)));
       }
+      let reflection=0;
+      if(gl){
+        // At t=0 the cloud at (36,2) is above the pool after its -20 offset.
+        for(let z=0;z<8;z++)for(let x=16;x<24;x++){
+          g.wb[(16*64+z)*64+x]=3;
+          g.wb[(17*64+z)*64+x]=10;
+        }
+        g.map=0;g.level=3;g.reduced=false;g.dirty.add(2);g.flushMesh();
+        g.cam.ex=g.cam.tx=20;g.cam.tz=4.1;
+        const sample=()=>{
+          g.draw();
+          const pixels=new Uint8Array(64*64*4);
+          gl.readPixels((gl.drawingBufferWidth>>1)-32,(gl.drawingBufferHeight>>1)-32,64,64,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+          return pixels;
+        };
+        const withCloud=sample();
+        const blank=gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D,blank);
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
+        g.cloudTex=blank;
+        const clear=sample();
+        for(let i=0;i<clear.length;i+=4)if(withCloud[i]>clear[i]+4)reflection++;
+        gl.deleteTexture(blank);
+        delete g.cloudTex;
+        g.level=1;g.cam.ex=g.cam.tx=4.5;
+      }
       g.wb.fill(0);
       g.map=2;g.amb=[];g.ambT=0;g.reduced=false;
       for(let i=0;i<60;i++)g.ambient(1/60);
@@ -99,11 +125,12 @@ async function run(){
       for(let i=0;i<30;i++)g.ambient(1/60);
       const sparks=g.amb.length;
       g.reduced=true;g.ambient(.05);
-      return {gl:!!gl,surface,contact,restored,sunX,sunZ,cave,near,far,adaptation,open,pools,snow,reduced,underground,
+      return {reflection,gl:!!gl,surface,contact,restored,sunX,sunZ,cave,near,far,adaptation,open,pools,snow,reduced,underground,
         reopened,sparks,reducedSparks:g.amb.length};
     });
     console.log(JSON.stringify(result));
     assert.equal(result.gl,!cpu);
+    if(!cpu)assert(result.reflection>20,'cloud reflection visible on water');
     assert(result.contact[1]<result.surface[1]-2,'floor casts contact shade');
     assert.deepEqual(result.restored,result.surface,'mining clears contact shade');
     assert(result.sunX[1]>result.sunZ[1]+5,'stronger sunlight from positive X');

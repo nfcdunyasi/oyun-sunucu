@@ -902,7 +902,8 @@ precision mediump float;
 varying vec2 vT;
 varying vec3 vP,vShadow;
 varying vec3 vLight;
-uniform sampler2D uTex,uShd;
+uniform sampler2D uTex,uShd,uCloudMask;
+uniform vec4 uCloud;
 uniform vec3 uFog,uLight,uTint,uShdK,uCam,uSun,uSky,uShallow,uDeep;
 uniform vec2 uFogR;
 uniform float uAlpha,uCut,uTime,uWater,uDetail;
@@ -950,7 +951,13 @@ void main(){
     float sparkle=pow(max(dot(refl,uSun),0.),84.)*sun;
     float depth=clamp(ao,0.,1.);
     vec3 body=mix(uShallow,uDeep,depth);
-    c=mix(body*daylight,mix(uFog,uSky,clamp(refl.y,0.,1.)),.19+.68*fr);
+    vec3 sky=mix(uFog,uSky,clamp(refl.y,0.,1.));
+    if(uDetail>.5 && refl.y>.08 && ray.y<0.){
+      vec2 hit=p+refl.xz*((35.-vP.y)/refl.y)-vec2(uCloud.w,0.);
+      float cloud=texture2D(uCloudMask,(hit+48.)/128.).r;
+      sky=mix(sky,uCloud.rgb,cloud*.82*smoothstep(.08,.28,refl.y));
+    }
+    c=mix(body*daylight,sky,.19+.68*fr);
     float ripple=sin((p.x+p.y)*9.+a*3.+b+uTime*2.);
     c+=vec3(1.,.94,.73)*sparkle*1.55+.024*(a+b+ripple);
     float foam=(1.-smoothstep(.01,.16,ao))*smoothstep(-.45,.2,ripple+a*.5);
@@ -1113,13 +1120,20 @@ function meshChunk(wb, cx, cz) {
         if (nt === 10 || hides(nt)) continue;
         if (f === 2 && up === 10) continue;
         const uv = UV(T.water);
-        let depth=1;
-        while (depth<7 && get(x,y-depth,z)===10) depth++;
-        // Her köşede kıyı komşularına göre sığ su ve köpük.
+        // Aynı köşeyi paylaşan dört sütunu parça sınırında da aynı sırayla tara.
         const waterDepth=F.c.map(q=>{
-          const dx=q[0]?1:-1, dz=q[2]?1:-1;
-          if (hides(get(x+dx,y,z)) || hides(get(x,y,z+dz)) || hides(get(x+dx,y,z+dz))) return 0;
-          return .16+depth*.12;
+          const vx=x+q[0], vz=z+q[2];
+          let total=0, count=0;
+          for(let zz=vz-1;zz<=vz;zz++)for(let xx=vx-1;xx<=vx;xx++){
+            const cell=get(xx,y,zz);
+            if(hides(cell)) return 0;
+            if(cell!==10) continue;
+            let depth=1;
+            while(depth<7 && get(xx,y-depth,zz)===10) depth++;
+            total+=depth;
+            count++;
+          }
+          return .16+.12*total/count;
         });
         const V = F.c.map((q, k) => [x + q[0], y + (q[1] ? top : 0), z + q[2], uv[0] + (uv[2] - uv[0]) * F.uv[k][0], uv[1] + (uv[3] - uv[1]) * F.uv[k][1], F.k, f === 2 || q[1] ? 1 : 0]);
         for (const k of [0, 1, 2, 0, 2, 3]) { const v = V[k]; wa.push(v[0], v[1], v[2], v[3], v[4], waterDepth[k], f === 2 ? 1 : 0); }
@@ -1218,6 +1232,28 @@ function pickaxeMB(level=0) {
   mb.rbox(-0.26, 0.44, -0.03, -0.18, 0.52, 0.03, 0.02, C(edge, -0.6), 1);
   mb.rbox(0.18, 0.44, -0.03, 0.26, 0.52, 0.03, 0.02, C(edge, -0.6), 1);
   return mb;
+}
+const CLOUDS = [[-30, 34, -20, 9, 6], [10, 36, -28, 12, 7], [36, 33, 2, 8, 5], [-14, 35, 30, 11, 6], [24, 37, 40, 10, 8], [50, 34, 22, 9, 6], [-36, 36, 8, 10, 7], [4, 35, 56, 9, 5], [62, 36, -12, 10, 6]];
+function cloudOffset(time,reduced) {
+  return reduced ? 0 : 20-40*Math.cos(time*.015);
+}
+// Bir piksel bir dünya bloğu. Yansımada ikinci sahne çizimi gerekmez.
+function cloudMask(gl) {
+  const data=new Uint8Array(128*128*4);
+  for(const [x,,z,w,d] of CLOUDS){
+    for(let j=z;j<z+d;j++){
+      const start=((j+48)*128+x+48)*4;
+      data.fill(255,start,start+w*4);
+    }
+  }
+  const tex=gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D,tex);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,128,128,0,gl.RGBA,gl.UNSIGNED_BYTE,data);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  return tex;
 }
 function cloudMB(mb, x, y, z, w, d, k) {
   const h = 1.2;
@@ -1706,8 +1742,9 @@ class Game {
     this.chars = {};
     this.pickLevel=0; this.pick = pickaxeMB().build(X);
     const cl = new MB('lit');
-    [[-30, 34, -20, 9, 6], [10, 36, -28, 12, 7], [36, 33, 2, 8, 5], [-14, 35, 30, 11, 6], [24, 37, 40, 10, 8], [50, 34, 22, 9, 6], [-36, 36, 8, 10, 7], [4, 35, 56, 9, 5], [62, 36, -12, 10, 6]].forEach(([x, y, z, w, d], k) => cloudMB(cl, x, y, z, w, d, k));
+    CLOUDS.forEach(([x, y, z, w, d], k) => cloudMB(cl, x, y, z, w, d, k));
     this.clouds = cl.build(X);
+    this.cloudTex=cloudMask(gl);
     // adanın dışındaki deniz (dünyanın sınırından ufka)
     const sea = [], uv = UV(T.water), cu = (uv[0] + uv[2]) / 2, cvv = (uv[1] + uv[3]) / 2, Y = SEA + 0.86, F = 140;
     const q = (x0, z0, x1, z1) => { const V = [[x0, Y, z0], [x1, Y, z0], [x1, Y, z1], [x0, Y, z1]]; for (const k of [0, 2, 1, 0, 3, 2]) sea.push(V[k][0], V[k][1], V[k][2], cu, cvv, 0.95, 1); };
@@ -2849,7 +2886,8 @@ class Game {
     gl.depthMask(true);
     // bulutlar + karakterler (ışıklı)
     useProg(X, X.lit, F, E.day);
-    M.set(mt.a, ((this.time * 0.6) % 90) - 20, 0, 0);
+    const drift=cloudOffset(this.time,this.reduced);
+    M.set(mt.a,drift,0,0);
     drawMesh(X, this.clouds, mt.a, E.cloudT, 1, 1);
     const v = this.view;
     if (!menu) this.R.forEach((r, i) => this.drawChar(X, r, i, v && i === v.me));
@@ -2989,6 +3027,11 @@ class Game {
     gl.depthMask(false);
     gl.uniform1f(u.uCut, 0);
     gl.uniform1f(u.uAlpha, under ? 0.53 : 0.81);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D,this.cloudTex);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1i(u.uCloudMask,2);
+    gl.uniform4f(u.uCloud,E.cloud[0],E.cloud[1],E.cloud[2],drift);
     gl.uniform1f(u.uWater,1);
     voxDraw(X, this.sea);
     for (const ch of visible) voxDraw(X, ch.wa);
@@ -3327,6 +3370,7 @@ class Game {
         Object.values(this.chars || {}).forEach((o) => Object.values(o).forEach((m) => freeMesh(X, m)));
         [this.pick, this.clouds].forEach((m) => m && freeMesh(X, m));
         if (this.tex) X.gl.deleteTexture(this.tex);
+        if(this.cloudTex) X.gl.deleteTexture(this.cloudTex);
         X.gl.getExtension('WEBGL_lose_context')?.loseContext();
       }
     } catch { /* yok say */ }
