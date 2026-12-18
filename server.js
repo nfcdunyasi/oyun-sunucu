@@ -10224,7 +10224,28 @@ var require_blokAdasi = __commonJS({
           for (let y = H - 1; y >= 0; y--) { const t = world.b[I(x, y, z)]; if (solid(t)) return y + 1; if (t === 10) return SEA + 0.4; }
           return 1;
         };
+        // Pusuladaki 15 blokluk menzil, oyuncunun gözünden blok merkezine ölçülür.
+        // Sandık bir bonus. Başlangıçta gerçek bir maden sinyali arıyoruz.
+        const spawnOres = [];
+        function hasSpawnOre(x, h, z) {
+          for (const i of spawnOres) {
+            const dx = i % W - x, dz = Math.floor(i / W) % D - z;
+            const dy = Math.floor(i / (W * D)) - (h + 2);
+            // Tur sırasında katılan oyuncuyu daha önce kazılmış madene yönlendirme.
+            if (dx * dx + dz * dz + dy * dy <= 15 * 15 && PTS[world.b[i]]) return true;
+          }
+          return false;
+        }
+        function spawnGap2(x, z) {
+          let gap = Infinity;
+          for (const p of P.values()) {
+            const dx = x + 0.5 - p.x, dz = z + 0.5 - p.z;
+            gap = Math.min(gap, dx * dx + dz * dz);
+          }
+          return gap;
+        }
         function spawnAt(k, n) {
+          const minGap2 = 6 * 6;
           // gerçek zeminde (ağaç tepesinde değil), çevresi açık bir çimen/kum sütunu
           const a0 = (k / Math.max(1, n)) * Math.PI * 2;
           const rr0 = curMap === 2 || curMap === 3 ? 12 : 4;   // dağ ve volkanda yamaçta değil, eteklerde doğ
@@ -10235,25 +10256,35 @@ var require_blokAdasi = __commonJS({
             const h = world.hgt[z * W + x];
             if (h <= SEA) continue;
             if (pass === 0 && rr0 > 4 && h > SEA + 8) continue;
+            if (spawnGap2(x, z) < minGap2) continue;
             const g = at(x, h, z);
             if (!solid(g) || g === 5 || g === 6 || g === 14 || g === 37 || g === 38 || g === 39) continue;
             if (solid(at(x, h + 1, z)) || solid(at(x, h + 2, z))) continue;
             let tree = false;
             if (pass === 0) for (let dz = -2; dz <= 2 && !tree; dz++) for (let dx = -2; dx <= 2 && !tree; dx++) for (let dy = 1; dy < 8; dy++) { const t = at(x + dx, h + dy, z + dz); if (t === 5 || t === 6) { tree = true; break; } }
-            if (!tree) return { x: x + 0.5, y: h + 1, z: z + 0.5, r: a + Math.PI };
+            if (!tree && hasSpawnOre(x, h, z)) return { x: x + 0.5, y: h + 1, z: z + 0.5, r: a + Math.PI };
           }
           // adalar dağınıksa: halkanın dışında kalan her kara sütunundan istenen yöne en yakını
-          let best = null, bd = 1e9;
+          let best = null, bd = Infinity, spare = null, spareGap = -1;
           const tx = W / 2 - 0.5 + Math.cos(a0) * 14, tz = D / 2 - 0.5 + Math.sin(a0) * 14;
           for (let z = 2; z < D - 2; z++) for (let x = 2; x < W - 2; x++) {
             const h = world.hgt[z * W + x];
             if (h <= SEA) continue;
             const g = at(x, h, z);
             if (!solid(g) || g === 5 || g === 6 || g === 14 || g === 37 || g === 38 || g === 39 || solid(at(x, h + 1, z)) || solid(at(x, h + 2, z))) continue;
+            const gap = spawnGap2(x, z);
+            // Sinyaller tükenmişse veya ada darsa en boş güvenli noktaya dön.
+            if (gap > spareGap) {
+              spareGap = gap;
+              spare = { x: x + 0.5, y: h + 1, z: z + 0.5, r: a0 + Math.PI };
+            }
             const d = (x - tx) * (x - tx) + (z - tz) * (z - tz);
-            if (d < bd) { bd = d; best = { x: x + 0.5, y: h + 1, z: z + 0.5, r: a0 + Math.PI }; }
+            if (gap >= minGap2 && d < bd && hasSpawnOre(x, h, z)) {
+              bd = d;
+              best = { x: x + 0.5, y: h + 1, z: z + 0.5, r: a0 + Math.PI };
+            }
           }
-          return best || { x: W / 2 - 0.5, y: topY(W / 2 - 1, D / 2 - 1), z: D / 2 - 0.5, r: 0 };
+          return best || spare || { x: W / 2 - 0.5, y: topY(W / 2 - 1, D / 2 - 1), z: D / 2 - 0.5, r: 0 };
         }
         function newGame() {
           clear();
@@ -10268,6 +10299,11 @@ var require_blokAdasi = __commonJS({
           seed = 1 + Math.floor(Math.random() * 2e9);
           curMap = mapOpt >= 0 ? mapOpt : gameNo % BA_MAPS.length;
           world = baGen(seed, curMap);
+          spawnOres.length = 0;
+          for (let i = 0; i < world.b.length; i++) {
+            const t = world.b[i];
+            if (t !== 14 && PTS[t]) spawnOres.push(i);
+          }
           edits = [];
           wetQ = new Set();
           sentTo.clear();

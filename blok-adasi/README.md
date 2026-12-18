@@ -11,6 +11,7 @@ Pusula, 15 blok içinde yakındaki madenlere yönelir. Benzer uzaklıktaki maden
 ## Tur akışı
 
 - Oda sahibi haritayı ve 3, 5 veya 8 dakikalık süreyi seçer. İlk harita Yeşil Ada. Sırayla seçeneği her yeni turda haritayı değiştirir.
+- Sunucu başlangıçta ve sonradan katılımlarda, diğer oyunculardan yatayda en az altı blok uzakta ve maden sinyali alan güvenli bir zemin arar. Böyle bir yer kalmamışsa diğer oyunculara uzaklığı en yüksek güvenli noktayı seçer. Birden fazla pusula aynı madeni gösterebilir. Puanı madeni ilk kazan alır.
 - Her cihaz ilk kareyi çizince o haritanın tohumuyla yüklendi bilgisini gönderir. Oda sahibi Oyna düğmesine dokunduğunda bağlı oyuncuların yüklenmesi beklenir. Bekleme iptal edilebilir. Botlar için tarayıcı gerekmez.
 - Ayarlar cihazda saklanır. Maç içinde ayarlar açıldığında ortak süre işlemeye devam eder. İlk kamera birinci kişidir. WebGL modunda göz simgesi görünümü değiştirir.
 - Sol alanda sürükleyerek yürü, sağda sürükleyerek bak. Küp düğmesini basılı tutarak önizle, bırakarak yerleştir, dışına sürükleyerek iptal et. Kazma basılı tutulur. Dinamit kendi düğmesinden bırakılır.
@@ -23,7 +24,11 @@ Sunucu dosyasında pek çok oyunun kodu tek satırda paketli. Başka bir dal da 
 
 ## Tekrarlanabilir testler
 
-Sunucu başlatmadan `node blok-adasi/mining.test.cjs` çalıştırılabilir. Bu test beş haritada yirmişer farklı dünyayı, her birinde on iki başlangıç konumunu tarar. Ayrıca aynı bloğu iki test oyuncusu kazmaya çalışınca puanın bir kere verildiğini ve sonuca doğru aktarıldığını kontrol eder. Puan kontrolünde oyuncular blokların yakınına taşınır. Bu bir yürüme veya yol bulma testi değildir.
+Sunucu başlatmadan `node blok-adasi/mining.test.cjs` çalıştırılabilir. Test üç aşamadan oluşur.
+
+- Beş haritada yirmişer farklı dünyada on iki oyuncunun zemini, aralarındaki mesafe ve maden sinyali kontrol edilir. Aynı ilk hedefe yönelen ek oyuncular `sharedTargets` sayacında yer alır. İki test oyuncusu aynı bloğun yakınına taşınarak puanın bir kez verildiği doğrulanır.
+- Her haritada tek oyuncuyla başlayan tura sırayla on bir oyuncu katılır. Mevcut konumların korunması ve yeni oyuncular arasındaki mesafe kontrol edilir.
+- Hareketsiz oda sahibi ve dört botla her haritada yirmi adet üç dakikalık tur oynatılır. Saat hızlandırılır. Botlar sunucunun kendi hareket ve kazma kurallarını kullanır. Canlı puanlar, tur sonu toplamları ve toplanan madenler karşılaştırılır. Bot sonuçları gerçek oyuncuların başarı oranını ölçmez.
 
 Aşağıdaki testler için yerel test sunucusunu çalışır durumda tut. Test araçları geliştirme içindir ve sunucunun çalışma bağımlılıklarına eklenmez.
 

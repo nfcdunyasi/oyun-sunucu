@@ -101,6 +101,14 @@ async function main(){
   }
   await group.call('game:select',{gameId:'blok-adasi'});
   await until(()=>guests.every(s=>s.view?.phase==='ready'));
+  const starts=group.view.ps;
+  assert.equal(starts.length,12);
+  for(const [k,[x,,z]] of starts.entries()){
+    for(const [otherX,,otherZ] of starts.slice(0,k)){
+      assert(Math.hypot(x-otherX,z-otherZ)>=6,'initial players too close');
+    }
+  }
+  for(const guest of guests) assert.deepEqual(guest.view.ps,starts);
   await group.act('loaded');
   await group.act('go');
   await Promise.all(guests.slice(0,10).map(s=>s.act('loaded')));
@@ -110,7 +118,8 @@ async function main(){
   await until(()=>guests.every(s=>s.view.phase==='play'));
   assert.equal(group.view.players.length,12);
   assert(guests.every(s=>s.view.startAt===group.view.startAt));
+  for(const guest of guests) assert.deepEqual(guest.view.ps,starts);
   await group.call('game:exit');
-  console.log('PASS synchronized start with 12 clients');
+  console.log('PASS synchronized, separated starts on all 12 clients');
 }
 main().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>clients.forEach(s=>s.disconnect()));

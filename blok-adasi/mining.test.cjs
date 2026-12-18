@@ -6,15 +6,16 @@ const source=readFileSync(join(__dirname,'../server.js'),'utf8');
 const client=readFileSync(join(__dirname,'client.js'),'utf8');
 const moduleSource=source.slice(source.indexOf('var require_blokAdasi ='),source.indexOf('var require_tahta ='));
 const shared=client.slice(client.indexOf('// ==GEN=='),client.indexOf('/* ============================ stil'));
-const {baGen,oreIndex,findSignal,bearing,PTS}=Function(shared+';return {baGen,oreIndex,findSignal,bearing,PTS}')();
-const build=Function('__commonJS','require_shared','Math',moduleSource+';return require_blokAdasi;');
+const {baGen,oreIndex,findSignal,bearing,isSolid,PTS}=Function(shared+';return {baGen,oreIndex,findSignal,bearing,isSolid,PTS}')();
+const build=Function('__commonJS','require_shared','Math','Date','setInterval','clearInterval',moduleSource+';return require_blokAdasi;');
 let seed;
-const game=build(def=>{
+const loadModule=def=>{
   const m={};
   Object.values(def)[0]({},m);
   return m.exports;
-},()=>({Scoreboard:class{add(){} list(){return [];}}}),
-Object.assign(Object.create(Math),{random:()=>seed/2e9}));
+};
+const stubShared=()=>({Scoreboard:class{add(){} list(){return [];}}});
+const game=build(loadModule,stubShared,Object.assign(Object.create(Math),{random:()=>seed/2e9}),Date,setInterval,clearInterval);
 const players=Array.from({length:12},(_,i)=>({id:i+1}));
 const api={players:()=>players,hostId:()=>1,isConnected:()=>true,update(){},nickname:String,setTimer(){},clearTimer(){}};
 assert.deepEqual(PTS,{17:1,18:2,7:4,19:7,8:12,14:5});
@@ -35,7 +36,19 @@ testWorld[coal]=0;
 assert.equal(findSignal(testWorld,testSites,origin).i,chest);
 testWorld[chest]=0;
 assert.equal(findSignal(testWorld,testSites,origin),null);
-const totals={starts:0,signals:0,ore:0,scored:0};
+function checkSpawns(v,w) {
+  for(const [k,[x,y,z]] of v.ps.entries()){
+    const key='map '+v.map+' seed '+v.seed+' player '+k;
+    const floor=((y-1)*w.D+Math.floor(z))*w.W+Math.floor(x);
+    assert(y>w.SEA+1 && isSolid(w.b[floor]) && w.b[floor]!==38,key+' ground');
+    assert(!isSolid(w.b[floor+w.W*w.D]) && !isSolid(w.b[floor+2*w.W*w.D]),key+' clearance');
+    for(const [u,,vZ] of v.ps.slice(0,k)){
+      assert((x-u)**2+(z-vZ)**2>=36,key+' too close');
+    }
+  }
+}
+
+const totals={starts:0,signals:0,ore:0,sharedTargets:0,scored:0};
 for(let m=0;m<5;m++){
   let coverage=0;
   for(let i=0;i<20;i++){
@@ -46,13 +59,17 @@ for(let m=0;m<5;m++){
       g.start();
       send(1,'map',{m});
       const v=g.view(1),w=baGen(v.seed,m),sites=oreIndex(w.b);
-      const selected=new Map();
+      assert.equal(v.ps.length,12);
+      checkSpawns(v,w);
+      const selected=new Map(), targets=new Set();
       for(const [x,y,z] of v.ps){
         const hit=findSignal(w.b,sites,{x,y,z});
         totals.starts++;
         if (hit) {
           assert.equal(w.b[hit.i],hit.type);
           assert(hit.distance<=15);
+          if(targets.has(hit.i)) totals.sharedTargets++;
+          targets.add(hit.i);
           totals.signals++;
           coverage++;
           if(hit.type!==14) totals.ore++;
@@ -92,3 +109,93 @@ for(let m=0;m<5;m++){
 }
 assert.equal(totals.ore,totals.starts);
 console.log(totals);
+
+// Joining a running game must not move anyone already mining.
+for(let m=0;m<5;m++){
+  seed=367901+m;
+  const roster=[players[0]];
+  const g=game.create({...api,players:()=>roster});
+  try {
+    g.start();
+    g.handle(1,'map',{m},{isHost:true});
+    const v=g.view(1), w=baGen(v.seed,m);
+    for(const action of ['loaded','go']) g.handle(1,action,{seed:v.seed},{isHost:true});
+    assert.equal(g.view(1).phase,'play');
+    for(const player of players.slice(1)){
+      const before=g.view(1).ps;
+      roster.push(player);
+      g.playerJoined(player.id);
+      const joined=g.view(player.id);
+      assert.deepEqual(joined.ps.slice(0,-1),before);
+      checkSpawns(joined,w);
+      assert.equal(joined.players[joined.me].s,0);
+    }
+  } finally {g.dispose();}
+}
+console.log('PASS late joins on all five maps');
+
+// Replay the built-in bots with an idle host. Advance the game clock and
+// server ticks together without changing the process-wide clock or RNG.
+function playBots(m,worldSeed){
+  let now=1000,state=worldSeed,playing=false,loop,end;
+  const rng=Object.create(Math);
+  rng.random=()=>{
+    if(!playing) return worldSeed/2e9;
+    state=(Math.imul(state,1664525)+1013904223)>>>0;
+    return state/4294967296;
+  };
+  const sim=build(loadModule,stubShared,rng,{now:()=>now},(fn,ms)=>{
+    assert.equal(ms,120);
+    loop=fn;
+    return 1;
+  },()=>{loop=null;});
+  const group=players.slice(0,5);
+  const g=sim.create({...api,players:()=>group,setTimer(fn,ms){
+    assert.equal(ms,180000);
+    end=fn;
+    return 1;
+  }});
+  const host=(action,payload)=>g.handle(1,action,payload,{isHost:true});
+  try {
+    g.start();
+    host('map',{m});
+    host('dur',{m:3});
+    const bots=group.slice(1);
+    for(const bot of bots) g.markBot(bot.id);
+    const {seed}=g.view(1);
+    playing=true;
+    host('loaded',{seed});
+    host('go',{seed});
+    const {startAt,endsAt}=g.view(1);
+    assert.equal(endsAt-startAt,180000);
+    // Water and room updates run every 120 ms, bot movement every 280 ms.
+    for(now=startAt+40;now<endsAt;now+=40){
+      const elapsed=now-startAt;
+      if(elapsed%120===0) loop();
+      if(elapsed%280===0) for(const bot of bots) g.botStep(bot.id);
+    }
+    const live=g.view(1);
+    end();
+    const results=g.view(1).results;
+    assert.equal(results.length,group.length);
+    assert.equal(results[0].total,Math.max(...live.players.map(p=>p.s)));
+    for(const r of results){
+      assert.equal(r.total,r.coal+2*r.iron+4*r.gold+7*r.emer+12*r.dia+5*r.chest);
+      assert.equal(r.total,live.players.find(p=>p.id===r.id).s);
+    }
+    return results.filter(r=>r.id!==1);
+  } finally {g.dispose();}
+}
+for(let m=0;m<5;m++){
+  const stats={map:m,bots:0,scored:0,points:0,dug:0};
+  for(let i=0;i<20;i++){
+    for(const r of playBots(m,194813+i*17891231)){
+      stats.bots++;
+      if(r.total>0) stats.scored++;
+      stats.points+=r.total;
+      stats.dug+=r.dug;
+    }
+  }
+  assert(stats.scored>0);
+  console.log(stats);
+}
