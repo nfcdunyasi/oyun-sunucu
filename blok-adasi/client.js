@@ -384,6 +384,7 @@ const isPlant = (t) => t >= 11 && t <= 13;
 const isCube = (t) => isSolid(t);                       // tam küp (yaprak dahil)
 const hides = (t) => isSolid(t) && t !== 6;             // arkasındaki yüzü tamamen kapatır
 const mat = (t) => (t === 3 || t === 7 || t === 8 || t === 9 || t === 15 || t === 17 || t === 18 || t === 19 || t === 35 || t === 36 || t === 38 || t === 39 || t === 40 ? 'stone' : t === 5 || t === 14 || t === 16 ? 'wood' : t === 6 || t === 37 || isPlant(t) ? 'leaf' : t === 34 ? 'snow' : t===4 ? 'sand' : t >= 20 ? 'block' : 'dirt');
+const digMaterial = t => PTS[t] && t!==14 ? 'ore' : mat(t);
 const I = (x, y, z) => (y * D + z) * W + x;
 
 // Yalnız puan veren blokları bir kez dizine al. Kazılınca veya dinamit
@@ -1168,17 +1169,55 @@ function cloudMB(mb, x, y, z, w, d, k) {
 /* ============================ sesler ============================ */
 class BaSnd extends Snd {
   constructor() { super(); this.musVol = 2.4; }
+  // Bekleyen yankılar ve fitil sesleri sekmeye dönünce yeniden duyulmasın.
+  out(pan) {
+    const c=this.k.ctx;
+    if (!this.fxOut || this.fxOut.context!==c) {
+      this.fxOut=c.createGain();
+      this.fxOut.connect(super.out(0));
+    }
+    if (!pan || !c.createStereoPanner) return this.fxOut;
+    const p=c.createStereoPanner();
+    p.pan.value=clamp(pan,-1,1);
+    p.connect(this.fxOut);
+    return p;
+  }
+  silenceEffects() {
+    if (this.fxOut) {
+      this.fxOut.disconnect();
+      this.fxOut=null;
+    }
+    if (this.ab) this.ab.out.disconnect();
+    this.amb(null);
+  }
+  stopAll() {
+    this.silenceEffects();
+    super.stopAll();
+  }
   levels(opts) {
     this.fx=opts.sounds/100;
+    if (!this.fx) this.silenceEffects();
     this.musVol=2.4*opts.music/100;
     if (this.mus?.g) this.mus.g.gain.setTargetAtTime(this.musVol,this.k.ctx.currentTime,.04);
   }
   landscape(game) {
-    const p=game.me, water=p?.water, cave=game.dark>.54;
+    if (!this.fx || document.hidden || sfx.isMuted()) return;
+    const p=game.me, water=p?.water, cave=game.dark>(this.cave ? .42 : .58);
     const coast=water || (p && p.y<=SEA+2) || game.view?.phase==='ready';
-    const kind=cave?'night':game.map===3?'wind+fire':coast?'wind+sea':'wind';
+    const kind=cave?'cave':game.map===3?'wind+fire':coast?'wind+sea':'wind';
     this.amb(kind,(water?.58:cave?.29:.42)*this.fx);
     this.cave=cave;
+    // Mağarada gece böcekleri yerine alçak frekanslı hava akımı.
+    if (cave && this.ab?.kind==='cave' && !this.ab.srcs.length) {
+      const c=this.k.ctx, src=c.createBufferSource(), filter=c.createBiquadFilter();
+      src.buffer=this.k.noise;
+      src.loop=true;
+      filter.type='lowpass';
+      filter.frequency.value=210;
+      src.connect(filter).connect(this.ab.out);
+      src.start();
+      this.ab.srcs.push(src);
+    }
     if (!this.on() || !this.fx || game.time<(this.nextBird||0)) return;
     this.nextBird=game.time+4+Math.random()*7;
     const now=this.k.ctx.currentTime, pan=Math.random()*1.6-.8;
@@ -1212,11 +1251,15 @@ class BaSnd extends Snd {
   }
   play(name, m = 'dirt', vol = 1, pan = 0) {
     vol *= this.fx;
-    if (!this.on() || vol < 0.03) return;
+    if (document.hidden || !this.on() || vol < 0.03) return;
     try {
       const t = this.k.ctx.currentTime, v = vol;
       const hit = (k) => {
-        if (m === 'stone') { this.noise(t, 0.05, 0.22 * k * v, { type: 'bandpass', freq: 2300, q: 1.4 }, pan); this.tone(320 + Math.random() * 80, t, 0.05, 'triangle', 0.08 * k * v, 220, 0.002, pan); }
+        if (m === 'ore') {
+          this.noise(t,.045,.16*k*v,{type:'bandpass',freq:3100,q:1.6},pan);
+          this.tone(860+Math.random()*45,t,.115,'triangle',.07*k*v,740,.002,pan);
+        }
+        else if (m === 'stone') { this.noise(t, 0.05, 0.22 * k * v, { type: 'bandpass', freq: 2300, q: 1.4 }, pan); this.tone(320 + Math.random() * 80, t, 0.05, 'triangle', 0.08 * k * v, 220, 0.002, pan); }
         else if (m === 'wood') { this.tone(210 + Math.random() * 40, t, 0.07, 'triangle', 0.16 * k * v, 160, 0.002, pan); this.noise(t, 0.05, 0.12 * k * v, { type: 'bandpass', freq: 900, q: 1.2 }, pan); }
         else if (m === 'leaf') this.noise(t, 0.09, 0.16 * k * v, { type: 'highpass', freq: 2600, attack: 0.01 }, pan);
         else if (m === 'snow') {
@@ -1232,7 +1275,7 @@ class BaSnd extends Snd {
       }
       switch (name) {
         case 'hit': hit(0.8); break;
-        case 'break': hit(1.4); this.noise(t + 0.02, 0.16, 0.12 * v, { type: 'lowpass', freq: m === 'stone' ? 1800 : 900, to: 300 }, pan); break;
+        case 'break': hit(1.4); this.noise(t + 0.02, 0.16, 0.12 * v, { type: 'lowpass', freq: (m === 'stone' || m === 'ore') ? 1800 : 900, to: 300 }, pan); break;
         case 'place': this.tone(140, t, 0.08, 'sine', 0.3 * v, 90, 0.002, pan); hit(0.9); break;
         case 'step': hit(0.32); break;
         case 'jump': this.tone(300, t, 0.12, 'sine', 0.07 * v, 480, 0.01, pan); break;
@@ -1398,7 +1441,7 @@ class Game {
     this.reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.opts = readPrefs();
     this.bindMenu();
-    try { this.snd.amb('wind', 0.42*this.snd.fx); } catch { /* yok say */ }
+    try { if (this.snd.fx && !document.hidden && !sfx.isMuted()) this.snd.amb('wind', 0.42*this.snd.fx); } catch { /* yok say */ }
     this.emo = new EmoteUI(this.el.wrap, (e) => { const c = this.ctx; try { c.sendQuiet ? c.sendQuiet('emote', { e }) : c.send('emote', { e }); } catch { /* yok say */ } }, () => this.snd.play('emote'));
     this.X = null;
     try { this.X = makeGL(this.el.cv); } catch (e) { console.warn('[blok] WebGL açılamadı', e); this.X = null; }
@@ -1838,7 +1881,7 @@ class Game {
     this.visibility = () => {
       this.onBlur();
       this.lastT = performance.now();
-      if (document.hidden) { this.snd.music(null); this.snd.amb(null); }
+      if (document.hidden) { this.snd.music(null); this.snd.silenceEffects(); }
       else { this.snd.music(this.view?.phase==='play'?'race':'idle'); this.ambientAt=0; }
       if (this.view?.phase === 'ready') {
         this.ackAt = 0;
@@ -1982,7 +2025,7 @@ class Game {
           const x = i % W, z = Math.floor(i / W) % D, y = Math.floor(i / (W * D));
           const dist = this.me ? Math.hypot(x + 0.5 - this.me.x, y + 0.5 - this.me.y, z + 0.5 - this.me.z) : 99;
           const vol = clamp(1 - dist / 22, 0, 1) * 0.7;
-          if ((t === 0 || t === 10) && old) { this.burst(x, y, z, old, 8); this.snd.play('break', mat(old), vol); }
+          if ((t === 0 || t === 10) && old) { this.burst(x, y, z, old, 8); this.snd.play('break', digMaterial(old), vol); }
           else if (t === 10 && !old && dist < 9 && performance.now() - (this.flowSnd || 0) > 650) { this.flowSnd = performance.now(); this.snd.play('splash', 'dirt', 0.25 + vol * 0.3); }
           else if (t && t !== 10) this.snd.play('place', mat(t), vol);
         }
@@ -2468,7 +2511,7 @@ class Game {
     this.stroke=this.reduced ? 0 : Math.cos(2*Math.PI*fraction);
     this.el.x.style.setProperty('--dig',this.digT===1?'0deg':Math.round(this.digT*360)+'deg');
     if (this.digT<1 && Math.floor(phase)>prev) {
-      this.snd.play('hit',mat(h.b),.8);
+      this.snd.play('hit',digMaterial(h.b),.8);
       this.burst(h.x,h.y,h.z,h.b,3,h.n);
       if (!this.reduced && mat(h.b)==='stone') this.pulse(6);
     }
@@ -2485,7 +2528,7 @@ class Game {
         this.setLocal(above,0);
       }
       this.burst(h.x, h.y, h.z, old, 12);
-      this.snd.play('break', mat(old), 1);
+      this.snd.play('break', digMaterial(old), 1);
       if (!PTS[old]) this.pulse(10);
       try { this.ctx.send('dig', { i }); } catch { /* yok */ }
       if (!this.dugOnce) { this.dugOnce = true; if (!PTS[old]) this.hint('Taş ve toprak puan vermez. Maden damarını bul!', 3400); }
@@ -3080,7 +3123,13 @@ class Game {
       this.vh = this.el.wrap.clientHeight;
       this.uiT += dt;
       if (this.uiT > 0.12) { this.uiT = 0; this.ui(); }
-      if (!document.hidden && this.view && this.time>=(this.ambientAt||0)) {
+      const muted=sfx.isMuted() || !this.snd.fx;
+      if (muted!==this.effectsMuted) {
+        this.effectsMuted=muted;
+        if (muted) this.snd.silenceEffects();
+        else this.ambientAt=0;
+      }
+      if (!muted && !document.hidden && this.view && this.time>=(this.ambientAt||0)) {
         this.ambientAt=this.time+.55;
         this.snd.landscape(this);
       }

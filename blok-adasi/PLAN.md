@@ -1,13 +1,13 @@
 # Blok Adası geliştirme planı
 
-Sıradaki çalışma 6. aşama. Kazma seslerini, mağara yankılarını ve çevresel ses geçişlerini mobil tarayıcıda sınayarak doğrulanmış eksikleri gider.
+Sıradaki çalışma 7. aşama. Beş haritada kare sürelerini, otomatik çözünürlüğün toparlanmasını ve arka plandaki çizim yükünü ölç.
 
 1. **Tamamlandı.** Kazma animasyonları, blok çatlama efektleri, parçacıklar ve titreşim.
 2. **Tamamlandı.** Mağara aydınlatması, parlayan madenler ve gelişmiş ışıklandırma.
 3. **Tamamlandı.** Kamera akıcılığı, zıplama, yürüme ve dokunmatik hassasiyet.
 4. **Tamamlandı.** Maden dağılımı ve oyuncular arasındaki rekabet dengesi.
 5. **Tamamlandı.** Haritaların görsel detayları ve atmosferi.
-6. Kazma sesleri, mağara yankıları ve çevresel sesler.
+6. **Tamamlandı.** Kazma sesleri, mağara yankıları ve çevresel sesler.
 7. Düşük donanımlı telefonlarda kare hızı ve pil optimizasyonu.
 8. Çok oyunculu senkronizasyon ve bağlantı kopması testleri.
 9. Son kalite kontrolleri ve yayına hazırlık. Canlıya yayınlama.
@@ -74,5 +74,13 @@ Kamera kapalı alandayken kar duruyor. WebGL denemesinde yer altındaki parçac�
 
 - Mobil Chromium, WebGL’siz Chromium ve WebKit ile ışık, maden görünürlüğü ve mobil oyun testleri geçti. Ara denemede WebKit lobide zaman aşımına uğradı. Son ışık testi WebKit’te iki kez geçti. Fiziksel telefonlarda renk ve performans doğrulanmadı.
 - Hareket, kazma ve 12 istemcili oda kontrolleri geçti. Beş haritada yirmişer tohumla 1.200 başlangıcın tamamında sinyal vardı. 400 botun tamamı puan aldı. İlk puan medyanları 10,08–13,16 saniye aralığında kaldı.
+
+## 6. aşama sonuçları
+
+Taşla aynı sesi kullanan beş maden için kısa metalik vuruş eklendi. Toprak, taş ve maden darbelerinin filtre frekansları sırasıyla 700, 2.300 ve 3.100 Hz. Sandığın ahşap sesi korundu. Mağarada gece böceklerinin yerini alçak frekanslı hava akımı aldı. Mağaraya giriş ve çıkış eşikleri ayrıldı.
+
+- Mobil Chromium ve WebKit üzerinde `audio.test.cjs` geçti. Eski sürümde gizli sekmede tek vuruş iki ses başlatıyordu. Artık sıfır. Efektler sıfırlandığında volkan ortamı duruyor, bekleyen seslerin çıkışı ayrılıyor. Sekmeye dönüşte yeni çıkıştan tekrar ses üretiliyor.
+- Mağara sınırında tek ortam kaynağı korundu. Mağarada 105 ve 210 ms gecikmeli iki yankı, yüzeyde sıfır yankı ölçüldü. Kıyı ve volkan geçişleri geçti. Testler Web Audio çağrılarını ve benzetilmiş sekme geçişlerini kapsıyor. Gerçek telefon hoparlöründe ses dengesi ve işletim sistemi kesintileri doğrulanmadı.
+- Kazma, hareket, 12 istemcili oda, mobil Chromium, WebKit ve WebGL’siz Chromium kontrolleri geçti. Beş haritada yirmişer tohumla 1.200 başlangıçta 1.200 sinyal görüldü. 400 botun tamamı puan aldı. Harita sırasıyla ilk puan medyanları 10,08 / 10,64 / 10,64 / 11,62 / 13,16 saniye oldu.
 
 Her aşamadan sonra bu dosyaya ölçümleri, açık kalan konuları ve sıradaki işi ekle. Dokuzuncu aşamadan sonra düzenli kalite kontrollerini sürdür. Canlı siteyi ve diğer oyunları değiştirme.

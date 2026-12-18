@@ -60,3 +60,12 @@ delete device.vibrate;
 g.pulse(10);
 assert.equal(pulses.length,1);
 console.log('PASS mining timing, target change, debris, motion and vibration');
+for (const [b,expected] of [[2,'dirt'],[3,'stone'],[14,'wood'],...[7,8,17,18,19].map(t=>[t,'ore'])]) {
+  const {g,sent}=fixture(), materials=[];
+  g.ray=()=>({x:5,y:18,z:7,b,n:[1,0,0]});
+  g.snd.play=(name,material)=>materials.push([name,material]);
+  for(let i=0;i<100 && !sent.length;i++)g.stepTarget(.05);
+  assert.deepEqual(materials.at(-1),['break',expected]);
+  assert(materials.every(([,material])=>material===expected));
+}
+console.log('PASS mining materials including all five ores');
