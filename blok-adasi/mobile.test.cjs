@@ -43,11 +43,21 @@ async function run(){
     await tap('[data-page="duration"]');
     await tap('[data-dur="3"]');
     await page.waitForFunction(()=>window.__BA._dbg().G.view.dur===3);
+    await tap('[data-page="maps"]');
+    const previews=await page.evaluate(()=>{
+      const src=selector=>[...document.querySelectorAll(selector)].map(img=>img.src);
+      const maps=src('.maps button>img'),rotation=src('.maps .ba-cycle img');
+      return [new Set(maps).size,rotation.length,rotation.every((url,i)=>url===maps[i])];
+    });
+    assert.deepEqual(previews,[5,5,true]);
+    await tap('[data-map="-1"]');
+    await page.waitForFunction(()=>window.__BA._dbg().G.view.mapOpt===-1);
+    await waitLoaded();
     for(const map of [1,2,3,4,0]){
       await tap('[data-page="maps"]');
       if(map===1) await snap('maps');
       await tap('[data-map="'+map+'"]');
-      await page.waitForFunction(i=>window.__BA._dbg().G.view.map===i,map);
+      await page.waitForFunction(i=>window.__BA._dbg().G.view.mapOpt===i,map);
       await waitLoaded();
       assert.equal(await page.evaluate(()=>window.__BA._dbg().G.view.phase),'ready');
       console.log('map',map);
@@ -167,6 +177,8 @@ async function run(){
         // Stress the widest compass labels alongside another player's score.
         const det=document.querySelector('.ba-det'), lb=document.querySelector('.ba-lb');
         const saved=[...det.childNodes];
+        const digits=document.querySelector('.hud .pos b'),score=digits.textContent;
+        if(innerWidth<=430)digits.textContent='1234';
         const example=lb.firstElementChild.cloneNode(true);
         example.className='';
         example.querySelector('span').textContent='UzunOyuncuAdı';
@@ -175,6 +187,11 @@ async function run(){
         det.innerHTML='<i>➤</i><b>Zümrüt +7</b><span>14 blok · Aynı seviye</span>';
         const rects=[...document.querySelectorAll('.ba-b,.ba-bar,.ba-view,.ba-gear,.ba-det,.hud .ib,.hud .tm,.hud .pos,.ba-lb div')].filter(e=>e.offsetWidth);
         const bad=[];
+        const box=digits.parentNode.getBoundingClientRect(),value=digits.getBoundingClientRect();
+        if(value.left<box.left || value.right>box.right)bad.push('score overflow');
+        const aim=document.querySelector('.ba-x').getBoundingClientRect();
+        if(Math.abs(aim.x+aim.width/2-innerWidth/2)>1 || Math.abs(aim.y+aim.height/2-innerHeight/2)>1)
+          bad.push('aim off center');
         rects.forEach((el,i)=>{
           const r=el.getBoundingClientRect();
           if(r.left<0||r.top<0||r.bottom>innerHeight+1||r.right>innerWidth+1)bad.push(el.className);
@@ -184,6 +201,7 @@ async function run(){
           }
         });
         example.remove();
+        digits.textContent=score;
         det.replaceChildren(...saved);
         return bad;
       });

@@ -395,7 +395,7 @@ function oreIndex(blocks) {
   return sites;
 }
 
-function findSignal(blocks,sites,p,previous) {
+function findSignal(blocks,sites,p,previous,surface=true) {
   // Benzer uzaklıkta daha değerli madeni yeğle. Hedefin titrememesi
   // için önceki bloğa küçük bir avantaj ver.
   const eye=p.y+1.5;
@@ -410,7 +410,13 @@ function findSignal(blocks,sites,p,previous) {
     if (d2>225) continue;
     const distance=Math.sqrt(d2);
     // Sandık ancak 15 blok içinde hiç maden kalmadığında gösterilir.
-    const score=distance + (type===14 ? 16 : -Math.log2(PTS[type])*.56) - (previous===i ? .8 : 0);
+    let score=distance + (type===14 ? 40 : -Math.log2(PTS[type])*.56) - (previous===i ? .8 : 0);
+    // Yüzeyden dikey kazıda magma geçilmez. Alternatif yoksa sinyali koru.
+    if (score<cost && surface && type!==14) {
+      for (let j=i+W*D;j<blocks.length;j+=W*D) {
+        if (blocks[j]===38) { score+=20; break; }
+      }
+    }
     if (score<cost) {
       best={i,type,dx,dy,dz,distance,aligned:Math.floor(p.x)===i%W && Math.floor(p.z)===Math.floor(i/W)%D};
       cost=score;
@@ -433,7 +439,7 @@ const STYLE = `
 #ky.ba .hud .ib,#ky.ba .hud .ex{pointer-events:auto}
 #ky.ba .panel{z-index:9}
 #ky.ba .ba-x{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;pointer-events:none;z-index:3;opacity:.9}
-#ky.ba .ba-x:before,#ky.ba .ba-x:after{content:"";position:absolute;background:#fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.45);border-radius:2px}
+#ky.ba .ba-x:before,#ky.ba .ba-x:after{content:"";position:absolute;background:#fff;box-shadow:0 0 0 1.5px #061528d9;border-radius:2px}
 #ky.ba .ba-x:before{left:10px;top:2px;width:2px;height:18px}
 #ky.ba .ba-x:after{top:10px;left:2px;height:2px;width:18px}
 #ky.ba .ba-x.on:before,#ky.ba .ba-x.on:after{background:#ffd23f}
@@ -515,7 +521,10 @@ const STYLE = `
 #ky.ba .ba-scroll{min-height:0;overflow:auto;touch-action:pan-y;overscroll-behavior:contain;padding:16px 18px 22px;scrollbar-width:thin}
 #ky.ba .maps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 #ky.ba .maps button{flex-direction:column;justify-content:flex-start;padding:5px 5px 10px;font-size:15px}
-#ky.ba .maps img{width:100%;aspect-ratio:1.8;object-fit:cover;border-radius:10px}
+#ky.ba .maps button>img,#ky.ba .ba-cycle{width:100%;aspect-ratio:1.8;object-fit:cover;border-radius:10px}
+#ky.ba .ba-cycle{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:100%;gap:2px;position:relative;overflow:hidden;background:#ffffff99}
+#ky.ba .ba-cycle img{width:100%;height:100%;object-fit:cover}
+#ky.ba .ba-cycle .ba-icon{position:absolute;inset:0;margin:auto;width:36px;height:36px;padding:6px;background:#072239eb;color:#fff;border:1px solid #ffffffbd;border-radius:50%}
 #ky.ba .island button[aria-pressed=true]{background:#145858;border-color:var(--mint);color:var(--mint);box-shadow:0 0 0 1.5px var(--mint)}
 #ky.ba .mode{flex-wrap:wrap}
 #ky.ba .mode button{flex:auto;padding:0 11px;font-size:14px}
@@ -631,7 +640,8 @@ html.ba-active,html.ba-active body{overscroll-behavior:none;overflow:hidden!impo
 @media(max-width:430px){
  #ky.ba .hud .r1{gap:4px}
  #ky.ba .hud .r1 .ib,#ky.ba .ba-gear{width:34px;height:34px;min-height:34px;flex-shrink:0}
- #ky.ba .hud .pos{font-size:17px;padding:4px 8px}
+ #ky.ba .hud .pos{flex-shrink:0;display:grid;place-items:center;padding:4px 5px}
+ #ky.ba .hud .pos b{font-size:21px;line-height:1;font-variant-numeric:tabular-nums}
  #ky.ba .hud .pos small{display:none}
  #ky.ba .hud .tm{font-size:13px;padding:6px}
  #ky.ba .ba-lb{top:calc(env(safe-area-inset-top,0px) + 95px)}
@@ -643,13 +653,17 @@ html.ba-active,html.ba-active body{overscroll-behavior:none;overflow:hidden!impo
 }
 @media(orientation:landscape) and (max-height:480px) {
  #ky.ba .maps{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
- #ky.ba .maps img{height:clamp(44px,16dvh,76px);aspect-ratio:auto}
+ #ky.ba .maps button>img,#ky.ba .ba-cycle{height:clamp(44px,16dvh,76px);aspect-ratio:auto}
  #ky.ba .maps button{gap:5px;font-size:14px;padding-bottom:7px}
  #ky.ba .sheet-head{padding:6px 14px}
  #ky.ba .ba-scroll{padding:10px 14px}
  #ky.ba .sheet p{font-size:14px}
 }
 @media(max-width:370px){
+ #ky.ba .hud .r1{gap:2px}
+ #ky.ba .hud .sp{display:none}
+ #ky.ba .hud .pos b{font-size:18px}
+ #ky.ba .hud .tm{padding:6px 3px}
  #ky.ba .chooser img{width:24%}
  #ky.ba .chooser span{font-size:13px}
  #ky.ba .dock .chooser{gap:4px}
@@ -1351,6 +1365,7 @@ function rollView(view,angle) {
 const icons = {
   dig:'M4 19 15 8l2 2L6 21H4Zm3-15c6-2 14 5 13 13l-3-5-6-6Z',
   put:'M3 7l9-5 9 5v10l-9 5-9-5ZM3 7l9 5 9-5m-9 5v10M8 4l9 5',
+  cycle:'M3 11a9 9 0 0 1 15-5l2 2m0-5v5h-5M21 13a9 9 0 0 1-15 5l-2-2m0 5v-5h5',
   jump:'M12 18V4m-7 7 7-7 7 7M5 21h14',
   tnt:'M5 11a8 8 0 1 0 10-4l1-2-3-1-1 3Q8 7 5 11Zm11-6q5-6 5 1M7 14q0-2 2-3',
   eye:'M2 12Q12-3 22 12 12 27 2 12Zm13 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
@@ -1379,9 +1394,8 @@ function readPrefs() {
 }
 // İzometrik önizlemeler gerçek ada üreticisinden örneklenir.
 const thumbs = [];
-function thumbnail(index) {
-  if (thumbs[index]) return thumbs[index];
-  const map = index<0 ? 4 : index;
+function thumbnail(map) {
+  if (thumbs[map]) return thumbs[map];
   const cv=document.createElement('canvas'); cv.width=240;cv.height=136;
   const g=cv.getContext('2d'), e=ENV[map], terrain=baGen(70591,map);
   const rgb=a=>'rgb('+Array.from(a,v=>Math.round(v*255)).join(',')+')';
@@ -1400,7 +1414,7 @@ function thumbnail(index) {
     g.fillStyle=y<=SEA?'#38bed4':palette[t]||'#987a62';
     g.fillRect(u,v,4,2.6);
   }
-  return thumbs[index]=cv.toDataURL();
+  return thumbs[map]=cv.toDataURL();
 }
 
 class Game {
@@ -2172,7 +2186,9 @@ class Game {
       el.className='ba-det';
       return;
     }
-    const target=findSignal(this.wb,this.sites,this.me,this.signalTarget?.i);
+    const column=Math.floor(this.me.z)*W+Math.floor(this.me.x);
+    const surface=this.map===3 && this.me.y>=this.hgt[column]+1;
+    const target=findSignal(this.wb,this.sites,this.me,this.signalTarget?.i,surface);
     this.signalTarget=target;
     if (!target) {
       el.className='ba-det on quiet';
@@ -3038,7 +3054,12 @@ class Game {
     if (this.page) {
       const title={maps:'Harita seç',duration:'Tur süresi',settings:'Ayarlar',help:'Nasıl oynanır?'}[this.page];
       let content='';
-      if (this.page==='maps') content=`<div class="maps">${[0,1,2,3,4,-1].map(i=>`<button data-map="${i}" data-page="" aria-pressed="${i===v.mapOpt}"><img src="${thumbnail(i)}" alt="">${i<0?'Sırayla':BA_MAPS[i][1]}</button>`).join('')}</div><p><strong>${BA_MAPS[v.map][1]}</strong> · ${desc}</p>`;
+      if (this.page==='maps') {
+        const image=i=>`<img src="${thumbnail(i)}" alt="">`;
+        const rotation=`<span class="ba-cycle" aria-hidden="true">${BA_MAPS.map((_,i)=>image(i)).join('')}${icon('cycle')}</span>`;
+        const cards=[0,1,2,3,4,-1].map(i=>`<button data-map="${i}" data-page="" aria-pressed="${i===v.mapOpt}">${i<0?rotation:image(i)}${i<0?'Sırayla':BA_MAPS[i][1]}</button>`);
+        content=`<div class="maps">${cards.join('')}</div><p><strong>${BA_MAPS[v.map][1]}</strong> · ${desc}</p>`;
+      }
       if (this.page==='duration') content=`<div class="mode">${v.durs.map(n=>`<button data-dur="${n}" data-page="" aria-pressed="${n===v.dur}">${n} dk</button>`).join('')}</div><p>Süre dolduğunda en çok maden puanını toplayan kazanır.</p>`;
       if (this.page==='settings') content=(v.phase==='play'?'<p>Tur devam ediyor.</p>':'')+
         (this.cpu?'<p>WebGL kullanılamıyor. Düşük çözünürlüklü uyumluluk modu açık.</p>':`<div class="mode">${presets.map((name,i)=>`<button data-quality="${i}" aria-pressed="${i===opt.quality}">${name}</button>`).join('')}</div>`)+

@@ -6,17 +6,19 @@ Oyun sunucusunu proje kökünde `npm install` ve `npm start` ile çalıştır. T
 
 Süre bitmeden madenleri bulup kazarak en yüksek puanı topla. Kömür 1, demir 2, altın 4, zümrüt 7 ve elmas 12 puan kazandırır. Sandık 5 puan ve envanterde yer varsa iki dinamit verir. Taş, toprak ve odun puan getirmez. Puan eşitliğinde sunucu önce elmas sayısını, ardından kazılan blok sayısını karşılaştırır.
 
-Pusula, 15 blok içinde yakındaki madenlere yönelir. Benzer uzaklıktaki madenler arasında daha değerli olanı seçmeye çalışır. Maden kalmadığında yakındaki sandıkları gösterir. Oku yukarı çevirip ilerle. “5 blok · 3 aşağı” hedefin yatayda beş blok ötede, ayak seviyenden üç blok aşağıda olduğunu gösterir. “Altında” yazdığında sağ tarafta parmağını aşağı sürükle ve kazma düğmesini basılı tut. Bir damar kazıldıkça pusula yeni hedef seçer. Tur sonundaki döküm, sunucunun onayladığı puanları gösterir.
+Pusula, 15 blok içinde yakındaki madenlere yönelir. Benzer uzaklıktaki madenler arasında daha değerli olanı seçmeye çalışır. Volkan Adası’nın yüzeyinde, başka bir damar varsa üstü magmayla kaplı hedefi ikinci plana alır. Menzildeki tek maden magma altındaysa sinyali korur. Bu durumda yandan kazmayı dene. Maden kalmadığında yakındaki sandıkları gösterir. Oku yukarı çevirip ilerle. “5 blok · 3 aşağı” hedefin yatayda beş blok ötede, ayak seviyenden üç blok aşağıda olduğunu gösterir. “Altında” yazdığında sağ tarafta parmağını aşağı sürükle ve kazma düğmesini basılı tut. Bir damar kazıldıkça pusula yeni hedef seçer. Tur sonundaki döküm, sunucunun onayladığı puanları gösterir.
 
 ## Tur akışı
 
 - Oda sahibi haritayı ve 3, 5 veya 8 dakikalık süreyi seçer. İlk harita Yeşil Ada. Sırayla seçeneği her yeni turda haritayı değiştirir.
-- Sunucu başlangıçta ve sonradan katılımlarda, diğer oyunculardan yatayda en az altı blok uzakta ve maden sinyali alan güvenli bir zemin arar. Böyle bir yer kalmamışsa diğer oyunculara uzaklığı en yüksek güvenli noktayı seçer. Çok oyunculu turda en fazla 12 uygun aday karşılaştırılır. Pusulanın 5–8 blok ötede farklı bir ilk maden gösterdiği adaylar önceliklidir. Bu bir tercihtir. Birden fazla pusula aynı madeni gösterebilir. Puanı madeni ilk kazan alır.
+- Sunucu başlangıçta ve sonradan katılımlarda, diğer oyunculardan yatayda en az altı blok uzakta ve maden sinyali alan güvenli bir zemin arar. Böyle bir yer kalmamışsa diğer oyunculara uzaklığı en yüksek güvenli noktayı seçer. Çok oyunculu turda en fazla 12 uygun aday karşılaştırılır. Pusulanın 5–8 blok ötede farklı bir ilk maden gösterdiği adaylar önceliklidir. Bu bir tercihtir. Birden fazla pusula aynı madeni gösterebilir. Puanı sunucuya süresi içinde ilk geçerli kazı komutu ulaşan oyuncu alır.
 - Her cihaz ilk kareyi çizince o haritanın tohumuyla yüklendi bilgisini gönderir. Oda sahibi Oyna düğmesine dokunduğunda bağlı oyuncuların yüklenmesi beklenir. Bekleme iptal edilebilir. Botlar için tarayıcı gerekmez.
 - Ayarlar cihazda saklanır. Maç içinde ayarlar açıldığında ortak süre işlemeye devam eder. İlk kamera birinci kişidir. WebGL modunda göz simgesi görünümü değiştirir.
 - Sol alanda sürükleyerek yürü, sağda sürükleyerek bak. Küp düğmesini basılı tutarak önizle, bırakarak yerleştir, dışına sürükleyerek iptal et. Kazma basılı tutulur. Dinamit kendi düğmesinden bırakılır.
 
 ## Teknik notlar
+
+İstemciyle sunucunun aynı sürümünü kullan. Sunucu, `pos`, `dig`, `put` ve `tnt` işlemlerinde turun `seed` değerini, kazıda ayrıca hedefteki blok türünü (`expected`) kontrol eder. Önceki sürümden kalan açık tarayıcı sekmelerini yenile. Süre, sunucunun komutu aldığı anda kontrol edilir. Bağlantı geri geldiğinde süre baştan başlamaz.
 
 Yüksek ve Ultra seviyelerinde yönlü gölge haritası ve parlama kullanılır. Su gökyüzünün rengini ve ışık yönünü dalga eğimine göre yansıtır. Donanımsal ışın izleme gerekmez. Otomatik mod kare sürelerine göre çözünürlüğü ve efekt düzeyini ayarlar. WebGL kullanılamazsa aynı dünya daha düşük çözünürlükte Canvas 2D üzerinde ışınlarla çizilir. Bu modda kamera birinci kişiyle sınırlıdır.
 
@@ -24,11 +26,13 @@ Sunucu dosyasında pek çok oyunun kodu tek satırda paketli. Başka bir dal da 
 
 ## Tekrarlanabilir testler
 
-Sunucu başlatmadan `node blok-adasi/mining.test.cjs` çalıştırılabilir. Test üç aşamadan oluşur.
+Sunucu başlatmadan `node blok-adasi/mining.test.cjs` çalıştırılabilir. Test, süre sınırındaki kazılar ve dinamit patlamaları ile önceki turdan kalan komutları da denetler.
 
 - Beş haritada yirmişer farklı dünyada on iki oyuncunun zemini, aralarındaki mesafe ve maden sinyali kontrol edilir. Aynı ilk hedefe yönelen ek oyuncular `sharedTargets` sayacında yer alır. Test ayrıca cevher türlerinin sayılarını, 10 bloktan uzak hedefleri ve tur içinde en uzak ve en yakın ilk hedef arasındaki mesafe farkını ölçer. İki test oyuncusu aynı bloğun yakınına taşınarak puanın bir kez verildiği doğrulanır.
 - Her haritada tek oyuncuyla başlayan tura sırayla on bir oyuncu katılır. Mevcut konumların korunması ve yeni oyuncular arasındaki mesafe kontrol edilir.
 - Hareketsiz oda sahibi ve dört botla her haritada yirmi adet üç dakikalık tur oynatılır. Saat hızlandırılır. Botlar sunucunun kendi hareket ve kazma kurallarını kullanır. Canlı puanlar, tur sonu toplamları ve toplanan madenler karşılaştırılır. İlk puan zamanı botların 280 milisaniyelik adımlarında ölçülür. Sandıklar puan verdiği için hesaba katılır. Botlar kendi hedeflerini seçer. Bu süreler pusulayı izleyen gerçek oyuncuların başarı oranını ölçmez.
+
+`EXTRA_SEEDS=1 node blok-adasi/mining.test.cjs` ek olarak Yeşil Ada ve Volkan Adası’nda seksener dünyayı karşılaştırır. Pusulanın ilk hedefi ve botların bağımsız rota seçimleri ayrı ölçülür. `node blok-adasi/movement.test.cjs` ve `node blok-adasi/feedback.test.cjs` hareket, kazma ve titreşim kontrollerini sunucusuz çalıştırır.
 
 Aşağıdaki testler için yerel test sunucusunu çalışır durumda tut. Test araçları geliştirme içindir ve sunucunun çalışma bağımlılıklarına eklenmez.
 
@@ -42,6 +46,10 @@ WEBKIT=1 node blok-adasi/mobile.test.cjs
 node blok-adasi/lighting.test.cjs
 CPU=1 node blok-adasi/lighting.test.cjs
 WEBKIT=1 node blok-adasi/lighting.test.cjs
+node blok-adasi/audio.test.cjs
+WEBKIT=1 node blok-adasi/audio.test.cjs
+node blok-adasi/performance.test.cjs
+LONG=1 node blok-adasi/performance.test.cjs
 ```
 
 Sistem Chromium tarayıcısını kullanmak için `CHROMIUM_PATH` tanımlanabilir. Testler varsayılan olarak yerel 3000 portuna bağlanır. Farklı bir port için sunucu ve test süreçlerinde aynı `PORT` değerini kullan.
@@ -49,5 +57,7 @@ Sistem Chromium tarayıcısını kullanmak için `CHROMIUM_PATH` tanımlanabilir
 Işık testi, oda sunucusundaki haritayı değiştirmeden tarayıcıda örnek bir tünel çizer. Aynı yüzeyin açıkta, tavan altında ve lambaya farklı uzaklıklardaki piksellerini karşılaştırır. Beş cevher türünün taş zeminden ayrılmasını, tavan açıldığında ortamın aydınlanmasını ve farklı kare sürelerinde geçişin tutarlılığını sınar.
 
 Tarayıcı testleri altı ekran boyutunda menü yerleşimini, beş boyutta oyun düğmelerini, tüm haritaları, turu ve lobiye dönüşü kontrol eder. Chromium ayrıca çoklu dokunmayı, yakınlaştırmayı ve WebGL bağlamı kaybını sınar. Oda testi gerçek Socket.IO istemcileri ile sunucu kurallarını kontrol eder.
+
+Ses testi Web Audio çağrılarını, yankıyı ve sessize almayı izler. Kısa performans testi kare aralıklarını denetimli olarak değiştirir. `LONG=1` beş ayrı odada aynı anda üçer dakikalık turlar oynatır. Ölçüm sırasında aynı makinede başka yük testleri çalıştırma.
 
 Fiziksel iPhone ve Android cihazlarda Safari, Chrome ve Samsung Internet için ekran çentiği, adres çubuğu, sistem hareketleri, ses, ısınma ve uzun süreli kare hızı ayrıca ölçülmeli.

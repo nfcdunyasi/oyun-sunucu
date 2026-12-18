@@ -10229,6 +10229,11 @@ var require_blokAdasi = __commonJS({
         // Sandık bir bonus. Başlangıçta gerçek bir maden sinyali arıyoruz.
         const spawnOres = [], initialTargets = new Set();
         // İstemcideki findSignal ile aynı ilk hedef. Sandıklar dahil değil.
+        function magmaAbove(i) {
+          if (curMap !== 3) return false;
+          for (let j = i + W * D; j < world.b.length; j += W * D) if (world.b[j] === 38) return true;
+          return false;
+        }
         function spawnTarget(x, h, z) {
           let index = -1, cost = Infinity, distance = 0;
           for (const i of spawnOres) {
@@ -10236,7 +10241,7 @@ var require_blokAdasi = __commonJS({
             const dy = Math.floor(i / (W * D)) - (h + 2);
             const d2 = dx * dx + dz * dz + dy * dy;
             if (d2 > 225 || !PTS[world.b[i]]) continue;
-            const d = Math.sqrt(d2), score = d - oreBonus[world.b[i]];
+            const d = Math.sqrt(d2), score = d - oreBonus[world.b[i]] + (magmaAbove(i) ? 20 : 0);
             if (score < cost) { index = i; cost = score; distance = d; }
           }
           return index < 0 ? null : { index, distance };
@@ -10503,6 +10508,8 @@ var require_blokAdasi = __commonJS({
             for (let y = 1; y <= world.hgt[z * W + x] + 1; y++) {
               const t = world.b[I(x, y, z)];
               if (PTS[t] && !taken.some(([qx, qz]) => Math.abs(qx - x - 0.5) < 2.5 && Math.abs(qz - z - 0.5) < 2.5)) {
+                // Bot hedef sütununu dikine kazar ve magmayı kıramaz.
+                if (magmaAbove(I(x, y, z))) continue;
                 const d = (x + 0.5 - p.x) ** 2 + (z + 0.5 - p.z) ** 2 - PTS[t] * 9 + (world.hgt[z * W + x] - y) * 3;
                 if (d < bd) { bd = d; best = { x, z, y }; }
               }

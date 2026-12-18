@@ -36,6 +36,17 @@ testWorld[coal]=0;
 assert.equal(findSignal(testWorld,testSites,origin).i,chest);
 testWorld[chest]=0;
 assert.equal(findSignal(testWorld,testSites,origin),null);
+// Prefer another vertical route on the surface, but keep a signal in a tunnel.
+const capped=chest+1;
+testWorld[capped]=8;
+testWorld[capped+4096]=38;
+testWorld[coal]=17;
+testWorld[chest]=14;
+const volcanicSites=oreIndex(testWorld);
+assert.equal(findSignal(testWorld,volcanicSites,origin,capped,true).i,coal);
+assert.equal(findSignal(testWorld,volcanicSites,origin,capped,false).i,capped);
+testWorld[coal]=0;
+assert.equal(findSignal(testWorld,volcanicSites,origin,null,true).i,capped);
 function checkSpawns(v,w) {
   for(const [k,[x,y,z]] of v.ps.entries()){
     const key='map '+v.map+' seed '+v.seed+' player '+k;
@@ -210,7 +221,7 @@ console.log('PASS late joins on all five maps');
 
 // Replay the built-in bots with an idle host. Advance the game clock and
 // server ticks together without changing the process-wide clock or RNG.
-function playBots(m,worldSeed){
+function playBots(m,worldSeed,signals){
   let now=1000,state=worldSeed,playing=false,loop,end;
   const rng=Object.create(Math);
   rng.random=()=>{
@@ -241,6 +252,17 @@ function playBots(m,worldSeed){
     host('loaded',{seed});
     host('go',{seed});
     const {startAt,endsAt,ps:starts}=g.view(1);
+    if(signals){
+      const w=baGen(seed,m), sites=oreIndex(w.b);
+      for(const [x,y,z] of starts.slice(1)){
+        const hit=findSignal(w.b,sites,{x,y,z},null,m===3);
+        assert(hit && hit.type!==14);
+        signals.count++;
+        for(let j=hit.i+4096;j<w.b.length;j+=4096){
+          if(w.b[j]===38){signals.capped++; break}
+        }
+      }
+    }
     const moved=new Set(),first=new Map();
     assert.equal(endsAt-startAt,180000);
     // Water and room updates run every 120 ms, bot movement every 280 ms.
@@ -280,11 +302,11 @@ function playBots(m,worldSeed){
     return results.filter(r=>r.id!==1).map(r=>({...r,first:first.get(r.id)}));
   } finally {g.dispose();}
 }
-for(let m=0;m<5;m++){
+function measure(m,count,firstSeed,step,signals){
   const times=[];
   const stats={map:m,bots:0,scored:0,points:0,dug:0};
-  for(let i=0;i<20;i++){
-    for(const r of playBots(m,194813+i*17891231)){
+  for(let i=0;i<count;i++){
+    for(const r of playBots(m,firstSeed+i*step,signals)){
       stats.bots++;
       if(r.total>0){
         stats.scored++;
@@ -298,6 +320,19 @@ for(let m=0;m<5;m++){
   assert.equal(stats.scored,stats.bots);
   times.sort((a,b)=>a-b);
   const median=(times[Math.floor((times.length-1)/2)]+times[Math.floor(times.length/2)])/2;
-  console.log(JSON.stringify({...stats,firstMedianMs:median,
-    firstP90Ms:times[Math.ceil(times.length*.9)-1]}));
+  stats.firstMedianMs=median;
+  stats.firstP90Ms=times[Math.ceil(times.length*.9)-1];
+  console.log(JSON.stringify({...stats,signals}));
+  return stats;
+}
+for(let m=0;m<5;m++)measure(m,20,194813,17891231);
+if(process.env.EXTRA_SEEDS){
+  // Separate the compass seen by a player from actual bot scores at those starts.
+  for(const m of [0,3]){
+    const signals={count:0,capped:0};
+    const stats=measure(m,80,704081001,15387101,signals);
+    assert.equal(signals.count,320);
+    assert.equal(signals.capped,0);
+    if(m===3)assert(stats.firstP90Ms<36000,'volcanic route regression on fixed seeds');
+  }
 }

@@ -1,6 +1,6 @@
 # Blok Adası geliştirme planı
 
-Sıradaki çalışma 9. aşama. Harita kartları, küçük ekran okunurluğu ve Volkan Adası’nda ilk puan süresini incele. Son testleri çalıştır. Canlıya yayınlama.
+Dokuz aşama tamamlandı. Sonraki çalışmalarda yalnızca önceki sürümlere göre bozulan davranışları ve doğrulanmış eksikleri takip et. Planı baştan başlatma. Canlıya yayınlama.
 
 1. **Tamamlandı.** Kazma animasyonları, blok çatlama efektleri, parçacıklar ve titreşim.
 2. **Tamamlandı.** Mağara aydınlatması, parlayan madenler ve gelişmiş ışıklandırma.
@@ -10,9 +10,9 @@ Sıradaki çalışma 9. aşama. Harita kartları, küçük ekran okunurluğu ve 
 6. **Tamamlandı.** Kazma sesleri, mağara yankıları ve çevresel sesler.
 7. **Tamamlandı.** Düşük donanımlı telefonlarda kare hızı ve pil optimizasyonu.
 8. **Tamamlandı.** Çok oyunculu senkronizasyon ve bağlantı kopması testleri.
-9. Son kalite kontrolleri ve yayına hazırlık. Canlıya yayınlama.
+9. **Tamamlandı.** Son kalite kontrolleri ve yayına hazırlık. Canlıya yayınlama.
 
-## Kalan aşamaların öncelikleri
+## 6–9. aşamaların başlangıç ölçütleri
 
 531bae2 sürümünün mobil Chromium incelemesinde genel değerlendirme 7/10. Bu puan bir kullanıcı araştırması veya tamamlanma yüzdesi değildir. Dokunma, kaydırma, yakınlaştırma, kazma, hareket ve yerel 12 istemci testleri geçti. Fiziksel cihaz performansı ve gerçek ağ koşulları açık kaldı.
 
@@ -111,4 +111,13 @@ Eski sürümde tur sonu zamanlayıcısı geciktiğinde bitiş anında ve 50 ms s
 - Yerel `room.test.cjs` üç kez art arda geçti. Aynı elmasa iki bağlantıdan kazı gönderildi. Tek ödül oluştu. Bir oyuncu yokken kazılan kömür geri dönüşte dünya kayıtlarıyla eşleşti. Turun başlangıcı, bitişi, puanlar ve tur bittikten sonra yeniden bağlanan oyuncunun sonuçları doğrulandı. 12 istemcili başlangıçlar da geçti.
 - Mobil Chromium, WebKit ve WebGL’siz Chromium ile blok değişimi, süre sınırı ve dokunma kontrolleri geçti. Ek Chromium dokunma denemesinde demir canlı ve final puanına 2 olarak yansıdı. Hareket ve kazma testleri geçti. Fiziksel telefon ve gerçek hücresel ağda paket kaybı ölçülmedi.
 
-Her aşamadan sonra bu dosyaya ölçümleri, açık kalan konuları ve sıradaki işi ekle. Dokuzuncu aşamadan sonra düzenli kalite kontrollerini sürdür. Canlı siteyi ve diğer oyunları değiştirme.
+## 9. aşama sonuçları
+
+Sırayla kartı önceden Takımadalar görselini tekrarlıyordu. Şimdi beş haritanın önizlemesini ve döngü simgesini gösteriyor. 320 piksel genişlikte üç basamaklı puan kutudan taşıyordu. Üst sıra dört basamakla da kutuya sığıyor. Nişangâhın koyu kenarı güçlendirildi ve beş ekran boyutunda merkez kontrol edildi.
+
+Volkan Adası’nda yüzeydeki oyuncunun pusulası ve sunucunun başlangıç hesabı, aynı menzilde seçenek varsa dikey kazıyı engelleyen magmanın altındaki damarı ikinci plana alıyor. Yalnızca böyle bir hedef kaldıysa sinyal korunuyor. Yer altında bu öncelik uygulanmıyor. Kendi hedefini seçip dikey kazı yapan botlar magma altındaki hedefleri eliyor. Maden dağılımı ve puan değerleri korunuyor.
+
+- Beş haritada 100 dünya ve 1.200 başlangıcın hepsinde maden sinyali vardı. 400 botun tamamı puan aldı. İlk puan medyanları harita sırasıyla 10,08 / 10,64 / 10,64 / 11,20 / 13,16 saniye oldu. Volkan Adası’nda ilk puan süresinin yüzde 90 değeri 36,40 saniyeden 22,40’a indi.
+- `EXTRA_SEEDS=1` ile a460906 sürümü ve yeni sürüm aynı girdilerle karşılaştırıldı. Yeşil Ada ve Volkan Adası için ayrı ayrı 80 dünya, 320 başlangıç ve 320 bot kullanıldı. Sunucunun ürettiği tohumlarla Volkan Adası’nda üstü magma ile kaplı ilk pusula hedefleri 10’dan sıfıra indi. Botların ilk puan medyanı 12,88 → 12,32 saniye, yüzde 90 değeri 40,60 → 31,08 saniye oldu. Yeşil Ada’da aynı ölçüler 11,06 ve 18,76 saniyede kaldı. Her iki haritada da tüm botlar puan aldı. Volkan Adası’nda bazı botların gecikmesi sürüyor. Bu süreler insan oyuncuların başarısını ölçmez.
+- Mobil Chromium, WebKit, WebGL’siz Chromium, ışık, ses, hareket, kazma, 12 istemcili oda, kopma, yeniden bağlanma ve çözünürlük testleri geçti. Son üçer dakikalık beş turda WebGL’siz Chromium’da ölçülen 53.727 kare aralığının 120’si (%0,22) 33,3 ms’yi aştı. Medyan 16,7 ms, haritalara göre yüzde 95 değeri 19,7–20,0 ms oldu. Oturumlar aynı test makinesini paylaştı.
+- Fiziksel telefonlarda dokunma gecikmesi, çentik ve adres çubuğu, hoparlör, ısınma, pil ve hücresel ağ kesintileri doğrulanmadı. Yayın yapılmadı. Sonraki iş, bu sınırlar içinde yalnızca doğrulanmış sorunları ve regresyonları izlemek.
