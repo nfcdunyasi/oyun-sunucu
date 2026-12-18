@@ -6,7 +6,7 @@ const source=readFileSync(join(__dirname,'../server.js'),'utf8');
 const client=readFileSync(join(__dirname,'client.js'),'utf8');
 const moduleSource=source.slice(source.indexOf('var require_blokAdasi ='),source.indexOf('var require_tahta ='));
 const shared=client.slice(client.indexOf('// ==GEN=='),client.indexOf('/* ============================ stil'));
-const {baGen,oreIndex,findSignal,bearing,isSolid,PTS}=Function(shared+';return {baGen,oreIndex,findSignal,bearing,isSolid,PTS}')();
+const {baGen,oreIndex,findSignal,bearing,isSolid,PTS,HARD}=Function(shared+';return {baGen,oreIndex,findSignal,bearing,isSolid,PTS,HARD}')();
 const build=Function('__commonJS','require_shared','Math','Date','setInterval','clearInterval','setTimeout','clearTimeout',moduleSource+';return require_blokAdasi;');
 let seed;
 const loadModule=def=>{
@@ -139,12 +139,28 @@ checkDeadline(-1,'replace');
 checkDeadline(-1,'stale');
 console.log('PASS deadline, delayed fuse, prior round packets and replaced ore');
 
+// Estimate only the work of breaking solid blocks from above with the starter
+// pickaxe. This is not a player's or bot's elapsed time to their first score.
+function firstDigSeconds(w,hit){
+  const stride=w.W*w.D;
+  let seconds=0;
+  for(let i=w.b.length-stride+hit.i%stride;i>=hit.i;i-=stride){
+    const t=w.b[i];
+    if(!isSolid(t))continue;
+    assert(![9,33,38].includes(t),'unbreakable block above the first ore');
+    seconds+=HARD[t]||.6;
+    if(PTS[t])return seconds;
+  }
+  assert.fail('no scoring block in first column');
+}
+
 const totals={starts:0,signals:0,ore:0,sharedTargets:0,scored:0};
+const worlds=process.env.WIDE_STARTS ? 80 : 20;
 for(let m=0;m<5;m++){
-  let coverage=0, duplicates=0, spread=0;
-  const distances=[], oreCounts={};
-  for(let i=0;i<20;i++){
-    seed=194813+i*17891231;
+  let coverage=0, duplicates=0, sharedColumns=0, flooded=0, spread=0;
+  const distances=[], digTimes=[], oreCounts={};
+  for(let i=0;i<worlds;i++){
+    seed=process.env.WIDE_STARTS ? 177139+i*23993039 : 194813+i*17891231;
     const g=game.create(api);
     const send=(id,action,p={})=>g.handle(id,action,p,{isHost:id===1});
     try {
@@ -158,14 +174,19 @@ for(let m=0;m<5;m++){
       const round=[];
       assert.equal(v.ps.length,12);
       checkSpawns(v,w);
-      const selected=new Map(), targets=new Set();
+      const selected=new Map(), targets=new Set(), columns=new Set();
       for(const [x,y,z] of v.ps){
-        const hit=findSignal(w.b,sites,{x,y,z});
+        const hit=findSignal(w.b,sites,{x,y,z},null,m===3);
         totals.starts++;
         if (hit) {
           assert.equal(w.b[hit.i],hit.type);
           assert(hit.distance<=15);
           if(targets.has(hit.i)) duplicates++;
+          const column=hit.i%(w.W*w.D);
+          if(columns.has(column))sharedColumns++;
+          columns.add(column);
+          if(w.b[w.SEA*w.W*w.D+column]===10)flooded++;
+          digTimes.push(firstDigSeconds(w,hit));
           round.push(hit.distance);
           distances.push(hit.distance);
           targets.add(hit.i);
@@ -206,13 +227,18 @@ for(let m=0;m<5;m++){
   }
   totals.sharedTargets+=duplicates;
   const far=distances.filter(d=>d>10).length;
-  const meanGap=spread/20;
-  console.log(JSON.stringify({map:m,coverage,oreCounts,duplicates,far,meanGap:+meanGap.toFixed(2)}));
+  const meanGap=spread/worlds;
+  digTimes.sort((a,b)=>a-b);
+  const digP90=digTimes[Math.ceil(digTimes.length*.9)-1];
+  console.log(JSON.stringify({map:m,coverage,oreCounts,duplicates,sharedColumns,flooded,far,
+    meanGap:+meanGap.toFixed(2),digP90:+digP90.toFixed(2)}));
   // Regression limits for this fixed sample, not rules imposed on individual worlds.
-  assert(duplicates<=coverage*.05,'too many identical compass targets on map '+m);
-  assert(far<=coverage*.25,'too many distant first targets on map '+m);
-  assert(meanGap<5,'wide starting distance gap on map '+m);
-  assert.equal(coverage,240);
+  assert.equal(sharedColumns,0,'shared first dig column on map '+m);
+  assert.equal(flooded,0,'underwater first target on map '+m);
+  assert.equal(far,0,'distant first target on map '+m);
+  assert(meanGap<3.6,'wide starting distance gap on map '+m);
+  assert(digP90<=7.01,'slow first dig on map '+m);
+  assert.equal(coverage,worlds*players.length);
 }
 assert.equal(totals.ore,totals.starts);
 console.log(totals);

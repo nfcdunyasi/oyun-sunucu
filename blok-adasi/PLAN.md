@@ -1,6 +1,56 @@
 # Blok Adası geliştirme planı
 
-Dokuz aşama tamamlandı. Sonraki çalışmalarda yalnızca önceki sürümlere göre bozulan davranışları ve doğrulanmış eksikleri takip et. Planı baştan başlatma. Canlıya yayınlama.
+## V2 geliştirme planı
+
+V2 öncesindeki son sürüm `4d98ea1`. V1 kayıtları aşağıda geçmiş testler için korunuyor. V2'de ilk tamamlanmamış aşamadan devam et. Her aşamada aynı koşullarda önceki sürümle karşılaştır, mobil performansı kontrol et, sonuçları ve doğrulanamayanları buraya ekle. İlgili testler geçmeden aşamayı kapatma. Yayınlama yapma.
+
+1. **Tamamlandı.** Maden bulma ve başlangıç adaleti. Beş haritada ilk pusula hedefinin erişilebilirliğini, çakışmayı, ilk puan sürelerini ve skor farklarını önceki sürümle karşılaştır. Haritaların karakterini koru.
+2. **Sırada.** Kazma animasyonları ve darbe hissi. Savrulma, malzemeye göre çatlama ve parçacıklar, elmas geri bildirimi, titreşim ve azaltılmış hareketi iyileştir.
+3. Blok dokuları. Taş, toprak, çimen ve cevherleri özgün, net ve uzaktan ayırt edilebilir yap.
+4. Gelişmiş ışık ve gölgeler. Doğal güneş, blok birleşimlerinde derinlik, mobilde akıcı, yüksek kaliteli aydınlatma.
+5. Su, gökyüzü, bulutlar ve atmosfer. Performans bütçesi içinde yansıma ve derinlik.
+6. Mağaralar ve madenlerin görsel kalitesi. Karanlıkta yön ve tür okunabilirliği, parıltı ve kontrast.
+7. Beş haritanın çevresel detayları. Kimliği ve rotaları güçlendir, kazılabilir alanı koru.
+8. Mobil arayüz ve oyun menüsü. Küçük ekranlarda görüş alanı, düğmeler, envanter, pusula, harita seçimi, ayarlar ve oyun sonu ekranı.
+9. Kamera, hareket ve dokunma hissi. Çoklu dokunma, gecikme, ekran kayması ve istemsiz yakınlaştırma.
+10. Ses efektleri ve ortam sesleri. Malzeme, darbe, yankı, ortam dengesi.
+11. Performans, pil ve bellek. Otomatik kalite, uzun tur testleri, orta ve üst cihazlarda 60 FPS, düşük donanımda kararlı 30 FPS hedefi.
+12. Çok oyunculu stres ve bağlantı testleri. 12 oyuncu, gecikme, kopma, yeniden katılma, tutarlı dünya ve puanlar.
+13. Son kalite kontrolü ve karşılaştırma. V2 öncesi 4d98ea1 ile aynı koşullarda görsel, oynanış ve performans karşılaştırması, kalan riskler. Canlıya yayınlama.
+
+### V2 aşama 1 — Maden bulma ve başlangıç adaleti
+
+Önceden ilk 12 uygun noktada arama durabiliyordu. Aynı sütundaki farklı derinliklere yönlendirilen oyuncular da aynı yerden kazmaya başlıyordu. Artık sunucu ilk hedefin yatay konumunu, deniz seviyesindeki suyu ve taş kazmayla yüzeyden ilk puana kadar kırılacak blokların sertliğini dikkate alıyor. Tercih edilen aralık 5–8 blok. Yedi saniyeyi aşan kazı yükü seçimi zorlaştırıyor. İyi bir aday hemen kabul ediliyor. 48 adaydan sonra küçük mesafe veya süre farkları kabul edilebiliyor. Özellikle dar adalarda uygun yer yoksa arama ilk bölgenin dışına genişliyor. Bu bir tercih, madenler ortak. Harita üretimi, puanlama, bot rotası kuralları ve kazma hızları korunuyor.
+
+`4d98ea1` ile aynı girdilerde beş harita × (20 + 80) dünya × 12 oyuncu karşılaştırıldı. Standart ve `WIDE_STARTS=1` maden testinde toplam 6.000 başlangıç da maden sinyali aldı.
+
+| İlk pusula hedefi | Önce | Sonra |
+| --- | ---: | ---: |
+| 10 bloktan uzak | 238 | 0 |
+| Aynı cevhere yönelen ek oyuncu | 80 | 0 |
+| Aynı yatay kazı noktasına yönelen ek oyuncu | 94 | 0 |
+| Üzerinde deniz seviyesinde su olan sütun | 23 | 0 |
+
+Standart 20 dünyada her haritanın sonuçları aşağıda. Kazı sütununda ilk puana kadar katı blokların kırılma sürelerinin toplamı kullanıldı. Bu tahmin yürüme, nişan, düşme ve rakip etkisini içermez. Botlar pusuladan bağımsız rota seçer. Bot süresi ve ortalama skor, harita başına 80 botun üç dakikalık turlarında ölçüldü.
+
+| Harita | Kazı süresi P90 (sn) | Bot ilk puan medyanı (sn) | Bot başına puan |
+| --- | ---: | ---: | ---: |
+| Yeşil Ada | 4,70 → 4,55 | 10,08 → 10,08 | 39,45 → 39,40 |
+| Çöl Vahası | 7,30 → 6,00 | 10,64 → 11,34 | 42,34 → 41,78 |
+| Karlı Dağ | 5,85 → 4,80 | 10,64 → 10,50 | 33,80 → 34,61 |
+| Volkan Adası | 8,20 → 6,40 | 11,20 → 11,20 | 38,54 → 37,63 |
+| Takımadalar | 6,30 → 5,75 | 13,16 → 13,30 | 31,38 → 32,25 |
+
+- `EXTRA_SEEDS=1` ile toplam 1.040/1.040 bot puan aldı. Haritalar arasındaki ortalama puan farkı daraldı, ilk puan her haritada hızlanmadı. Çöl Vahası ve Takımadalar'ı son karşılaştırmada ayrıca izle.
+- Ayrı 40 tohumda (6573901 + i × 49390013 test girdisi) her haritada tek ve 12 oyunculu başlangıçlarda toplam 2.600 sinyal kontrol edildi. 10 bloktan uzak veya magmayla kaplı ilk hedef görülmedi.
+- Yerel sunucuda 12 kişilik odada harita değişimi için 60'ar tekrar yapıldı. Çöl Vahası'nda medyan sunucu işlem süresi 4,19 → 5,46 ms oldu. Diğer üç değişimde medyan farkı 0,3 ms'nin altındaydı. Varsayılan Yeşil Ada yeniden yüklenmedi. Arama yalnızca başlangıç ve katılım sırasında çalışır.
+- Kazma, hareket, puan, süre, 12 istemci ve yeniden bağlantı testleri geçti. Mobil Chromium (WebGL açık ve kapalı) ve WebKit geçti. Dokunmatik Chromium denemesinde demir kazısı ekranda ve tur sonunda 2 puan verdi.
+- Fiziksel telefonlar ve insan oyuncuların ilk puan süreleri doğrulanmadı. Örneklem dışındaki tüm dünyalar için çakışmasız başlangıç garantisi yok.
+- Sıradaki iş V2 aşama 2. Kazma savrulmasını ve darbe anını mevcut kırılma süreleriyle karşılaştır. Malzemeye göre parçacık, çatlak, elmas geri bildirimi, titreşim ve azaltılmış hareketi kontrol et.
+
+## V1 arşivi
+
+İlk dokuz aşama tamamlandı.
 
 1. **Tamamlandı.** Kazma animasyonları, blok çatlama efektleri, parçacıklar ve titreşim.
 2. **Tamamlandı.** Mağara aydınlatması, parlayan madenler ve gelişmiş ışıklandırma.
