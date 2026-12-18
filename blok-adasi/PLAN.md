@@ -1,11 +1,11 @@
 # Blok Adası geliştirme planı
 
-Sıradaki çalışma 4. aşama. Beş haritada maden dağılımını, ilk puana ulaşma süresini ve oyuncuların başlangıç avantajlarını karşılaştır. Puan, kazma süresi ve harita üretimi kurallarını koru.
+Sıradaki çalışma 5. aşama. Beş haritanın görsel detaylarını ve atmosferini mobil tarayıcıda karşılaştır. Madenlerin ve kontrollerin görünürlüğünü koru. Puan, kazma süresi ve harita üretimi kurallarını koru.
 
 1. **Tamamlandı.** Kazma animasyonları, blok çatlama efektleri, parçacıklar ve titreşim.
 2. **Tamamlandı.** Mağara aydınlatması, parlayan madenler ve gelişmiş ışıklandırma.
 3. **Tamamlandı.** Kamera akıcılığı, zıplama, yürüme ve dokunmatik hassasiyet.
-4. Maden dağılımı ve oyuncular arasındaki rekabet dengesi.
+4. **Tamamlandı.** Maden dağılımı ve oyuncular arasındaki rekabet dengesi.
 5. Haritaların görsel detayları ve atmosferi.
 6. Kazma sesleri, mağara yankıları ve çevresel sesler.
 7. Düşük donanımlı telefonlarda kare hızı ve pil optimizasyonu.
@@ -38,5 +38,23 @@ Yön kolunun merkezinden çıkış kademeli hâle geldi. Koşmaya başlama ve y�
 - Beş ekran boyutunda dokunma kontrolleri, mobil Chromium, WebKit ve WebGL’siz Chromium testleri geçti. Yerel dokunma denemesinde iki sürüklemeyle kömüre nişan alındı. Kazılan kömür canlı puana ve tur sonuna bir puan olarak yansıdı.
 - Işık, kazma ve 12 istemcili oda testleri geçti. Beş haritanın her birinde 20 farklı dünyada başlangıç sinyalleri ve puanlar kontrol edildi. 1.200 başlangıcın tümünde maden sinyali vardı ve 400 botun tümü puan aldı.
 - Gerçek telefonlarda dokunma gecikmesi ve uzun süreli kare hızı ölçülmedi. Bot verileri insan oyuncuların başarı oranını göstermez.
+
+## 4. aşama sonuçları
+
+Önceki sürümde ilk güvenli ve sinyal alan konum seçiliyordu. Çok oyunculu turda sunucu artık en fazla 12 uygun aday arasında başka bir oyuncunun ilk hedefiyle çakışmayan, 5–8 blok mesafede maden gösteren konumları tercih ediyor. Madenler ortak kalıyor. Üretim kodu, 15 blokluk pusula menzili, puan değerleri ve kazma süreleri değişmedi.
+
+`node blok-adasi/mining.test.cjs` beş haritada yirmişer farklı dünya kullandı. 12 oyunculu 100 turda 1.200 başlangıcın tamamı maden sinyali aldı. Aynı ilk hedefe yönelen ek oyuncu sayısı 103’ten 7’ye, 10 bloktan uzak ilk hedef sayısı 165’ten 45’e düştü. Harita ve tür bazında cevher sayıları aynı kaldı.
+
+| Harita | Tur içi ilk hedef mesafe farkı, ortalama blok | Botların ilk puan süresi, medyan saniye |
+|---|---|---|
+| Yeşil Ada | 5,36 → 3,29 | 10,08 → 10,08 |
+| Çöl Vahası | 6,58 → 4,59 | 11,06 → 10,64 |
+| Karlı Dağ | 5,35 → 2,94 | 10,64 → 10,64 |
+| Volkan Adası | 5,63 → 3,45 | 11,34 → 11,62 |
+| Takımadalar | 5,57 → 4,19 | 12,74 → 13,16 |
+
+İlk puan ayrı bir simülasyonda, hareketsiz oda sahibi ve dört botla ölçüldü. 400 botun tümü puan aldı. Volkan Adası ve Takımadalar’da medyan süre biraz uzadı. Botlar pusuladan bağımsız hedef seçtiği için insan oyuncuların rekabet dengesi ayrıca değerlendirilmelidir.
+
+Ek 250 dünyada (her haritada i=0…49 için test girdisi 706551124 + i × 17371991) 3.000 başlangıcın tamamı sinyal aldı. Aynı hedefe yönelen ek oyuncu sayısı 304’ten 50’ye düştü. Hareket, kazma, oda, mobil Chromium, WebKit ve WebGL’siz mod testleri geçti. Fiziksel telefon testi yapılmadı.
 
 Her aşamadan sonra bu dosyaya ölçümleri, açık kalan konuları ve sıradaki işi ekle. Dokuzuncu aşamadan sonra düzenli kalite kontrollerini sürdür. Canlı siteyi ve diğer oyunları değiştirme.

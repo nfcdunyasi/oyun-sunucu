@@ -50,7 +50,8 @@ function checkSpawns(v,w) {
 
 const totals={starts:0,signals:0,ore:0,sharedTargets:0,scored:0};
 for(let m=0;m<5;m++){
-  let coverage=0;
+  let coverage=0, duplicates=0, spread=0;
+  const distances=[], oreCounts={};
   for(let i=0;i<20;i++){
     seed=194813+i*17891231;
     const g=game.create(api);
@@ -59,6 +60,11 @@ for(let m=0;m<5;m++){
       g.start();
       send(1,'map',{m});
       const v=g.view(1),w=baGen(v.seed,m),sites=oreIndex(w.b);
+      for(const idx of sites){
+        const type=w.b[idx];
+        if(type!==14) oreCounts[type]=(oreCounts[type]||0)+1;
+      }
+      const round=[];
       assert.equal(v.ps.length,12);
       checkSpawns(v,w);
       const selected=new Map(), targets=new Set();
@@ -68,13 +74,16 @@ for(let m=0;m<5;m++){
         if (hit) {
           assert.equal(w.b[hit.i],hit.type);
           assert(hit.distance<=15);
-          if(targets.has(hit.i)) totals.sharedTargets++;
+          if(targets.has(hit.i)) duplicates++;
+          round.push(hit.distance);
+          distances.push(hit.distance);
           targets.add(hit.i);
           totals.signals++;
           coverage++;
           if(hit.type!==14) totals.ore++;
         }
       }
+      spread+=Math.max(...round)-Math.min(...round);
       for(const {id} of players)send(id,'loaded',{seed:v.seed});
       send(1,'go',{seed:v.seed});
       // Score fixtures: put two test players within reach of each ore in
@@ -104,7 +113,14 @@ for(let m=0;m<5;m++){
       totals.scored++;
     } finally {g.dispose();}
   }
-  console.log('Map',m,coverage,'/ 240');
+  totals.sharedTargets+=duplicates;
+  const far=distances.filter(d=>d>10).length;
+  const meanGap=spread/20;
+  console.log(JSON.stringify({map:m,coverage,oreCounts,duplicates,far,meanGap:+meanGap.toFixed(2)}));
+  // Regression limits for this fixed sample, not rules imposed on individual worlds.
+  assert(duplicates<=coverage*.05,'too many identical compass targets on map '+m);
+  assert(far<=coverage*.25,'too many distant first targets on map '+m);
+  assert(meanGap<5,'wide starting distance gap on map '+m);
   assert.equal(coverage,240);
 }
 assert.equal(totals.ore,totals.starts);
@@ -167,13 +183,20 @@ function playBots(m,worldSeed){
     host('loaded',{seed});
     host('go',{seed});
     const {startAt,endsAt,ps:starts}=g.view(1);
-    const moved=new Set();
+    const moved=new Set(),first=new Map();
     assert.equal(endsAt-startAt,180000);
     // Water and room updates run every 120 ms, bot movement every 280 ms.
     for(now=startAt+40;now<endsAt;now+=40){
       const elapsed=now-startAt;
       if(elapsed%120===0) loop();
-      if(elapsed%280===0) for(const bot of bots) g.botStep(bot.id);
+      if(elapsed%280===0){
+        for(const bot of bots) g.botStep(bot.id);
+        if(first.size<bots.length){
+          for(const p of g.view(1).players){
+            if(p.s>0 && !first.has(p.id))first.set(p.id,elapsed);
+          }
+        }
+      }
       // A canopy used to strand bot 4 on Takımadalar (fixture 18086044).
       // Check horizontal movement independently of mining or scoring in place.
       if(elapsed%2800===0 && moved.size<bots.length){
@@ -196,19 +219,27 @@ function playBots(m,worldSeed){
       assert.equal(r.total,r.coal+2*r.iron+4*r.gold+7*r.emer+12*r.dia+5*r.chest);
       assert.equal(r.total,live.players.find(p=>p.id===r.id).s);
     }
-    return results.filter(r=>r.id!==1);
+    return results.filter(r=>r.id!==1).map(r=>({...r,first:first.get(r.id)}));
   } finally {g.dispose();}
 }
 for(let m=0;m<5;m++){
+  const times=[];
   const stats={map:m,bots:0,scored:0,points:0,dug:0};
   for(let i=0;i<20;i++){
     for(const r of playBots(m,194813+i*17891231)){
       stats.bots++;
-      if(r.total>0) stats.scored++;
+      if(r.total>0){
+        stats.scored++;
+        assert(r.first>0 && r.first<180000);
+        times.push(r.first);
+      }
       stats.points+=r.total;
       stats.dug+=r.dug;
     }
   }
-  assert(stats.scored>0);
-  console.log(stats);
+  assert.equal(stats.scored,stats.bots);
+  times.sort((a,b)=>a-b);
+  const median=(times[Math.floor((times.length-1)/2)]+times[Math.floor(times.length/2)])/2;
+  console.log(JSON.stringify({...stats,firstMedianMs:median,
+    firstP90Ms:times[Math.ceil(times.length*.9)-1]}));
 }

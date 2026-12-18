@@ -10114,6 +10114,7 @@ var require_blokAdasi = __commonJS({
     var PUT_OK = [2, 3, 4, 5, 6, 15, 16, 34, 35, 36, 39, 40];
     var GIVES = { 1: 2, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 15: 15, 16: 16, 34: 34, 35: 35, 36: 36, 39: 39, 40: 40 };
     var PTS = { 17: 1, 18: 2, 7: 4, 19: 7, 8: 12, 14: 5 };
+    const oreBonus = Object.fromEntries(Object.entries(PTS).map(([t, pts]) => [t, Math.log2(pts) * .56]));
     var ORE_KEY = { 17: "coal", 18: "iron", 7: "gold", 19: "emer", 8: "dia", 14: "chest" };
     var HARD = { 1: 0.5, 2: 0.45, 3: 0.9, 4: 0.4, 5: 0.75, 6: 0.15, 7: 1.15, 8: 1.5, 11: 0.05, 12: 0.05, 13: 0.05, 14: 0.6, 15: 1.0, 16: 0.7, 17: 0.9, 18: 1.05, 19: 1.3, 34: 0.3, 35: 0.5, 36: 0.75, 37: 0.35, 39: 2.4, 40: 1.05 };
     var START_KIT = 24;
@@ -10226,15 +10227,19 @@ var require_blokAdasi = __commonJS({
         };
         // Pusuladaki 15 blokluk menzil, oyuncunun gözünden blok merkezine ölçülür.
         // Sandık bir bonus. Başlangıçta gerçek bir maden sinyali arıyoruz.
-        const spawnOres = [];
-        function hasSpawnOre(x, h, z) {
+        const spawnOres = [], initialTargets = new Set();
+        // İstemcideki findSignal ile aynı ilk hedef. Sandıklar dahil değil.
+        function spawnTarget(x, h, z) {
+          let index = -1, cost = Infinity, distance = 0;
           for (const i of spawnOres) {
             const dx = i % W - x, dz = Math.floor(i / W) % D - z;
             const dy = Math.floor(i / (W * D)) - (h + 2);
-            // Tur sırasında katılan oyuncuyu daha önce kazılmış madene yönlendirme.
-            if (dx * dx + dz * dz + dy * dy <= 15 * 15 && PTS[world.b[i]]) return true;
+            const d2 = dx * dx + dz * dz + dy * dy;
+            if (d2 > 225 || !PTS[world.b[i]]) continue;
+            const d = Math.sqrt(d2), score = d - oreBonus[world.b[i]];
+            if (score < cost) { index = i; cost = score; distance = d; }
           }
-          return false;
+          return index < 0 ? null : { index, distance };
         }
         function spawnGap2(x, z) {
           let gap = Infinity;
@@ -10246,6 +10251,10 @@ var require_blokAdasi = __commonJS({
         }
         function spawnAt(k, n) {
           const minGap2 = 6 * 6;
+          // Güvenli adaylar arasından ilk hedefi farklı ve benzer mesafede
+          // olanı yeğle. Bir madeni hiçbir zaman bir oyuncuya ayırma.
+          const seen = new Set();
+          let choice = null, penalty = Infinity, candidates = 0;
           // gerçek zeminde (ağaç tepesinde değil), çevresi açık bir çimen/kum sütunu
           const a0 = (k / Math.max(1, n)) * Math.PI * 2;
           const rr0 = curMap === 2 || curMap === 3 ? 12 : 4;   // dağ ve volkanda yamaçta değil, eteklerde doğ
@@ -10262,8 +10271,23 @@ var require_blokAdasi = __commonJS({
             if (solid(at(x, h + 1, z)) || solid(at(x, h + 2, z))) continue;
             let tree = false;
             if (pass === 0) for (let dz = -2; dz <= 2 && !tree; dz++) for (let dx = -2; dx <= 2 && !tree; dx++) for (let dy = 1; dy < 8; dy++) { const t = at(x + dx, h + dy, z + dz); if (t === 5 || t === 6) { tree = true; break; } }
-            if (!tree && hasSpawnOre(x, h, z)) return { x: x + 0.5, y: h + 1, z: z + 0.5, r: a + Math.PI };
+            const cell = z * W + x;
+            if (tree || seen.has(cell)) continue;
+            seen.add(cell);
+            const target = spawnTarget(x, h, z);
+            if (!target) continue;
+            // 5–8 blok aralığında ek uzaklık cezası yok. Paylaşılan hedef
+            // ve ikinci geçişteki ağaçlı/dik arazi seçenekleri daha düşük öncelikli.
+            const bias = Math.max(0, 5 - target.distance, target.distance - 8);
+            const score = bias + (initialTargets.has(target.index) ? 4 : 0) + pass * 2;
+            if (score < penalty) {
+              penalty = score;
+              choice = { x: x + 0.5, y: h + 1, z: z + 0.5, r: a + Math.PI, target };
+            }
+            candidates++;
+            if (n === 1 || score === 0 || candidates >= 12) return choice;
           }
+          if (choice) return choice;
           // adalar dağınıksa: halkanın dışında kalan her kara sütunundan istenen yöne en yakını
           let best = null, bd = Infinity, spare = null, spareGap = -1;
           const tx = W / 2 - 0.5 + Math.cos(a0) * 14, tz = D / 2 - 0.5 + Math.sin(a0) * 14;
@@ -10279,9 +10303,11 @@ var require_blokAdasi = __commonJS({
               spare = { x: x + 0.5, y: h + 1, z: z + 0.5, r: a0 + Math.PI };
             }
             const d = (x - tx) * (x - tx) + (z - tz) * (z - tz);
-            if (gap >= minGap2 && d < bd && hasSpawnOre(x, h, z)) {
+            if (gap >= minGap2 && d < bd) {
+              const target = spawnTarget(x, h, z);
+              if (!target) continue;
               bd = d;
-              best = { x: x + 0.5, y: h + 1, z: z + 0.5, r: a0 + Math.PI };
+              best = { x: x + 0.5, y: h + 1, z: z + 0.5, r: a0 + Math.PI, target };
             }
           }
           return best || spare || { x: W / 2 - 0.5, y: topY(W / 2 - 1, D / 2 - 1), z: D / 2 - 0.5, r: 0 };
@@ -10300,6 +10326,7 @@ var require_blokAdasi = __commonJS({
           curMap = mapOpt >= 0 ? mapOpt : gameNo % BA_MAPS.length;
           world = baGen(seed, curMap);
           spawnOres.length = 0;
+          initialTargets.clear();
           for (let i = 0; i < world.b.length; i++) {
             const t = world.b[i];
             if (t !== 14 && PTS[t]) spawnOres.push(i);
@@ -10321,6 +10348,7 @@ var require_blokAdasi = __commonJS({
         function addPlayer(id, k, n) {
           const c = colorOf(id);
           const sp = spawnAt(k, n);
+          if (sp.target) initialTargets.add(sp.target.index);
           P.set(id, { x: sp.x, y: sp.y, z: sp.z, r: sp.r, f: 0, t: Date.now(), inv: { [20 + c]: START_KIT }, pts: 0, coal: 0, iron: 0, gold: 0, emer: 0, dia: 0, chest: 0, dug: 0, put: 0, tool: 0, tnt: 2 });
           scores.add(id, 0);
         }
