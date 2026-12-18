@@ -1000,16 +1000,20 @@ const IDM = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
 /* ============================ yüz tanımları ============================ */
 // her yüz: normal, 4 köşe (dışarıdan bakınca saat yönünün tersine), yüz gölgesi
+const SUN = new Float32Array(norm3([0.75, 0.82, 0.35]));
 const FACES = [
-  { n: [1, 0, 0], c: [[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]], k: 0.8 },
-  { n: [-1, 0, 0], c: [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]], k: 0.72 },
-  { n: [0, 1, 0], c: [[0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0]], k: 1.0 },
-  { n: [0, -1, 0], c: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]], k: 0.52 },
-  { n: [0, 0, 1], c: [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]], k: 0.9 },
-  { n: [0, 0, -1], c: [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]], k: 0.66 },
+  { n: [1, 0, 0], c: [[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]] },
+  { n: [-1, 0, 0], c: [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]] },
+  { n: [0, 1, 0], c: [[0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0]] },
+  { n: [0, -1, 0], c: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]] },
+  { n: [0, 0, 1], c: [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]] },
+  { n: [0, 0, -1], c: [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]] },
 ];
 // köşe sırası tutarlı olsun: dışarıdan bakınca saat yönünün tersine (çapraz çarpım normal yönünde)
 FACES.forEach((F) => {
+  // Güneş ve yüz aydınlığı aynı yönden gelsin. Gölgede gökyüzü ışığını koru.
+  const incidence=F.n[0]*SUN[0]+F.n[1]*SUN[1]+F.n[2]*SUN[2];
+  F.k=F.n[1]<0 ? .52 : .68+.32*Math.max(0,incidence)/SUN[1];
   const [a, b, c] = F.c, u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
   const cr = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
   if (cr[0] * F.n[0] + cr[1] * F.n[1] + cr[2] * F.n[2] < 0) F.c.reverse();
@@ -1018,7 +1022,24 @@ FACES.forEach((F) => {
   // köşe gölgesi için teğet eksenler
   F.t = [0, 1, 2].filter((k) => F.n[k] === 0);
 });
-const AO_K = [0.45, 0.64, 0.82, 1];
+const AO_K = [0.42, 0.60, 0.76, 1];
+
+// Yazılım çiziminde yakın yüzün en yakın iki kenarını örnekle.
+// U dünya X veya Z ekseninde, V yatay yüzlerde +Z, duvarlarda -Y yönünde.
+function contactShade(wb,x,y,z,face,u,v) {
+  const normal=FACES[face].n;
+  x+=normal[0]; y+=normal[1]; z+=normal[2];
+  if (x<0 || x>=W || y<0 || y>=H || z<0 || z>=D) return 1;
+  const du=u<8 ? -1 : 1, dv=v<8 ? -1 : 1;
+  const sx=face<2 ? x : x+du, sz=face<2 ? z+du : z;
+  const sy=normal[1] ? y : y-dv, vz=normal[1] ? z+dv : z;
+  let shade=1;
+  if (sx>=0 && sx<W && sz>=0 && sz<D && isCube(wb[I(sx,y,sz)]))
+    shade-=.24*(1-Math.min(u,15-u)/8);
+  if (sy>=0 && sy<H && vz>=0 && vz<D && isCube(wb[I(x,sy,vz)]))
+    shade-=.24*(1-Math.min(v,15-v)/8);
+  return shade;
+}
 
 /* ============================ dünya örgüsü ============================ */
 // magma ışığı: her hücreye en yakın magmaya göre 0..1 (dünya kurulurken bir kez; magma kazılmaz, değişmez)
@@ -1348,7 +1369,6 @@ const MAP_HINT = [
   'Adaların arasında batık gemi var ⚓ Karşıya geçmek için blok koy'
 ];
 const DAY = { sunC: [1.2, 1.12, 1.0], sky: [0.62, 0.68, 0.8], gnd: [0.34, 0.32, 0.28], night: 0, warm: [1, 0.8, 0.5], lampC: [0, 0, 0], fogR: [38, 74], stars: 0, glowS: 1 };
-const SUN = new Float32Array(norm3([0.75, 0.82, 0.35]));
 const SKY_TOP = hexRGB('#4aa3f5'), SKY_HOR = hexRGB('#cfeaff'), FOG = new Float32Array(hexRGB('#bfe2ff'));
 // haritaya göre gök, sis, güneş, blok ışığı, bulut tonu
 const ENV = [
@@ -1548,6 +1568,7 @@ class Game {
     const g = this.cpu, cv = g.canvas, c = this.cam, m = this.mats;
     const aspect = this.vw / this.vh, f = Math.tan(this.fov / 2);
     const h = Math.min(250, Math.round(Math.sqrt((this.cpuPixels||34000) / aspect))), w = Math.round(h * aspect);
+    const contactRange=(this.cpuPixels||34000)>=34000 ? 10 : 0;
     if (cv.width !== w || cv.height !== h || !this.image) {
       cv.width = w; cv.height = h;
       this.image = g.createImageData(w,h);
@@ -1589,7 +1610,10 @@ class Game {
             if (atlas[k+3]>120) {
               const target=hit && hit.x===x && hit.y===y && hit.z===z;
               const edge=target && (U===0||U===15||V===0||V===15);
-              const light = edge ? 1.8 : FACES[face].k * (block===38 ? 1.6 : 1);
+              let light = edge ? 1.8 : FACES[face].k * (block===38 ? 1.6 : 1);
+              if (!edge && t<contactRange && block!==38 && isCube(block)) {
+                light*=lerp(contactShade(this.wb,x,y,z,face,U,V),1,clamp((t-7)/3,0,1));
+              }
               const haze = clamp(t/max,0,1)**3;
               let r=atlas[k]*light, gr=atlas[k+1]*light, bl=atlas[k+2]*light;
               if (cave && block!==38) {

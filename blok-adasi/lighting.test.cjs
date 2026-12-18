@@ -16,12 +16,14 @@ async function run(){
       const base=window.__BA._dbg().G, g=Object.create(base);
       Object.assign(g,{view:{...base.view,phase:'play'},wb:new Uint8Array(base.wb.length),
         me:{x:4.5,y:17,z:2.5,f:0},cam:{ex:4.5,ey:18.5,ez:2.5,tx:4.5,ty:18.5,tz:7,fp:true},
-        hgt:new Uint8Array(4096),level:1,dirty:new Set(),chunks:[],R:[],inv:{},
+        hgt:new Uint8Array(4096),level:1,cpuPixels:34000,dirty:new Set(),chunks:[],R:[],inv:{},
         visible:[],hit:null,fov:1,time:0,shake:0});
       const gl=g.X?.gl;
       const index=(y,z)=>(y*64+z)*64+4;
-      function render(type,covered,distance=4.5){
+      function render(type,covered,distance=4.5,side){
         g.me.z=g.cam.ez=7-distance;
+        if(side==='x') Object.assign(g.cam,{ex:5+distance,ez:7.5,tz:7.5});
+        if(side==='z') g.cam.ez=8+distance;
         g.wb[index(18,7)]=type;
         for(let y=20;y<=27;y++)for(let z=0;z<8;z++)g.wb[index(y,z)]=covered?3:0;
         g.hgt.fill(covered?27:17);
@@ -42,6 +44,14 @@ async function run(){
         return [values[0],values[values.length>>1],values.at(-1)];
       }
       const surface=render(3,false);
+      // Same stone, same camera. A floor touches the bottom of the exposed face.
+      g.wb[index(17,6)]=3;
+      const contact=render(3,false);
+      g.wb[index(17,6)]=0;
+      const restored=render(3,false);
+      const sunZ=render(3,false,4.5,'z');
+      const sunX=render(3,false,4.5,'x');
+      Object.assign(g.cam,{ex:4.5,tz:7});
       const cave=[3,17,18,7,19,8].map(t=>render(t,true));
       const near=render(3,true,2.5),far=render(3,true,6.5);
       const adaptation=[20,60,120].map(fps=>{
@@ -89,11 +99,14 @@ async function run(){
       for(let i=0;i<30;i++)g.ambient(1/60);
       const sparks=g.amb.length;
       g.reduced=true;g.ambient(.05);
-      return {gl:!!gl,surface,cave,near,far,adaptation,open,pools,snow,reduced,underground,
+      return {gl:!!gl,surface,contact,restored,sunX,sunZ,cave,near,far,adaptation,open,pools,snow,reduced,underground,
         reopened,sparks,reducedSparks:g.amb.length};
     });
     console.log(JSON.stringify(result));
     assert.equal(result.gl,!cpu);
+    assert(result.contact[1]<result.surface[1]-2,'floor casts contact shade');
+    assert.deepEqual(result.restored,result.surface,'mining clears contact shade');
+    assert(result.sunX[1]>result.sunZ[1]+5,'stronger sunlight from positive X');
     assert.equal(new Set(result.pools.map(String)).size,5);
     assert(result.pools[2][2]>result.pools[2][1],'cold blue mountain water');
     assert(result.pools[4][1]>result.pools[3][1]+20,'brighter tropical shallows');
