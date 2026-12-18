@@ -12,6 +12,15 @@ Sıradaki çalışma 6. aşama. Kazma seslerini, mağara yankılarını ve çevr
 8. Çok oyunculu senkronizasyon ve bağlantı kopması testleri.
 9. Son kalite kontrolleri ve yayına hazırlık. Canlıya yayınlama.
 
+## Kalan aşamaların öncelikleri
+
+531bae2 sürümünün mobil Chromium incelemesinde genel değerlendirme 7/10. Bu puan bir kullanıcı araştırması veya tamamlanma yüzdesi değildir. Dokunma, kaydırma, yakınlaştırma, kazma, hareket ve yerel 12 istemci testleri geçti. Fiziksel cihaz performansı ve gerçek ağ koşulları açık kaldı.
+
+6. **Ses.** Taş, toprak ve maden vuruşlarını karşılaştır. Yüzeyden mağaraya girip çıkarken yankı ve ortam seslerini, sessize almayı ve sekmeye dönüşü test et. Geciken, üst üste binen veya sessiz modda kalan sesleri kontrol et.
+7. **Akıcılık.** Beş haritada aynı kamera rotası ve kazma dizisiyle üç dakikalık turlarda kare sürelerinin medyanını ve yüzde 95 değerini ölç. Düşük ayarda 30 FPS hedefi için 33,3 ms sınırını aşan kareleri raporla. Arka plandaki çizim yükünü ve yavaşlama sonrası otomatik çözünürlüğün toparlanmasını incele. Emülasyondan pil ömrü çıkarımı yapma.
+8. **Çok oyunculu oyun.** İki oyuncu aynı madeni kazdığında puanın bir kez verildiğini doğrula. Kazma ve tur bitişi sırasında gecikme, kopma ve geri dönüşü sına. Kalan süre, bloklar ve puan tablosunu sunucuyla karşılaştır.
+9. **Son kontroller.** Takımadalar ve Sırayla kartlarındaki aynı görseli ayırt edilebilir hâle getir. 320 piksel genişlikte üst düğmelerin ve nişangâhın okunurluğunu incele. Volkan Adası’nda ilk puan gecikmesini farklı tohumlarla tekrar ölç. 20 dünyada 80 botun ilk puan süresinin medyanı 11,62 saniye, yüzde 90 değeri 36,40 saniyeydi. Yeşil Ada’da bu değerler 10,08 ve 16,24 saniyeydi. Botların rota seçimi ile oyuncunun pusula hedefini ayrı incele. Yalnız doğrulanmış sorunları düzelt. Tüm mobil ve puan testlerini tekrarla. Canlıya yayınlama.
+
 ## 1. aşama sonuçları
 
 Kazma hareketi, vuruş sesi ve kırıntılar aynı kazma ilerlemesini izliyor. WebGL olmadan da çatlaklar kademeli büyüyor. Destekleyen tarayıcılarda titreşim süresi ayarlanabiliyor. Sıfır değeri titreşimi kapatıyor. Azaltılmış hareket tercihi parçacıkları azaltıyor. Maden ödülü titreşimi sunucu puanı doğruladığında veriliyor.
