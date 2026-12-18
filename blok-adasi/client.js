@@ -758,10 +758,26 @@ function drawAtlas() {
   };
   const vary = (c, r, k) => [c[0] + (r - 0.5) * k, c[1] + (r - 0.5) * k, c[2] + (r - 0.5) * k];
   const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
-  const GR = [101, 179, 71], DI = [134, 96, 66], ST = [128, 128, 132];
-  const grassPx = (x, y, r, r2) => { let c = vary(GR, r, 34); if (r2 < 0.18) c = mul(c, 0.82); else if (r > 0.93) c = mul(c, 1.16); return c; };
-  const dirtPx = (x, y, r, r2) => { let c = vary(DI, r, 30); if (r < 0.1) c = [104, 72, 48]; else if (r > 0.92) c = [160, 118, 84]; if (r2 > 0.85) c = mul(c, 0.9); return c; };
-  const stonePx = (x, y, r, r2) => { let c = vary(ST, r, 16); c = mul(c, 0.9 + r2 * 0.18); if (hsh(x + 1, y, 91) < 0.08 || (r2 < 0.08)) c = [98, 98, 104]; return c; };
+  // Katmanlar karo sınırında devam eder. Taşın renk farkı maden ışığı eşiğinin altında kalır.
+  const grassPx = (x, y, r, r2) => {
+    const patch=hsh(x>>2,y>>2,12);
+    const tuft=hsh(x,(y+(x&1))>>1,50);
+    const base=patch<.35 ? [67,146,68] : [93,169,65];
+    if (tuft>.86) return vary(y%2 ? [120,188,65] : [156,207,87],r,18);
+    return vary(base,r,16+12*r2);
+  };
+  const dirtPx = (x, y, r, r2) => {
+    const band=hsh(((x+(y>>1)*3)&15)>>2,y>>1,64);
+    if (r2>.89) return vary(y%2 ? [111,71,49] : [174,126,85],r,16);
+    return vary(band<.35 ? [117,77,54] : [143,97,65],r,25);
+  };
+  const stonePx = (x, y, r, r2) => {
+    const row=(y+(x>=4 && x<12 ? 1 : 0))&15;
+    const slab=hsh(((x+row-(row%4))&15)>>2,row>>2,87);
+    const edge=slab<.42 ? (row%4===3 ? -21 : row%4===0 ? 13 : 0) : 0;
+    const v=113+22*slab+edge+14*(r2-.5);
+    return vary([v-3,v,v+4],r,14);
+  };
   tile(T.grassTop, grassPx);
   tile(T.grassSide, (x, y, r, r2) => { const edge = 3 + (hsh(x, 0, 51) > 0.5 ? 1 : 0) + (hsh(x, 1, 52) > 0.75 ? 1 : 0); return y < edge ? mul(grassPx(x, y, r, r2), y === edge - 1 ? 0.85 : 1) : dirtPx(x, y, r, r2); });
   tile(T.dirt, dirtPx);
@@ -770,21 +786,22 @@ function drawAtlas() {
   tile(T.logSide, (x, y, r) => { const s = (x % 4 === 0 || (x + (y >> 2)) % 7 === 0); let c = s ? [80, 58, 36] : [112, 84, 52]; return vary(c, r, 16); });
   tile(T.logTop, (x, y, r) => { const dd = Math.hypot(x - 7.5, y - 7.5); if (dd > 6.6) return vary([96, 70, 42], r, 14); return vary(Math.floor(dd) % 2 ? [186, 146, 96] : [166, 126, 80], r, 10); });
   tile(T.leaves, (x, y, r, r2) => { if (r < 0.065) return [0, 0, 0, 0]; let c = vary([52, 145, 68], r, 40); if (r2 < 0.25) c = mul(c, 0.78); return c; });
-  const ore = (a, b, n, big) => (x, y, r, r2) => {
-    const cl = [[3, 3], [11, 4], [5, 11], [12, 12], [8, 7], [2, 13], [13, 8]];
-    for (let k = 0; k < cl.length; k++) {
-      const cx = cl[k][0], cy = cl[k][1];
-      if (hsh(cx, cy, n) < 0.12) continue;
-      const dd = Math.abs(x - cx) + Math.abs(y - cy), R = big && k % 2 === 0 ? 2 : 1;
-      if (dd <= R) return dd === 0 ? b : dd === R && R === 2 ? mul(a, 0.72) : vary(a, r, 18);
+  // Her cevherin ayrı silueti var. Geniş yüzey ve açık üst kenar uzak örneklerde de kalır.
+  const ore = (base, light, clusters) => (x,y,r,r2) => {
+    for (const [cx,cy,w,h] of clusters) {
+      const dx=x-cx, dy=y-cy;
+      if (Math.abs(dx)>w || Math.abs(dy)>h || (Math.abs(dx)===w && Math.abs(dy)===h)) continue;
+      if (dy===-h || (dx===-w && dy<=0)) return light;
+      if (dy===h || dx===w) return mul(base,.68);
+      return vary(base,r,17);
     }
-    return mul(stonePx(x, y, r, r2), 0.92);
+    return mul(stonePx(x,y,r,r2),.92);
   };
-  tile(T.gold, ore([250, 204, 52], [255, 246, 176], 1, true));
-  tile(T.gem, ore([92, 226, 255], [236, 255, 255], 2, true));
-  tile(T.coal, ore([36, 36, 42], [82, 102, 142], 3, true));
-  tile(T.iron, ore([214, 150, 108], [255, 214, 178], 4, false));
-  tile(T.emer, ore([38, 206, 98], [196, 255, 214], 5, true));
+  tile(T.coal, ore([32,45,68],[87,112,156],[[4,4,3,2],[10,8,3,2],[4,12,2,2],[12,2,2,1]]));
+  tile(T.iron, ore([222,145,97],[255,209,166],[[5,3,4,1],[10,6,4,1],[5,10,4,1],[12,13,2,1]]));
+  tile(T.gold, ore([251,192,35],[255,240,144],[[3,4,2,2],[11,3,2,1],[8,9,3,2],[13,12,1,2],[2,13,1,1]]));
+  tile(T.emer, ore([34,202,108],[153,255,201],[[3,5,1,4],[8,10,2,3],[12,4,1,3],[13,12,1,2]]));
+  tile(T.gem, ore([61,216,255],[190,251,255],[[4,4,2,2],[11,10,3,3],[3,12,1,2],[12,2,2,1]]));
   tile(T.tnt, (x, y, r) => (y >= 6 && y <= 10 ? ((x + 1) % 5 < 3 && y >= 7 && y <= 9 ? [40, 30, 30] : [244, 238, 226]) : vary(x % 4 === 3 ? [150, 24, 24] : [214, 44, 40], r, 16)));
   tile(T.tntTop, (x, y, r) => { const dd = Math.hypot(x - 7.5, y - 7.5); return dd < 1.6 ? [40, 30, 30] : dd < 3 ? [240, 232, 214] : vary([200, 40, 38], r, 16); });
   tile(T.bedrock, (x, y, r, r2) => vary(r2 < 0.33 ? [44, 44, 48] : r2 < 0.66 ? [70, 70, 74] : [96, 96, 100], r, 14));

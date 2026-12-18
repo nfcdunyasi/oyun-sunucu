@@ -6,8 +6,8 @@ V2 öncesindeki son sürüm `4d98ea1`. V1 kayıtları aşağıda geçmiş testle
 
 1. **Tamamlandı.** Maden bulma ve başlangıç adaleti. Beş haritada ilk pusula hedefinin erişilebilirliğini, çakışmayı, ilk puan sürelerini ve skor farklarını önceki sürümle karşılaştır. Haritaların karakterini koru.
 2. **Tamamlandı.** Kazma animasyonları ve darbe hissi. Savrulma, malzemeye göre çatlama ve parçacıklar, elmas geri bildirimi, titreşim ve azaltılmış hareketi iyileştir.
-3. **Sırada.** Blok dokuları. Taş, toprak, çimen ve cevherleri özgün, net ve uzaktan ayırt edilebilir yap.
-4. Gelişmiş ışık ve gölgeler. Doğal güneş, blok birleşimlerinde derinlik, mobilde akıcı, yüksek kaliteli aydınlatma.
+3. **Tamamlandı.** Blok dokuları. Taş, toprak, çimen ve cevherleri özgün, net ve uzaktan ayırt edilebilir yap.
+4. **Sırada.** Gelişmiş ışık ve gölgeler. Doğal güneş, blok birleşimlerinde derinlik, mobilde akıcı, yüksek kaliteli aydınlatma.
 5. Su, gökyüzü, bulutlar ve atmosfer. Performans bütçesi içinde yansıma ve derinlik.
 6. Mağaralar ve madenlerin görsel kalitesi. Karanlıkta yön ve tür okunabilirliği, parıltı ve kontrast.
 7. Beş haritanın çevresel detayları. Kimliği ve rotaları güçlendir, kazılabilir alanı koru.
@@ -54,7 +54,16 @@ Kazma ilk harekete dinlenme konumundan başlıyor. Geri çekilme ileri vuruştan
 - `5cd77d5` ile aynı taş hedefte üç kazma ve 120, 60, 30 Hz ile 91 ms kare aralıklarında ses komutuyla tam vuruşun eşleşmesi 14/28 → 28/28. Kırılma süresi bir kare toleransında kaldı. Kum, toprak, kar ve yaprakta kırılma başına 12 yerine 8 küçük ve kısa ömürlü parça var.
 - Onaylı elmas olayında azaltılmış hareket açıkken 26 kıvılcım ve 0,45 ekran parlaması sıfıra indi. Normal parlama 0,25 oldu. WebGL yoksa kıvılcım üretilmiyor. Düşük ayarda 40 parçacık varken elmasla toplam 45'i aşmadı. Aynı onay iki kez işlendiğinde +12 bildirimi, ses ve ayarlı titreşim birer kez çalıştı.
 - `feedback.test.cjs`, ses, kısa performans ve mobil Chromium (WebGL açık ve kapalı) ile WebKit testleri geçti. `EXTRA_SEEDS=1` maden testinde beş haritada 100 dünyada 1.200 başlangıç sinyal aldı. Ek tohumlarla 1.040 botun tamamı puan aldı. İlk puan medyanları ve puan toplamları aşama 1 ile aynı kaldı.
-- Fiziksel telefonda titreşim, algılanan darbe hissi ve hoparlör gecikmesi ölçülmedi. Sıradaki iş V2 aşama 3. Taş, toprak, çimen ve cevher dokularının uzaktan ayırt edilebilirliğini aynı kamera ve ışıkta karşılaştır.
+- Fiziksel telefonda titreşim, algılanan darbe hissi ve hoparlör gecikmesi ölçülmedi.
+
+### V2 aşama 3 — Uzaktan okunabilen dokular
+
+Taşta nötr katmanlar, toprakta tortu ve çakıllar, çimende tutamlar kullanıldı. Beş cevherin damar biçimleri ve aydınlık kenarları ayrıldı. 128×128 atlas ve 16×16 karo boyutları korundu. Kare başına ek çizim yok.
+
+- `node blok-adasi/texture.test.cjs` önceki `027d219` ile aynı 16 kaydırmada 4×4 piksel yüzleri örnekledi. Renk kanalları arasındaki farkı 19'u aşan en az piksel sayısı kömürde 0 → 4, demirde 1 → 2, altında 1 → 3, zümrütte 2 → 4, elmasta 1 → 4 oldu. Taşta sıfır kaldı. Sekiz dokunun 4×4 ortalamaları arasında en küçük RGB farkı (RMS) 11,22 → 22,41 oldu. Bu ölçü oyuncuların tanıma oranını göstermez.
+- Sabit kamera, ışık ve 4,5 blok mesafede Chromium WebGL mağara testinde kömürün en parlak kanal değeri 150 → 165, taşınki 85 → 83 oldu. Chromium WebGL açık ve kapalı mobil tur, WebKit ve Chromium ışık, kısa performans ve kazma testleri geçti.
+- Beş harita, yirmişer dünya, 1.200/1.200 sinyal. Ek tohumlarla 1.040/1.040 bot puan kazandı. İlk puan medyanları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye ile aynı kaldı.
+- Fiziksel telefonlarda okunabilirlik ve uzun süreli performans doğrulanmadı. Sırada V2 aşama 4 var. Blok birleşimlerindeki gölge derinliğini ve güneş ışığını aynı sahnede ölç.
 
 ## V1 arşivi
 
