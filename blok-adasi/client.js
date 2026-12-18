@@ -5,7 +5,7 @@ window.__BA = (() => {
 const _eng = () => window.__KURYE._eng();
 const _masa = () => window.__MASA._masa();
 const sfx = new Proxy({}, { get: (_, k) => (window.__SFX ? window.__SFX[k] : undefined) });
-const { EmoteUI, Snd, esc, pcol, vibrate, medal, injectStyle, clamp, lerp, damp, hexRGB, C, shade, M, makeGL, MB, freeMesh, drawMesh, drawSky, useProg, norm3, brandInfo, ONE3, autoRes, podiumHTML } = _eng();
+const { EmoteUI, Snd, esc, pcol, vibrate, medal, injectStyle, clamp, lerp, damp, hexRGB, C, shade, M, makeGL, MB, freeMesh, drawMesh, drawSky, useProg, norm3, brandInfo, ONE3, postFX, shadowBegin, shadowCast, shadowEnd, shadowSet, podiumHTML } = _eng();
 const { styleOf } = _masa();
 
 // ==GEN== (w/blok_gen.js'ten kopyalanır: sunucu ve istemcide birebir aynı olmalı; yalnızca + - * / floor kullanılır)
@@ -602,7 +602,7 @@ function drawAtlas() {
   };
   const vary = (c, r, k) => [c[0] + (r - 0.5) * k, c[1] + (r - 0.5) * k, c[2] + (r - 0.5) * k];
   const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
-  const GR = [96, 178, 62], DI = [134, 96, 66], ST = [128, 128, 132];
+  const GR = [101, 179, 71], DI = [134, 96, 66], ST = [128, 128, 132];
   const grassPx = (x, y, r, r2) => { let c = vary(GR, r, 34); if (r2 < 0.18) c = mul(c, 0.82); else if (r > 0.93) c = mul(c, 1.16); return c; };
   const dirtPx = (x, y, r, r2) => { let c = vary(DI, r, 30); if (r < 0.1) c = [104, 72, 48]; else if (r > 0.92) c = [160, 118, 84]; if (r2 > 0.85) c = mul(c, 0.9); return c; };
   const stonePx = (x, y, r, r2) => { let c = vary(ST, r, 16); c = mul(c, 0.9 + r2 * 0.18); if (hsh(x + 1, y, 91) < 0.08 || (r2 < 0.08)) c = [98, 98, 104]; return c; };
@@ -613,7 +613,7 @@ function drawAtlas() {
   tile(T.sand, (x, y, r) => { let c = vary([222, 208, 160], r, 18); if (r < 0.08) c = [200, 186, 140]; if (r > 0.95) c = [238, 228, 190]; return c; });
   tile(T.logSide, (x, y, r) => { const s = (x % 4 === 0 || (x + (y >> 2)) % 7 === 0); let c = s ? [80, 58, 36] : [112, 84, 52]; return vary(c, r, 16); });
   tile(T.logTop, (x, y, r) => { const dd = Math.hypot(x - 7.5, y - 7.5); if (dd > 6.6) return vary([96, 70, 42], r, 14); return vary(Math.floor(dd) % 2 ? [186, 146, 96] : [166, 126, 80], r, 10); });
-  tile(T.leaves, (x, y, r, r2) => { if (r < 0.16) return [0, 0, 0, 0]; let c = vary([62, 146, 48], r, 40); if (r2 < 0.25) c = mul(c, 0.78); return c; });
+  tile(T.leaves, (x, y, r, r2) => { if (r < 0.065) return [0, 0, 0, 0]; let c = vary([52, 145, 68], r, 40); if (r2 < 0.25) c = mul(c, 0.78); return c; });
   const ore = (a, b, n, big) => (x, y, r, r2) => {
     const cl = [[3, 3], [11, 4], [5, 11], [12, 12], [8, 7], [2, 13], [13, 8]];
     for (let k = 0; k < cl.length; k++) {
@@ -696,21 +696,94 @@ const UV = (n) => { const e = 0.0012; const u0 = (n % 8) / 8, v0 = Math.floor(n 
 
 /* ============================ blok gölgelendiricisi ============================ */
 const VOX_V = `attribute vec3 aP;attribute vec2 aT;attribute vec2 aL;
-uniform mat4 uVP;uniform mat4 uM;uniform vec3 uCam;uniform float uTime;
-varying vec2 vT;varying float vL;varying float vD;varying vec3 vP;varying float vG;varying float vW;
-void main(){vec3 p=(uM*vec4(aP,1.0)).xyz;
-if(aL.y>0.5&&aL.y<1.5){p.y+=sin(uTime*1.7+p.x*0.9+p.z*0.7)*0.035-0.03;}
-else if(aL.y>1.5&&aL.y<3.5){float k=aL.y-2.0;p.x+=sin(uTime*1.9+p.z*1.3+p.x)*0.07*k;p.z+=cos(uTime*1.6+p.x*1.1)*0.06*k;}
-vT=aT;vL=aL.x;vP=p;vG=aL.y>5.5?0.0:aL.y>4.5?1.05+0.18*sin(uTime*2.1+dot(p,vec3(1.7,2.3,1.9))):aL.y>3.5?0.4+0.24*sin(uTime*3.2+dot(p,vec3(5.7,7.3,6.1))):0.0;vW=aL.y>5.5?(aL.y-6.0)*(0.75+0.15*sin(uTime*2.3+p.x+p.z)):0.0;vD=length(p-uCam);gl_Position=uVP*vec4(p,1.0);}`;
-const VOX_F = `precision mediump float;
-varying vec2 vT;varying float vL;varying float vD;varying vec3 vP;varying float vG;varying float vW;
-uniform sampler2D uTex;uniform vec3 uFog;uniform vec2 uFogR;uniform vec3 uLight;uniform float uAlpha;uniform float uCut;uniform vec3 uTint;uniform vec4 uLamp;
-void main(){vec4 t=texture2D(uTex,vT);if(t.a<uCut)discard;
-float lf=clamp(1.0-distance(vP,uLamp.xyz)/9.0,0.0,1.0);lf=lf*lf*uLamp.w*(1.0-smoothstep(0.4,0.85,vL));
-vec3 lit=max(vL*uLight+vec3(1.0,0.82,0.55)*lf+vec3(1.0,0.42,0.1)*vW,vec3(vG));
-vec3 c=t.rgb*uTint*lit;
-float f=clamp((vD-uFogR.x)/(uFogR.y-uFogR.x),0.0,1.0);
-gl_FragColor=vec4(mix(c,uFog,f*f*(3.0-2.0*f)),t.a*uAlpha);}`;
+uniform mat4 uVP,uM,uLVP;
+uniform vec3 uCam;
+uniform float uTime;
+varying vec2 vT;
+varying vec3 vP,vShadow;
+varying vec4 vLight;
+void main(){
+  vec3 p=(uM*vec4(aP,1.0)).xyz;
+  float type=aL.y;
+  if(type>0.5 && type<1.5) {
+    p.y+=sin(uTime*1.7+p.x*.9+p.z*.7)*.035+cos(uTime+p.x*.4-p.z*.54)*.028-.04;
+  }else if(type>1.5 && type<3.5){
+    float k=type-2.0;
+    p.x+=sin(uTime*1.9+p.z*1.3+p.x)*.09*k;
+    p.z+=cos(uTime*1.6+p.x*1.1)*.06*k;
+  }else if(type<-.5){
+    p.x+=sin(uTime*1.4+p.z*.6+p.y*.72)*.039;
+    p.z+=cos(uTime*1.1+p.x*.58)*.027;
+  }
+  float emission=type>5.5?0.0:type>4.5?1.22+.2*sin(uTime*2.1+dot(p,vec3(1.7,2.3,1.9))):type>3.5?.54+.22*sin(uTime*3.2+dot(p,vec3(5.7,7.3,6.1))):0.0;
+  float heat=type>5.5?(type-6.0)*(.82+.15*sin(uTime*2.3+p.x+p.z)):0.0;
+  vLight=vec4(aL.x,emission,heat,length(p-uCam));
+  vT=aT;vP=p;vShadow=(uLVP*vec4(p,1.0)).xyz*.5+.5;
+  gl_Position=uVP*vec4(p,1.0);
+}`;
+const VOX_F = `#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec2 vT;
+varying vec3 vP,vShadow;
+varying vec4 vLight;
+uniform sampler2D uTex,uShd;
+uniform vec3 uFog,uLight,uTint,uShdK,uCam,uSun,uSky;
+uniform vec2 uFogR;
+uniform float uAlpha,uCut,uTime,uWater,uDetail;
+uniform vec4 uLamp;
+float sampleDepth(vec2 uv,float d){
+  return step(d,dot(texture2D(uShd,uv),vec4(1.,.00392157,.00001538,0.)));
+}
+float sunlight(){
+  if(uShdK.z<.5 || min(vShadow.x,vShadow.y)<.0 || max(vShadow.x,vShadow.y)>1.) return 1.;
+  float s=uShdK.x;
+  vec2 q=vShadow.xy/s-.5, f=fract(q), uv=(floor(q)+.5)*s;
+  float d=vShadow.z-uShdK.y*1.7;
+  return mix(mix(sampleDepth(uv,d),sampleDepth(uv+vec2(s,0.),d),f.x),
+             mix(sampleDepth(uv+vec2(0.,s),d),sampleDepth(uv+s,d),f.x),f.y);
+}
+void main(){
+  vec4 tex=texture2D(uTex,vT);
+  if(tex.a<uCut)discard;
+  float ao=vLight.x, sun=sunlight(), dist=vLight.w;
+  float lf=clamp(1.-distance(vP,uLamp.xyz)/9.,0.,1.);
+  vec3 lamp=vec3(1.,.82,.55)*lf*lf*uLamp.w*(1.-smoothstep(.4,.85,ao));
+  vec3 daylight=mix(vec3(.54,.67,.83),vec3(1.12,1.07,.99),sun);
+  vec3 lit=ao*uLight*daylight+lamp+vec3(1.,.42,.10)*vLight.z;
+  vec3 c=tex.rgb*uTint*max(lit,vec3(vLight.y));
+  vec3 ray=normalize(vP-uCam);
+  float alpha=tex.a*uAlpha;
+  if(uWater>.5){
+    vec2 p=vP.xz;
+    float a=sin(dot(p,vec2(1.42,.58))+uTime*1.6);
+    float b=cos(dot(p,vec2(-.57,1.13))+uTime*1.92);
+    vec3 n=normalize(vec3(.09*a,1.,.1*b));
+    vec3 refl=reflect(ray,n);
+    float fr=pow(1.-clamp(abs(dot(n,ray)),0.,1.),3.);
+    float sparkle=pow(max(dot(refl,uSun),0.),84.)*sun;
+    float depth=clamp(ao,0.,1.);
+    vec3 body=mix(vec3(.09,.78,.75),vec3(.015,.29,.55),depth);
+    c=mix(body*daylight,mix(uFog,uSky,clamp(refl.y,0.,1.)),.19+.68*fr);
+    float ripple=sin((p.x+p.y)*9.+a*3.+b+uTime*2.);
+    c+=vec3(1.,.94,.73)*sparkle*1.55+.024*(a+b+ripple);
+    float foam=(1.-smoothstep(.01,.16,ao))*smoothstep(-.45,.2,ripple+a*.5);
+    c=mix(c,vec3(.85,1.,.99),foam*.8);
+    alpha*=.57+.42*depth+.37*fr+foam+sparkle;
+  }else if(uDetail>.5){
+    float facing=max(dot(ray,uSun),0.);
+    float shaft=pow(facing,6.)*(.62+.38*sin(ray.x*72.+ray.z*60.+.2*uTime));
+    c+=vec3(1.,.82,.53)*shaft*.17*smoothstep(2.,28.,dist)*smoothstep(.1,.7,ao);
+    if(vP.y<12.9 && ao>.38 && vLight.y<.1) {
+      float wave=sin(vP.x*3.1+uTime)+cos(vP.z*3.8+uTime*.8);
+      c+=vec3(.035,.10,.12)*pow(1.-min(1.,abs(wave)),4.)*sun*ao;
+    }
+  }
+  float fog=smoothstep(uFogR.x,uFogR.y,dist);
+  gl_FragColor=vec4(mix(c,uFog,fog),clamp(alpha,0.,1.));
+}`;
 const VS7 = 7;
 function voxProg(X) {
   if (X.vox) return X.vox;
@@ -723,7 +796,7 @@ function voxBuf(X, arr) {
   gl.bindBuffer(gl.ARRAY_BUFFER, b);
   const f = arr instanceof Float32Array ? arr : new Float32Array(arr);
   gl.bufferData(gl.ARRAY_BUFFER, f, gl.STATIC_DRAW);
-  return { b, n: f.length / VS7 };
+  return { b, n: f.length / VS7, kind:'un' }; // shadowCast reads only XYZ, stride 7
 }
 function voxFree(X, m) { if (m && m.b) X.gl.deleteBuffer(m.b); }
 function voxDraw(X, m, m16) {
@@ -819,7 +892,7 @@ function meshChunk(wb, cx, cz) {
         const cov = topOf(nx, nz) - ny, sky = cov <= 0 ? 1 : Math.max(0.17, 0.72 - cov * 0.085);
         const L = ao.map((a) => AO_K[a] * F.k * sky);
         const ml = MAGL && ny >= 0 && ny < H && nx >= 0 && nz >= 0 && nx < W && nz < D ? MAGL[I(nx, ny, nz)] : 0;
-        const glow = t === 38 ? 5 : t === 7 || t === 8 || t === 19 ? 4 : ml > 0 ? 6 + ml * 0.95 : 0;
+        const glow = t === 6 ? -1 : t === 38 ? 5 : t === 7 || t === 8 || t === 19 ? 4 : ml > 0 ? 6 + ml * 0.95 : 0;
         const V = F.c.map((q, k) => [x + q[0], y + q[1], z + q[2], uv[0] + (uv[2] - uv[0]) * F.uv[k][0], uv[1] + (uv[3] - uv[1]) * F.uv[k][1], L[k]]);
         const flip = ao[0] + ao[2] < ao[1] + ao[3];
         const ord = flip ? [1, 2, 3, 1, 3, 0] : [0, 1, 2, 0, 2, 3];
@@ -835,8 +908,16 @@ function meshChunk(wb, cx, cz) {
         if (nt === 10 || hides(nt)) continue;
         if (f === 2 && up === 10) continue;
         const uv = UV(T.water);
+        let depth=1;
+        while (depth<7 && get(x,y-depth,z)===10) depth++;
+        // Her köşede kıyı komşularına göre sığ su ve köpük.
+        const waterDepth=F.c.map(q=>{
+          const dx=q[0]?1:-1, dz=q[2]?1:-1;
+          if (hides(get(x+dx,y,z)) || hides(get(x,y,z+dz)) || hides(get(x+dx,y,z+dz))) return 0;
+          return .16+depth*.12;
+        });
         const V = F.c.map((q, k) => [x + q[0], y + (q[1] ? top : 0), z + q[2], uv[0] + (uv[2] - uv[0]) * F.uv[k][0], uv[1] + (uv[3] - uv[1]) * F.uv[k][1], F.k, f === 2 || q[1] ? 1 : 0]);
-        for (const k of [0, 1, 2, 0, 2, 3]) { const v = V[k]; wa.push(v[0], v[1], v[2], v[3], v[4], v[5], f === 2 ? 1 : 0); }
+        for (const k of [0, 1, 2, 0, 2, 3]) { const v = V[k]; wa.push(v[0], v[1], v[2], v[3], v[4], waterDepth[k], f === 2 ? 1 : 0); }
       }
     } else if (isPlant(t)) {
       const uv = UV(FACE_T(t, 0));
@@ -1016,7 +1097,7 @@ const MAP_HINT = [
   'Adaların arasında batık gemi var ⚓ Karşıya geçmek için blok koy'
 ];
 const DAY = { sunC: [1.2, 1.12, 1.0], sky: [0.62, 0.68, 0.8], gnd: [0.34, 0.32, 0.28], night: 0, warm: [1, 0.8, 0.5], lampC: [0, 0, 0], fogR: [38, 74], stars: 0, glowS: 1 };
-const SUN = new Float32Array(norm3([0.45, 0.8, 0.35]));
+const SUN = new Float32Array(norm3([0.75, 0.82, 0.35]));
 const SKY_TOP = hexRGB('#4aa3f5'), SKY_HOR = hexRGB('#cfeaff'), FOG = new Float32Array(hexRGB('#bfe2ff'));
 // haritaya göre gök, sis, güneş, blok ışığı, bulut tonu
 const ENV = [
@@ -1246,10 +1327,11 @@ class Game {
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.atlasCv);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.generateMipmap(gl.TEXTURE_2D);
     this.tex = tex;
     this.cubes = {};
     this.chars = {};
@@ -1551,6 +1633,7 @@ class Game {
       if (n >= max) break;
       this.dirty.delete(k);
       const cx = k % NCX, cz = Math.floor(k / NCX);
+      this.shadowDirty=true;
       const m = meshChunk(this.wb, cx, cz);
       const old = this.chunks[k];
       if (old) ['op', 'wa', 'pl'].forEach((q) => voxFree(this.X, old[q]));
@@ -2114,29 +2197,30 @@ class Game {
       r.walk = (r.f & 1) || sp > 0.6;
     });
   }
-  drawChar(X, r, i, isMe) {
-    if (!r || (isMe && (this.cam.fp || (this.cam.cur || 9) < 1.75))) return;
+  drawChar(X, r, i, isMe, casting=false) {
+    const submit = casting ? shadowCast : drawMesh;
+    if (!r || !r.on || (!casting && isMe && (this.cam.fp || (this.cam.cur || 9) < 1.75))) return;
     if (!isMe && Math.hypot(r.x - this.cam.ex, r.y + 1.2 - this.cam.ey, r.z - this.cam.ez) < 1.1) return;
     const ch = this.char(r.c);
     const mt = this.mats, base = mt.a, tmp = mt.b, out = mt.c;
     const bob = r.walk ? Math.abs(Math.sin(r.ph * 2)) * 0.05 : 0;
     const swim = r.f & 8 ? Math.sin(this.time * 3 + i) * 0.06 - 0.25 : 0;
     M.set(base, r.x, r.y + bob + swim, r.z, r.r, r.walk && !r.air ? 0.07 : 0);
-    drawMesh(X, ch.body, base);
+    submit(X, ch.body, base);
     // baş: bakış yönüne hafif eğilir (yalnızca ben)
     const pitch = isMe ? clamp(-this.cam.pitch * 0.5, -0.4, 0.4) : 0;
     M.set(tmp, 0, 1.38, 0, 0, pitch);
     M.mul(out, base, tmp);
     M.set(tmp, 0, -1.38, 0);
     M.mul(out, out, tmp);
-    drawMesh(X, ch.head, out);
+    submit(X, ch.head, out);
     const wk = r.walk ? Math.sin(r.ph * 2) : 0;
     const dig = r.f & 2, put = r.f & 4;
     for (const s of [-1, 1]) {
       // bacak
       M.set(tmp, s * 0.13, 0.74, 0, 0, r.air ? 0.35 * s : wk * 0.65 * s);
       M.mul(out, base, tmp);
-      drawMesh(X, ch.leg, out);
+      submit(X, ch.leg, out);
       // kol: kazarken sağ kol iner kalkar
       let ax = -wk * 0.55 * s, az = s * 0.06;
       if (r.air) { ax = -0.5; az = s * 0.55; }
@@ -2144,20 +2228,29 @@ class Game {
       else if (s > 0 && put) ax = -1.1;
       M.set(tmp, s * 0.37, 1.32, 0, 0, ax, az);
       M.mul(out, base, tmp);
-      drawMesh(X, ch.arm, out);
+      submit(X, ch.arm, out);
       if (s > 0 && dig && this.pick) {
         M.set(tmp, 0, -0.56, 0.04, 0, -1.5);
         M.mul(mt.e, out, tmp);
-        drawMesh(X, this.pick, mt.e);
+        submit(X, this.pick, mt.e);
       }
     }
   }
 
   /* ---------- çizim ---------- */
+  adapt(raw) {
+    if (this.cpu || this.opts.quality || raw>.45 || !this.prepared) return;
+    this.avg=lerp(this.avg || .02,raw,.1);
+    this.slow=this.avg>.039 ? (this.slow||0)+raw : 0;
+    this.fast=this.avg<.019 ? (this.fast||0)+raw : 0;
+    if (this.slow>1.6 && this.level>1) {this.level--;this.slow=0;}
+    if (this.fast>6 && this.level<3) {this.level++;this.fast=0;}
+  }
   resize() {
     const cv = this.el.cv;
     const w = this.vw || 1, h = this.vh || 1;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2) * this.scale;
+    const pixels=[0,310000,640000,1120000,2050000][this.level];
+    const dpr=Math.min(window.devicePixelRatio||1,[0,1,1.35,1.75,2.25][this.level], Math.sqrt(pixels/(w*h)));
     const Wp = Math.max(2, Math.round(w * dpr)), Hp = Math.max(2, Math.round(h * dpr));
     if (cv.width !== Wp || cv.height !== Hp) { cv.width = Wp; cv.height = Hp; }
     return [Wp, Hp, w / h];
@@ -2171,7 +2264,7 @@ class Game {
     M.persp(mt.P, this.fov || 1, asp, 0.06, 220);
     // üstü kapalı yerde (mağara, kuyu) ortam kararır, baş lambası yanar
     let cov = 0;
-    { const hx = Math.floor(this.me ? this.me.x : c.ex), hy = Math.floor(this.me ? this.me.y + 1.6 : c.ey), hz = Math.floor(this.me ? this.me.z : c.ez); for (let y = hy + 1; y < H && cov < 6; y++) { const q = this.blk(hx, y, hz); if (isSolid(q) && q !== 6) cov += 1; } }
+    if (this.view.phase!=='ready') { const hx = Math.floor(this.me ? this.me.x : c.ex), hy = Math.floor(this.me ? this.me.y + 1.6 : c.ey), hz = Math.floor(this.me ? this.me.z : c.ez); for (let y = hy + 1; y < H && cov < 6; y++) { const q = this.blk(hx, y, hz); if (isSolid(q) && q !== 6) cov += 1; } }
     this.dark = damp(this.dark || 0, clamp(cov / 3, 0, 1), 3, 0.016);
     const dk = this.dark;
     if (this.shake > 0.004) { const k = this.shake; c.ex += (Math.random() - 0.5) * k; c.ey += (Math.random() - 0.5) * k; c.tx += (Math.random() - 0.5) * k; c.ty += (Math.random() - 0.5) * k; this.shake *= 0.86; }
@@ -2180,6 +2273,19 @@ class Game {
     const E = ENV[this.map | 0] || ENV[0];
     const F = { VP: mt.VP, V: mt.V, fov: this.fov || 1, asp, shift: 0, cx: c.ex, cy: c.ey, cz: c.ez, sun: SUN, fog: E.fog, top: E.top, hor: E.hor, sunVis: SUN, lx: 0, ly: -200, lz: 0, lampC: [0, 0, 0] };
     const under = this.blk(Math.floor(c.ex), Math.floor(c.ey), Math.floor(c.ez)) === 10;
+    const menu=this.view.phase==='ready';
+    const range=menu ? 94 : this.opts.range;
+    // Dünyanın ışık haritası menüde ve hareket durduğunda yeniden kullanılır.
+    X.shdOff=this.level<3;
+    if (!X.shdOff && (this.shadowDirty || !X.shd?.on || (!menu && this.time-this.shadowTime>.08))) {
+      if (shadowBegin(X,SUN,32,16,32,47,64)) {
+        for (const ch of this.chunks) if (ch) shadowCast(X,ch.op);
+        if (!menu) this.R.forEach((r,i)=>this.drawChar(X,r,i,i===this.view.me,true));
+        shadowEnd(X,Wp,Hp);
+      }
+      this.shadowDirty=false;
+      this.shadowTime=this.time;
+    }
     gl.viewport(0, 0, Wp, Hp);
     const FOGD = [E.fog[0] * (1 - dk) + 0.03 * dk, E.fog[1] * (1 - dk) + 0.03 * dk, E.fog[2] * (1 - dk) + 0.05 * dk];
     gl.clearColor(FOGD[0], FOGD[1], FOGD[2], 1);
@@ -2197,7 +2303,7 @@ class Game {
     M.set(mt.a, ((this.time * 0.6) % 90) - 20, 0, 0);
     drawMesh(X, this.clouds, mt.a, E.cloudT, 1, 1);
     const v = this.view;
-    this.R.forEach((r, i) => this.drawChar(X, r, i, v && i === v.me));
+    if (!menu) this.R.forEach((r, i) => this.drawChar(X, r, i, v && i === v.me));
     // bloklar
     const P = X.vox, u = P.u;
     gl.useProgram(P.p);
@@ -2206,12 +2312,22 @@ class Game {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
     gl.uniform1i(u.uTex, 0);
+    gl.uniform1i(u.uShd,1);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D,X.shd?.tex || this.tex);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniformMatrix4fv(u.uLVP,false,X.shd?.VP || IDM);
+    shadowSet(X,true);
+    gl.uniform3fv(u.uSun,SUN);
+    gl.uniform3fv(u.uSky,E.top);
+    gl.uniform1f(u.uDetail,this.level>=3?1:0);
+    gl.uniform1f(u.uWater,0);
     gl.uniformMatrix4fv(u.uVP, false, mt.VP);
     gl.uniform3f(u.uCam, c.ex, c.ey, c.ez);
     gl.uniform1f(u.uTime, this.time);
     const fogC = under ? [0.12, 0.3, 0.55] : FOGD;
     gl.uniform3fv(u.uFog, fogC);
-    gl.uniform2f(u.uFogR, under ? 1 : 40 - 34 * dk, under ? 14 : 92 - 62 * dk);
+    gl.uniform2f(u.uFogR, under ? 1 : lerp(range*.52,4,dk), under ? 14 : lerp(range,20,dk));
     { const lp = this.me || { x: c.ex, y: c.ey - 1.4, z: c.ez }; gl.uniform4f(u.uLamp, lp.x, lp.y + 1.5, lp.z, 0.35 + 0.65 * dk); }
     gl.uniform3f(u.uLight, under ? 0.7 : E.light[0], under ? 0.85 : E.light[1], under ? 1.05 : E.light[2]);
     gl.uniform3f(u.uTint, 1, 1, 1);
@@ -2267,7 +2383,7 @@ class Game {
     gl.uniform3f(u.uLight, under ? 0.7 : E.light[0], under ? 0.85 : E.light[1], under ? 1.05 : E.light[2]);
     // eldeki blok (üçüncü kişide sağ elde; birinci kişide ekranın sağ altında)
     const me = this.me, hold = this.slotT(this.sel);
-    const holdOk = me && v && (v.phase === 'play' || v.phase === 'ready') && (this.inv || {})[hold] > 0 && !(me.f & 2);
+    const holdOk = me && v && !menu && (this.inv || {})[hold] > 0 && !(me.f & 2);
     if (holdOk && !c.fp) {
       const sw = performance.now() - me.placeT < 300 ? -1.1 : -Math.sin(me.ph * 2) * 0.55 * (me.walk ? 1 : 0);
       M.set(mt.a, me.x, me.y, me.z, this.cam.yaw);
@@ -2302,12 +2418,15 @@ class Game {
     gl.depthMask(false);
     gl.uniform1f(u.uCut, 0);
     gl.uniform1f(u.uAlpha, under ? 0.5 : 0.76);
+    gl.uniform1f(u.uWater,1);
     voxDraw(X, this.sea);
     for (const ch of this.chunks) if (ch) voxDraw(X, ch.wa);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
+    gl.uniform1f(u.uWater,0);
     // birinci kişide el + blok (ayrı yakın izdüşüm)
-    if (c.fp && me && v && (v.phase === 'play' || v.phase === 'ready')) {
+    if (c.fp && me && v && !menu) {
+      shadowSet(X,false);
       gl.clear(gl.DEPTH_BUFFER_BIT);
       M.persp(mt.P, 1.0, asp, 0.02, 10);
       gl.uniformMatrix4fv(u.uVP, false, mt.P);
@@ -2327,6 +2446,10 @@ class Game {
         M.set(mt.a, 0.42, -0.4 + bob - (performance.now() - me.placeT < 200 ? 0.08 : 0), -0.8, 0.6, 0.2, 0, 0.3);
         voxDraw(X, this.cube(hold), mt.a);
       }
+    }
+    if (this.level>=3) {
+      postFX(X,Wp,Hp,{bloom:this.level===4?.52:.37, th:.78,white:.42,sat:1.09,con:.14,vig:.36,
+        tint:under?[.54,.92,1.13]:[1.02,1,.98], tilt:menu && this.level===4 ? [.52,.24,.42] : null});
     }
   }
   placeTags() {
@@ -2566,7 +2689,7 @@ class Game {
           try { this.ctx.sendQuiet ? this.ctx.sendQuiet('pos', pl) : this.ctx.send('pos', pl); } catch { /* yok */ }
         }
       }
-      autoRes(this, raw);
+      this.adapt(raw);
     } catch (e) {
       console.error('[blok]', e);
       if (this.X) this.software();
