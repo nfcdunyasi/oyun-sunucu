@@ -5,7 +5,8 @@ const section=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)));
 const pulses=[],device={vibrate:pattern=>pulses.push(pattern)};
 const Miner=Function('navigator','vibrate',
   section('// ==GEN==','/* ============================ stil')+
-  'return class Miner {'+section('  setLocal(i, t)','  syncPlayers(v)')+
+  'return class Miner {static crackStage=crackStage;'+section('  onEvents(v)','  onPhase(prev, v)')+
+  section('  sparkle(x, y, z, t)','  explode(i)')+section('  setLocal(i, t)','  syncPlayers(v)')+
   section('  pulse(pattern)','  placement(h)')+section('  tryPut()','  burst(x, y, z, t, n, nrm)')+
   section('  burst(x, y, z, t, n, nrm)','  ambient(dt)')+'}')(device,device.vibrate);
 const el={style:{setProperty(){}},classList:{toggle(){}}};
@@ -26,7 +27,10 @@ for(const dt of [1/120,1/60,1/30,.091]){
     pulses.length=0;
     let elapsed=0;
     while(!sent.length && elapsed<2){
+      const before=sounds.length;
       g.stepTarget(dt);
+      if(!elapsed)assert(g.stroke<0,'wind up before impact');
+      if(sounds.length>before)assert.equal(g.stroke,1,'impact aligns with sound');
       elapsed+=dt;
     }
     const duration=.9/(1+.4*tool);
@@ -96,3 +100,37 @@ for(const edits of [[],[0],[0,20]]){
   assert.equal(g.pend.size,0);
 }
 console.log('PASS overlapping dig and placement rollback, partial and full confirmation');
+
+// A confirmed diamond keeps its score, sound and optional vibration even
+// when the player has disabled motion or the renderer has no particle pass.
+device.vibrate=pattern=>pulses.push(pattern);
+for(const [reduced,X,initial,expected] of [[true,true,0,0],[false,false,0,0],[false,true,40,45]]){
+  const {g,sounds}=fixture(),labels=[];
+  Object.assign(g,{reduced,X,evSeen:0,pop:text=>labels.push(text),flash:0});
+  g.parts=Array(initial).fill({});
+  pulses.length=0;
+  const v={players:[{}],me:0,ev:[[1,'o',0,8,521]]};
+  g.onEvents(v);
+  g.onEvents(v);
+  console.log({reduced,X,particles:g.parts.length,flash:g.flash});
+  assert.equal(g.parts.length,expected);
+  if(reduced)assert.equal(g.flash,0);
+  assert.deepEqual(sounds,['gem']);
+  assert.deepEqual(pulses,[[20,40,30]]);
+  assert.equal(labels.length,1);
+  assert.match(labels[0],/^\+12 /);
+}
+
+assert.deepEqual([2,3,5].map(t=>Miner.crackStage(t,.5)),[6,5,3]);
+for(const t of [2,3,5,8]){
+  const stages=Array.from({length:101},(_,i)=>Miner.crackStage(t,i/100));
+  assert.deepEqual([...new Set(stages)],[0,1,2,3,4,5,6,7,8,9]);
+  assert.deepEqual(stages,[...stages].sort((a,b)=>a-b));
+}
+for(const t of [2,4,6,34]){
+  const {g}=fixture();
+  g.burst(1,2,3,t,12);
+  assert.equal(g.parts.length,8);
+  assert(g.parts.every(p=>p.life<.5 && p.s<.09));
+}
+console.log('PASS swing, crack stages, soft debris and confirmed diamond effects');

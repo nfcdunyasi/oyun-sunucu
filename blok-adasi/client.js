@@ -384,6 +384,13 @@ const isPlant = (t) => t >= 11 && t <= 13;
 const isCube = (t) => isSolid(t);                       // tam küp (yaprak dahil)
 const hides = (t) => isSolid(t) && t !== 6;             // arkasındaki yüzü tamamen kapatır
 const mat = (t) => (t === 3 || t === 7 || t === 8 || t === 9 || t === 15 || t === 17 || t === 18 || t === 19 || t === 35 || t === 36 || t === 38 || t === 39 || t === 40 ? 'stone' : t === 5 || t === 14 || t === 16 ? 'wood' : t === 6 || t === 37 || isPlant(t) ? 'leaf' : t === 34 ? 'snow' : t===4 ? 'sand' : t >= 20 ? 'block' : 'dirt');
+// Yumuşak yüzey erken dağılır, ahşap kırılmaya yakın yarılır.
+function crackStage(t,progress) {
+  const m=mat(t);
+  const bend=progress*(1-progress);
+  const wear=m==='wood' ? progress-.6*bend : m==='stone' ? progress : progress+.6*bend;
+  return Math.min(9,Math.floor(wear*10));
+}
 const digMaterial = t => PTS[t] && t!==14 ? 'ore' : mat(t);
 const I = (x, y, z) => (y * D + z) * W + x;
 
@@ -1539,7 +1546,7 @@ class Game {
     const cave=this.dark>.005 ? this.dark : 0;
     const hit = this.hit;
     const crack=hit && this.digT>.02 && I(hit.x,hit.y,hit.z)===this.digI
-      ? T.crack0+Math.min(9,Math.floor(this.digT*10)) : -1;
+      ? T.crack0+crackStage(hit.b,this.digT) : -1;
     for (let j=0, i=0; j<h; j++) {
       const v = (1-(2*j+1)/h)*f;
       const b = dy+v/inv, sy = b>0?1:-1, iy = 1/Math.max(1e-6,Math.abs(b));
@@ -2108,7 +2115,7 @@ class Game {
           this.snd.play(t === 8 || t === 19 ? 'gem' : t === 14 ? 'chest' : 'gold', 'stone', t === 17 ? 0.45 : t === 18 ? 0.7 : 1);
           this.pulse(t === 8 ? [20, 40, 30] : 18);
           this.sparkle(x, y, z, t);
-          if (t === 8) this.flash = 0.45;
+          if (t === 8 && !this.reduced) this.flash = 0.25;
           if (t === 14) this.hint('Sandıktan 2 dinamit çıktı 🧨', 2600);
         } else if (who) {
           if (PTS[t] >= 4) this.feed(`<b style="color:${pcol(who.c)}">${esc(who.n)}<\/b> ${L[0]} ${L[1].toLowerCase()} buldu (+${PTS[t]})`);
@@ -2144,8 +2151,9 @@ class Game {
   volAt(x, y, z) { return this.me ? clamp(1.15 - Math.hypot(x + 0.5 - this.me.x, y + 0.5 - this.me.y, z + 0.5 - this.me.z) / 26, 0, 1) : 0.5; }
   // maden toplandı: parlak kıvılcımlar yukarı saçılır
   sparkle(x, y, z, t) {
+    if (!this.X || this.reduced) return;
     const n = t === 8 ? 26 : t === 19 ? 20 : t === 17 ? 8 : 14;
-    for (let k = 0; k < n && this.parts.length < 260; k++) {
+    for (let k = 0; k < n && this.parts.length < this.level * 45; k++) {
       const a = Math.random() * TAU, sp = 1 + Math.random() * 2.6;
       this.parts.push({ x: x + 0.5, y: y + 0.5, z: z + 0.5, vx: Math.cos(a) * sp, vy: 2.5 + Math.random() * 4, vz: Math.sin(a) * sp, t, life: 0.7 + Math.random() * 0.6, s: 0.05 + Math.random() * 0.05, r: Math.random() * 6, glow: 1 });
     }
@@ -2540,9 +2548,17 @@ class Game {
     this.digT=Math.min(1,this.digT+dt/hard);
     const phase=this.digT*beats;
     const fraction=phase-Math.floor(phase);
-    this.stroke=this.reduced ? 0 : Math.cos(2*Math.PI*fraction);
+    // İlk salınım dinlenme konumundan başlar. Kare darbe sınırını
+    // atlasa da ses ve parçacıklarla aynı karede kazma hedefe ulaşır.
+    const impact=Math.floor(phase)>prev;
+    if (this.reduced) this.stroke=0;
+    else if (impact) this.stroke=1;
+    else if (fraction<.6) {
+      const start=prev===0 ? 0 : 1;
+      this.stroke=start-(start+1)*.5*(1-Math.cos(Math.PI*fraction/.6));
+    } else this.stroke=-Math.cos(Math.PI*(fraction-.6)/.4);
     this.el.x.style.setProperty('--dig',this.digT===1?'0deg':Math.round(this.digT*360)+'deg');
-    if (this.digT<1 && Math.floor(phase)>prev) {
+    if (this.digT<1 && impact) {
       this.snd.play('hit',digMaterial(h.b),.8);
       this.burst(h.x,h.y,h.z,h.b,3,h.n);
       if (!this.reduced && mat(h.b)==='stone') this.pulse(6);
@@ -2601,10 +2617,13 @@ class Game {
   /* ---------- parçacıklar ---------- */
   burst(x, y, z, t, n, nrm) {
     if (!this.X) return;
+    const material=mat(t);
+    const soft=material==='sand' || material==='dirt' || material==='snow' || material==='leaf';
+    if (soft) n=Math.ceil(n*2/3);
     n=Math.min(this.level*45-this.parts.length,this.reduced ? Math.ceil(n/3) : n);
     for (let k = 0; k < n; k++) {
       const o = nrm ? [x + 0.5 + nrm[0] * 0.52 + (nrm[0] ? 0 : Math.random() - 0.5), y + 0.5 + nrm[1] * 0.52 + (nrm[1] ? 0 : Math.random() - 0.5), z + 0.5 + nrm[2] * 0.52 + (nrm[2] ? 0 : Math.random() - 0.5)] : [x + 0.2 + Math.random() * 0.6, y + 0.2 + Math.random() * 0.6, z + 0.2 + Math.random() * 0.6];
-      this.parts.push({ x: o[0], y: o[1], z: o[2], vx: (Math.random() - 0.5) * 3 + (nrm?.[0]||0)*1.7, vy: 1.5 + Math.random() * 3 + (nrm?.[1]||0)*1.7, vz: (Math.random() - 0.5) * 3 + (nrm?.[2]||0)*1.7, t: isPlant(t) ? 6 : t, life: 0.6 + Math.random() * 0.5, s: 0.09 + Math.random() * 0.07, r: Math.random() * TAU });
+      this.parts.push({ x: o[0], y: o[1], z: o[2], vx: (Math.random() - 0.5) * 3 + (nrm?.[0]||0)*1.7, vy: 1.5 + Math.random() * 3 + (nrm?.[1]||0)*1.7, vz: (Math.random() - 0.5) * 3 + (nrm?.[2]||0)*1.7, t: isPlant(t) ? 6 : t, life: (soft ? .28 : .6) + Math.random() * (soft ? .2 : .5), s: (soft ? .045 : .09) + Math.random() * (soft ? .04 : .07), r: Math.random() * TAU });
     }
   }
   // Karlı Dağ'da kar yağar, Volkan Adası'nda magmadan közler yükselir (kameranın çevresinde)
@@ -2909,7 +2928,7 @@ class Game {
         gl.enable(gl.POLYGON_OFFSET_FILL);
         gl.polygonOffset(-1, -1);
         M.set(mt.a, h.x + 0.5, h.y + 0.5, h.z + 0.5, 0, 0, 0, 1.002);
-        voxDraw(X, this.crack[clamp(Math.floor(this.digT * 10), 0, 9)], mt.a);
+        voxDraw(X, this.crack[crackStage(h.b,this.digT)], mt.a);
         gl.disable(gl.POLYGON_OFFSET_FILL);
       }
       gl.disable(gl.BLEND);

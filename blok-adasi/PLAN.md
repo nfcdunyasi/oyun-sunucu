@@ -5,8 +5,8 @@
 V2 öncesindeki son sürüm `4d98ea1`. V1 kayıtları aşağıda geçmiş testler için korunuyor. V2'de ilk tamamlanmamış aşamadan devam et. Her aşamada aynı koşullarda önceki sürümle karşılaştır, mobil performansı kontrol et, sonuçları ve doğrulanamayanları buraya ekle. İlgili testler geçmeden aşamayı kapatma. Yayınlama yapma.
 
 1. **Tamamlandı.** Maden bulma ve başlangıç adaleti. Beş haritada ilk pusula hedefinin erişilebilirliğini, çakışmayı, ilk puan sürelerini ve skor farklarını önceki sürümle karşılaştır. Haritaların karakterini koru.
-2. **Sırada.** Kazma animasyonları ve darbe hissi. Savrulma, malzemeye göre çatlama ve parçacıklar, elmas geri bildirimi, titreşim ve azaltılmış hareketi iyileştir.
-3. Blok dokuları. Taş, toprak, çimen ve cevherleri özgün, net ve uzaktan ayırt edilebilir yap.
+2. **Tamamlandı.** Kazma animasyonları ve darbe hissi. Savrulma, malzemeye göre çatlama ve parçacıklar, elmas geri bildirimi, titreşim ve azaltılmış hareketi iyileştir.
+3. **Sırada.** Blok dokuları. Taş, toprak, çimen ve cevherleri özgün, net ve uzaktan ayırt edilebilir yap.
 4. Gelişmiş ışık ve gölgeler. Doğal güneş, blok birleşimlerinde derinlik, mobilde akıcı, yüksek kaliteli aydınlatma.
 5. Su, gökyüzü, bulutlar ve atmosfer. Performans bütçesi içinde yansıma ve derinlik.
 6. Mağaralar ve madenlerin görsel kalitesi. Karanlıkta yön ve tür okunabilirliği, parıltı ve kontrast.
@@ -46,7 +46,15 @@ Standart 20 dünyada her haritanın sonuçları aşağıda. Kazı sütununda ilk
 - Yerel sunucuda 12 kişilik odada harita değişimi için 60'ar tekrar yapıldı. Çöl Vahası'nda medyan sunucu işlem süresi 4,19 → 5,46 ms oldu. Diğer üç değişimde medyan farkı 0,3 ms'nin altındaydı. Varsayılan Yeşil Ada yeniden yüklenmedi. Arama yalnızca başlangıç ve katılım sırasında çalışır.
 - Kazma, hareket, puan, süre, 12 istemci ve yeniden bağlantı testleri geçti. Mobil Chromium (WebGL açık ve kapalı) ve WebKit geçti. Dokunmatik Chromium denemesinde demir kazısı ekranda ve tur sonunda 2 puan verdi.
 - Fiziksel telefonlar ve insan oyuncuların ilk puan süreleri doğrulanmadı. Örneklem dışındaki tüm dünyalar için çakışmasız başlangıç garantisi yok.
-- Sıradaki iş V2 aşama 2. Kazma savrulmasını ve darbe anını mevcut kırılma süreleriyle karşılaştır. Malzemeye göre parçacık, çatlak, elmas geri bildirimi, titreşim ve azaltılmış hareketi kontrol et.
+
+### V2 aşama 2 — Kazma animasyonu ve darbe hissi
+
+Kazma ilk harekete dinlenme konumundan başlıyor. Geri çekilme ileri vuruştan uzun sürüyor. Bir kare darbe anını aşsa bile kazma, ses ve parçacık komutlarıyla aynı karede en ileri konumuna ulaşıyor. Çatlaklar iki çizim yolunda da yumuşak yüzeylerde erken, ahşapta geç yayılıyor. Taşın ilerleyişi korunuyor.
+
+- `5cd77d5` ile aynı taş hedefte üç kazma ve 120, 60, 30 Hz ile 91 ms kare aralıklarında ses komutuyla tam vuruşun eşleşmesi 14/28 → 28/28. Kırılma süresi bir kare toleransında kaldı. Kum, toprak, kar ve yaprakta kırılma başına 12 yerine 8 küçük ve kısa ömürlü parça var.
+- Onaylı elmas olayında azaltılmış hareket açıkken 26 kıvılcım ve 0,45 ekran parlaması sıfıra indi. Normal parlama 0,25 oldu. WebGL yoksa kıvılcım üretilmiyor. Düşük ayarda 40 parçacık varken elmasla toplam 45'i aşmadı. Aynı onay iki kez işlendiğinde +12 bildirimi, ses ve ayarlı titreşim birer kez çalıştı.
+- `feedback.test.cjs`, ses, kısa performans ve mobil Chromium (WebGL açık ve kapalı) ile WebKit testleri geçti. `EXTRA_SEEDS=1` maden testinde beş haritada 100 dünyada 1.200 başlangıç sinyal aldı. Ek tohumlarla 1.040 botun tamamı puan aldı. İlk puan medyanları ve puan toplamları aşama 1 ile aynı kaldı.
+- Fiziksel telefonda titreşim, algılanan darbe hissi ve hoparlör gecikmesi ölçülmedi. Sıradaki iş V2 aşama 3. Taş, toprak, çimen ve cevher dokularının uzaktan ayırt edilebilirliğini aynı kamera ve ışıkta karşılaştır.
 
 ## V1 arşivi
 
