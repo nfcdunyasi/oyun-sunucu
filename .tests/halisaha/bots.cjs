@@ -12,7 +12,7 @@ assert.ok(begin >= 0 && end > begin);
 const isolated = source.slice(begin, end).replace("start() { newGame(); },", `
   inspect() {
     return { E, s, seg, kp, D, loop, ownBy, newSeg, stepWinds, stepBall, aiTouch,
-      aiPass, aiPlan, aiKeeper, keeperKick, keeperOf, shotWindow, goalFor, kickBall };
+      aiPass, aiPlan, aiKeeper, keeperKick, keeperOf, shotWindow, goalFor, kickBall, aiOwner, RUNS };
   },
   start() { newGame(); },`);
 const load = Function("require_shared", "__commonJS", "Date", "Math", "setInterval", "clearInterval",
@@ -379,4 +379,112 @@ test("Kalecinin elinden kaçıp giren isabetli şut ikinci isabet veya kurtarı�
   assert.equal(v.goals[0].a, 1);
   assert.equal(v.stats.ot[0], 1);
   assert.equal(k.sv, 0);
+});
+
+test("Açık alanda ilk kontrolden sonra sürer, rakip yaklaştığında boş arkadaşına verir", () => {
+  for (const pressure of [false, true]) {
+    const { read, E, now } = match();
+    Object.assign(E[0], { x: -9, z: 0, f: 0 });
+    Object.assign(E[1], { x: -5, z: -5 });
+    Object.assign(E[2], { x: -6, z: 6 });
+    for (const e of E.filter(o => o.team === 1 && !o.kp)) Object.assign(e, { x: 6, z: 0 });
+    const { aiOwner, ownBy, D } = read();
+    ownBy(0, now);
+    const a = E[0];
+    assert.ok(a.ai.carry.x > a.x);
+    if (pressure) Object.assign(E[3], { x: -9.8, z: 0 });
+    a.ai.decide = 0;
+    aiOwner(a, now + 400, 0.033, D());
+    if (pressure) assert.equal(a.wind.kind, "pass");
+    else {
+      assert.equal(a.wind, null);
+      assert.ok(a.vx > 0);
+    }
+  }
+});
+
+test("İki kanatta bindirme yapılır, geride bir pas seçeneği kalır, kayıpta koşu iptal edilir", () => {
+  for (const flank of [-1, 1]) {
+    const { read, E, now } = match();
+    for (const e of E.filter(o => o.team === 1 && !o.kp)) Object.assign(e, { x: 14, z: 0 });
+    Object.assign(E[0], { x: 0, z: flank * 4, f: 0 });
+    Object.assign(E[1], { x: -5, z: 0 });
+    Object.assign(E[2], { x: -2, z: flank * 5 });
+    const { aiPlan, ownBy, RUNS, D } = read();
+    ownBy(0, now);
+    for (const i of [1, 2]) aiPlan(E[i], now + 4000, D());
+    assert.equal(RUNS[0].i, 2);
+    assert.ok(E[2].ai.tx > 6 && flank * E[2].ai.tz > 7);
+    assert.ok(E[1].ai.tx < 0);
+    ownBy(3, now + 4100);
+    assert.equal(RUNS[0].i, -1);
+  }
+});
+
+test("Bire birde açıyı daraltır, savunmacı varsa çizgiye yakın durur, kanatta yakın direği korur", () => {
+  for (const team of [0, 1]) {
+    const dir = team ? -1 : 1;
+    function approach(z, covered, running) {
+      const { read, E, now } = match();
+      const { aiKeeper, ownBy, keeperOf, D } = read();
+      const k = keeperOf(team);
+      const a = E.find(o => o.team !== team && !o.kp);
+      const defender = E.find(o => o.team === team && !o.kp);
+      for (const e of E) if (!e.kp) Object.assign(e, { x: 0, z: 10 });
+      Object.assign(a, { x: -dir * 14.5, z, f: dir > 0 ? Math.PI : 0, vx: running ? -dir * 5 : 0 });
+      if (covered) Object.assign(defender, { x: -dir * 16, z });
+      Object.assign(k, { x: -dir * 19.15, z: 0 });
+      ownBy(a.i, now);
+      for (let n = 0; n < 32; n++) aiKeeper(k, now + n * 33, 0.033, D());
+      return [20 + k.x * dir, k.z];
+    }
+    const run = approach(0, false, true)[0];
+    assert.ok(run > approach(0, true, true)[0] + 1);
+    assert.ok(run > approach(0, false, false)[0] + 0.4);
+    for (const z of [-6, 6]) {
+      const [depth, side] = approach(z, false, true);
+      assert.ok(depth < 1 && Math.sign(side) === Math.sign(z));
+      assert.ok(Math.abs(side) < 2.5);
+    }
+  }
+});
+
+test("30 farklı şutta kaleci tepki zamanına kadar bekler ve fiziksel erişim sınırında kalır", () => {
+  let count = 0;
+  for (const diff of [0, 1, 2]) for (const team of [0, 1]) {
+    for (const [range, z, speed, vy] of [[1.8,1.8,27,0], [5,0,25,0], [8,-1.4,15,2], [10,0.6,22,4], [14,-1.9,24,4]]) {
+      const { read, E, now } = match(3, diff);
+      const dir = team ? -1 : 1;
+      const { keeperOf, aiKeeper, newSeg, D } = read();
+      const k = keeperOf(team), by = E.find(o => o.team !== team && !o.kp).i;
+      Object.assign(k, { x: -dir * 19, z: 0 });
+      newSeg({ t0: now, by, k: "shot", s: [-dir * (20 - range), 0.17, z, -dir * speed, vy, 0, 0] });
+      const plan = read().kp[team];
+      assert.ok(plan && plan.t0 >= now && plan.t1 >= plan.t0);
+      assert.ok(plan.t0 >= Math.min(plan.t1, now + D().react[0]));
+      aiKeeper(k, plan.t0 - 1, 0.033, D());
+      assert.equal(k.z, 0);
+      aiKeeper(k, plan.t1, 0.033, D());
+      assert.ok(Math.abs(k.z) <= (plan.t1 - plan.t0) * 0.0056 * D().keep + 0.002);
+      if (range < 2) assert.equal(plan.r, "miss");
+      count++;
+    }
+  }
+  assert.equal(count, 30);
+});
+
+test("Kaleci koşu yönü değişen forvetin gideceği tarafa topu çelmez", () => {
+  for (const sign of [-1, 1]) {
+    const { read, E, now } = match();
+    for (const e of E) if (!e.kp) Object.assign(e, { z: 10, vx: 0, vz: 0 });
+    // Forvet topa vurulduğunda bir yanda, seken topa yetiştiğinde diğer yanda.
+    Object.assign(E[1], { x: 16, z: -sign, vz: sign * 5 });
+    Object.assign(read().keeperOf(1), { x: 19, z: 0 });
+    read().newSeg({ t0: now, by: 0, k: "shot", s: [9, 0.17, 0, 29, 0, 0, 0] });
+    const plan = read().kp[1];
+    assert.equal(plan.r, "parry");
+    read().stepBall(plan.t1);
+    assert.equal(read().seg.k, "parry");
+    assert.ok(read().seg.s[5] * sign < 0);
+  }
 });

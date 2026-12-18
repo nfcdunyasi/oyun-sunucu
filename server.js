@@ -13287,6 +13287,10 @@ var require_halisaha = __commonJS({
         }
         function ownBy(i, t) {
           const e = E[i];
+          // Top el değiştirdiğinde rakip takımın eski koşusu geri gelmesin.
+          const lost = RUNS[1 - e.team];
+          lost.i = -1; lost.until = 0;
+          if (RUNS[e.team].i === i) RUNS[e.team].until = 0;
           // Verkaç yalnız istenen takım arkadaşı topu gerçekten kontrol ederse geçerli.
           if (e.ai) e.ai.returnTo = seg?.wall && seg.to === i ? seg.by : null;
           if (ST && LP && i !== LP.by && Date.now() - LP.at < 7000 && e.team === LP.t) { ST.pc[e.team] += 1; if (E[LP.by]) E[LP.by].pc += 1; }
@@ -13295,7 +13299,11 @@ var require_halisaha = __commonJS({
           touch(i);
           e.poke = 0;
           if (e.kp) e.holdAt = Date.now();
-          if (e.ai) e.ai.got = Date.now();
+          if (e.ai) {
+            e.ai.got = Date.now();
+            e.ai.carry = null;
+            if (!e.kp && driven(e)) e.ai.carry = carryLane(e);
+          }
         }
         // hızlı topa değme: kontrol edemez, top sekip gider
         function deflect(i, t, b) {
@@ -13442,13 +13450,17 @@ var require_halisaha = __commonJS({
               // Merkeze dönen seken topu ve boşta bekleyen forveti hesaba kat.
               let side = Math.sign(zc) || Math.sign(b[5]) || 1;
               if (Math.abs(zc) < 0.85) {
-                let danger = 0;
+                // Seken topun gideceği iki noktada ilk yetişecek hücumcuyu karşılaştır.
+                let left = 9, right = 9;
+                const lead = clamp((tc - now) / 1000 + 0.35, 0.35, 0.8);
                 for (const o of E) {
                   if (o.team === team || o.kp) continue;
-                  const d = hyp(o.x - k.x, o.z - zc);
-                  if (d < 8) danger += Math.sign(o.z - zc) * (8 - d);
+                  const dx = o.x + o.vx * lead - (b[0] - sx * 2.7);
+                  const dz = o.z + o.vz * lead - zc;
+                  left = Math.min(left, hyp(dx, dz + 2.6));
+                  right = Math.min(right, hyp(dx, dz - 2.6));
                 }
-                if (Math.abs(danger) > 1) side = -Math.sign(danger);
+                if (Math.abs(left - right) > 0.45) side = left > right ? -1 : 1;
               }
               const high = yc > 1.65;
               const vx = -b[3] * 0.22 - sx * rnd(1.5, 3.5);
@@ -14078,6 +14090,19 @@ var require_halisaha = __commonJS({
               return;
             }
             if (R.i === e.i && now < R.until) { ai.tx = R.x; ai.tz = R.z; ai.run = 1; return; }
+            // Geri pas seçeneğini tut. Aynı kanattan gelen ikinci oyuncu boş koridora bindirir.
+            if (s.sub === "live" && r > 0 && now > R.next && now > R.until &&
+                Math.abs(bz) > 2.2 && Math.abs(bz) < HZ - 3 && dir * bx < HX - 9 &&
+                Math.sign(e.z) === Math.sign(bz) && dir * (e.x - bx) < 2 && hyp(e.x - bx, e.z - bz) < 8) {
+              const x = bx + dir * 6.5, z = Math.sign(bz) * Math.min(HZ - 1.4, Math.abs(bz) + 3.6);
+              if (laneOpen(e.x, e.z, x, z, t, 1) > 1.4 && laneOpen(bx, bz, x, z, t, 0.7) > 1.3) {
+                R.i = e.i; R.x = x; R.z = z;
+                R.until = now + 1800; R.next = R.until + 2000 / dd.press;
+                ai.tx = x; ai.tz = z; ai.run = 1;
+                if (!driven(owner)) e.call = now;
+                return;
+              }
+            }
             if (now > R.next && now > R.until && q > 0.5 && hyp(e.x - owner.x, e.z - owner.z) < 18 && dir * (HX * dir - bx) > 7) {
               R.i = e.i; R.until = now + rnd(1500, 2300); R.next = R.until + rnd(1600, 3600) / dd.press;
               R.x = clamp(bx + dir * rnd(9, 13), -HX + 2.5, HX - 2.4); R.z = clamp(e.z * 0.55 + rnd(-2, 2), -HZ + 2, HZ - 2);
@@ -14216,6 +14241,27 @@ var require_halisaha = __commonJS({
           push("sk", e.i, k, side, HS.r4(f0), HS.r4(ex), now, nf);
         }
         // topa sahip bot: şut, pas ya da çalım
+        // İlk kontrolde açık olan koridoru seç. Tekrar tekrar yön değiştirip topu ezme.
+        function carryLane(e) {
+          const dir = HS.dirOf(e.team);
+          if (dir * e.x > HX - 10) return null;
+          let room = 8;
+          for (const o of E) if (o.team !== e.team) room = Math.min(room, hyp(o.x - e.x, o.z - e.z));
+          if (room < 3.6) return null;
+          const length = clamp(room * 0.7, 3.2, 5.2);
+          const x = e.x + length * dir;
+          let best = 1.2, lane = null;
+          for (const shift of [0, -2.7, 2.7]) {
+            const z = clamp(e.z * 0.9 + shift, -HZ + 1.8, HZ - 1.8);
+            const gap = Math.min(4.5, laneOpen(e.x, e.z, x, z, e.team, 0.7));
+            const value = gap - Math.abs(z - e.z) * 0.16 - Math.abs(z) * 0.04;
+            if (value > best) {
+              best = value;
+              lane = { x, z, ms: 520 + (length - 3.2) * 200 };
+            }
+          }
+          return lane;
+        }
         function aiOwner(e, now, dt, dd) {
           const ai = e.ai, t = e.team, dir = HS.dirOf(t);
           const gx = dir * HX;
@@ -14294,8 +14340,20 @@ var require_halisaha = __commonJS({
               return;
             }
           }
-          const myVal = posVal(t, e.x, e.z) - (pd < 2 ? 0.25 : 0);
-          if (best && held > 300 && (pd < 1.9 || best.v > myVal + 0.18 || held > 3800)) { aiPass(e, best.o, now); return; }
+          // Boş alanı değerlendir. Baskı, açık bir koşu ya da daha iyi şut açısı pası öne alır.
+          if (best) {
+            const myVal = posVal(t, e.x, e.z);
+            const runner = RUNS[t].i === best.o.i && now < RUNS[t].until;
+            const forward = dir * (best.o.x - e.x);
+            const breakthrough = forward > 3 && (runner || (forward > 7 && dg > 10 && dg - forward < 10));
+            const rush = pd < 1.85;
+            const free = ai.carry && held < ai.carry.ms && dg > 10;
+            const minHold = rush ? 215 : breakthrough ? 285 : free ? ai.carry.ms : 345;
+            if (held >= minHold && (rush || best.v > myVal + 0.18 || held > 3800)) {
+              aiPass(e, best.o, now);
+              return;
+            }
+          }
           dribble(e, now, dt, dd);
         }
         // konum değeri: rakip kaleye yakınlık + merkeze yakınlık
@@ -14364,6 +14422,10 @@ var require_halisaha = __commonJS({
           const ai = e.ai, t = e.team, dir = HS.dirOf(t), gx = dir * HX;
           // hedef: kaleye doğru, rakiplerden kaçarak
           let tx = gx - dir * 6, tz = clamp(-e.z * 0.15, -3, 3) + e.z * 0.6;
+          const lane = ai.carry;
+          if (lane && now - ai.got < lane.ms && dir * (lane.x - e.x) > 0.6) {
+            tx = lane.x; tz = lane.z;
+          }
           let ax = tx - e.x, az = tz - e.z;
           const al = hyp(ax, az) || 1;
           ax /= al; az /= al;
@@ -14471,13 +14533,17 @@ var require_halisaha = __commonJS({
           // Direklerin topa göre gördüğü açının ortasında kal. Kanatta yakın direği koru.
           let advance = clamp(0.72 + db * 0.054, 0.8, 2);
           let spd = RUN * 0.75 * dd.spd;
-          if (opponent && inBox) {
+          if (opponent && depth > 0 && depth < HS.BOX_D + 2 && Math.abs(bz) < HS.BOX_W) {
             const o = E[seg.own], d = hyp(bx - k.x, bz - k.z);
-            const central = clamp(1.2 - Math.abs(bz) / 5, 0, 1);
+            const central = clamp(1.25 - Math.abs(bz) / 4.6, 0, 1);
             const clear = !E.some(p => !p.kp && p.team === t && (p.x - bx) * dir < 0 && hyp(p.x - bx, p.z - bz) < 2.2);
-            advance += central * (clear ? 2.6 : 0.65);
-            spd = RUN * 0.91 * dd.spd;
-            k.smother = d < 1.1 ? k.smother + dt : 0;
+            // Kaleye yönelen rakibe önce açıyı daralt, savunma yetiştiğinde çizgiye yakın dur.
+            const approach = clamp(-o.vx * dir / RUN_B, 0, 1);
+            const close = clamp((HS.BOX_D + 2 - depth) / 2.8, 0, 1);
+            const rush = central * close * (clear ? 1 : 0.25);
+            advance = lerpS(0.55, advance, central) + rush * (1.85 + 1.05 * approach);
+            spd = RUN * (0.8 + rush * 0.17) * dd.spd;
+            k.smother = inBox && d < 1.1 ? k.smother + dt : 0;
             if (k.smother > 0.22 / dd.keep && now > o.protect) {
               k.smother = 0; ownBy(k.i, now); k.sv += 1; push("sv", k.i, "smother"); return;
             }
