@@ -7,7 +7,7 @@ const client=readFileSync(join(__dirname,'client.js'),'utf8');
 const moduleSource=source.slice(source.indexOf('var require_blokAdasi ='),source.indexOf('var require_tahta ='));
 const shared=client.slice(client.indexOf('// ==GEN=='),client.indexOf('/* ============================ stil'));
 const {baGen,oreIndex,findSignal,bearing,isSolid,PTS}=Function(shared+';return {baGen,oreIndex,findSignal,bearing,isSolid,PTS}')();
-const build=Function('__commonJS','require_shared','Math','Date','setInterval','clearInterval',moduleSource+';return require_blokAdasi;');
+const build=Function('__commonJS','require_shared','Math','Date','setInterval','clearInterval','setTimeout','clearTimeout',moduleSource+';return require_blokAdasi;');
 let seed;
 const loadModule=def=>{
   const m={};
@@ -47,6 +47,64 @@ function checkSpawns(v,w) {
     }
   }
 }
+
+// Keep the end timer queued while a packet or a fuse reaches the deadline.
+function checkDeadline(offset,mode){
+  let now=1000,end,fuse;
+  const rng=Object.assign(Object.create(Math),{random:()=>194813/2e9});
+  const sim=build(loadModule,stubShared,rng,{now:()=>now},()=>1,()=>{},
+    fn=>{fuse=fn;return 2},()=>{});
+  const g=sim.create({...api,players:()=>players.slice(0,2),setTimer(fn){end=fn;return 1}});
+  try {
+    g.start();
+    const {seed,map}=g.view(1), w=baGen(seed,map);
+    const send=(id,action,p={})=>g.handle(id,action,{seed,...p},{isHost:id===1});
+    send(1,'loaded');send(2,'loaded');send(1,'go');
+    const v=g.view(1),i=w.b.indexOf(8);
+    assert(i>=0);
+    const pos={x:i%64+.5,y:Math.floor(i/4096)+1,z:Math.floor(i/64)%64+.5};
+    for(const id of [1,2]) send(id,'pos',pos);
+    const stale={seed:seed-1};
+    if(mode==='stale'){
+      send(2,'pos',{...pos,x:pos.x+1,...stale});
+      assert.equal(g.view(2).ps[1][0],pos.x);
+    }
+    const diamond={i,expected:8};
+    if(mode==='replace' || mode==='fuse'){
+      send(1,'dig',diamond);
+      if(mode==='replace') {
+        send(1,'put',{i,b:20+v.players[0].c,...stale});
+        assert.equal(g.view(2).en,1);
+        send(1,'put',{i,b:20+v.players[0].c});
+      } else {
+        now=v.endsAt+offset-1700;
+        send(1,'tnt',{i,...stale});
+        assert.equal(g.view(2).tnt,2);
+        assert.equal(g.view(1).tnt,2);
+        send(1,'tnt',{i});
+        assert(fuse);
+      }
+      assert.equal(g.view(1).en,2);
+    }
+    now=v.endsAt+offset;
+    if(mode==='fuse')fuse();
+    else send(2,'dig',mode==='stale'?{...diamond,...stale}:diamond);
+    const live=g.view(1);
+    end();
+    const final=g.view(1).results;
+    assert.equal(final.find(p=>p.id===2).total,mode==='dig' && offset<0 ? 12 : 0);
+    if(mode==='replace')assert.equal(live.en,2,'late dig destroyed replacement');
+    if(mode==='fuse')assert.equal(live.en>2,offset<0,'late blast changed the world');
+    for(const row of final)assert.equal(row.total,live.players.find(p=>p.id===row.id).s);
+  } finally {g.dispose()}
+}
+for(const offset of [-1,0,50]){
+  checkDeadline(offset,'dig');
+  checkDeadline(offset,'fuse');
+}
+checkDeadline(-1,'replace');
+checkDeadline(-1,'stale');
+console.log('PASS deadline, delayed fuse, prior round packets and replaced ore');
 
 const totals={starts:0,signals:0,ore:0,sharedTargets:0,scored:0};
 for(let m=0;m<5;m++){
@@ -94,8 +152,8 @@ for(let m=0;m<5;m++){
         selected.set(t,idx);
         const pos={x:idx%64+.5,y:Math.floor(idx/4096)-1,z:Math.floor(idx/64)%64+.5};
         for(const id of [1,2]){
-          send(id,'pos',pos);
-          send(id,'dig',{i:idx});
+          send(id,'pos',{...pos,seed:v.seed});
+          send(id,'dig',{i:idx,expected:t,seed:v.seed});
         }
         sites.delete(idx);
         assert.notEqual(findSignal(w.b,sites,pos,idx)?.i,idx);

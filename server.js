@@ -10362,9 +10362,11 @@ var require_blokAdasi = __commonJS({
           loopT = setInterval(loop, 120);
           after(endPlay, dur * 6e4);
         }
+        // Bitiş zamanlayıcısı gecikse de süre dolduğunda dünya ve puanlar sabit kalır.
+        const inTime = () => s.phase === "play" && Date.now() < s.endsAt;
         function loop() {
           try {
-            if (s.phase !== "play") { stopLoop(); return; }
+            if (!inTime()) { stopLoop(); return; }
             const now = Date.now();
             flow();
             if (dirty || now - lastPush > 700) { dirty = false; lastPush = now; api.update(); }
@@ -10423,7 +10425,7 @@ var require_blokAdasi = __commonJS({
           return true;
         }
         function boom(pid, i) {
-          if (world.b[i] !== 33) return;
+          if (!inTime() || world.b[i] !== 33) return;
           const p = P.get(pid);
           const cx = i % W, cz = Math.floor(i / W) % D, cy = Math.floor(i / (W * D));
           setB(i, 0);
@@ -10509,7 +10511,7 @@ var require_blokAdasi = __commonJS({
           return best;
         }
         function botStep(pid) {
-          if (s.phase !== "play") return;
+          if (!inTime()) return;
           const p = P.get(pid);
           if (!p) return;
           let B = BOT.get(pid);
@@ -10626,8 +10628,11 @@ var require_blokAdasi = __commonJS({
           },
           handle(pid, action, p, { isHost }) {
             if (action === "emote") { emote(pid, p); return; }
+            // Yeniden bağlanırken önceki adadan sırada kalmış komutları uygulama.
+            if (action === "pos" || action === "dig" || action === "tnt" || action === "put") {
+              if (p?.seed !== seed || !inTime()) return;
+            }
             if (action === "pos") {
-              if (s.phase !== "play") return;
               const q = P.get(pid);
               if (!q) return;
               const x = Number(p && p.x), y = Number(p && p.y), z = Number(p && p.z);
@@ -10641,9 +10646,14 @@ var require_blokAdasi = __commonJS({
               dirty = true;
               return;
             }
-            if (action === "dig") { if (s.phase === "play" && dig(pid, Number(p && p.i), false)) { lastPush = 0; } return; }
-            if (action === "tnt") { if (s.phase === "play" && tnt(pid, Number(p && p.i))) lastPush = 0; return; }
-            if (action === "put") { if (s.phase === "play") put(pid, Number(p && p.i), p && p.b, false); return; }
+            if (action === "dig") {
+              // Rakip madeni kazıp yerine blok koymuşsa geciken vuruş yeni bloğu kırmasın.
+              const i = Number(p.i);
+              if (world.b[i] === p.expected && dig(pid, i, false)) lastPush = 0;
+              return;
+            }
+            if (action === "tnt") { if (tnt(pid, Number(p.i))) lastPush = 0; return; }
+            if (action === "put") { put(pid, Number(p.i), p.b, false); return; }
             if (action === "sync") { needFull.add(pid); dirty = true; return; }
             if (action === "map" && isHost && s.phase === "ready") {
               const m = Number(p && p.m);

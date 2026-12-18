@@ -1906,7 +1906,10 @@ class Game {
     this.onWheel = (e) => { if (!this.playing()) return; this.sel = (this.sel + (e.deltaY > 0 ? 1 : 5)) % 6; this.renderBar(true); };
     cv.addEventListener('wheel', this.onWheel, { passive: true });
   }
-  playing() { return !!(this.view?.phase === 'play' && this.me && this.prepared && !this.offline && !this.page && this.failure.hidden); }
+  playing() {
+    return !!(this.view?.phase==='play' && this.me && this.prepared && !this.offline &&
+      !this.page && this.failure.hidden && this.ctx.serverNow()<this.view.endsAt);
+  }
 
   /* ---------- sunucudan gelen görünüm ---------- */
   update(root, ctx) {
@@ -2001,6 +2004,7 @@ class Game {
   }
   setLocal(i, t) {
     if (!this.wb || this.wb[i] === t) return;
+    if (this.digI===i) { this.digI=-1; this.digT=0; }
     if (PTS[this.wb[i]] || PTS[t]) {
       if (PTS[t]) this.sites.add(i); else this.sites.delete(i);
       this.detT=1;
@@ -2159,7 +2163,7 @@ class Game {
     this.snd.play('place', 'wood', 1);
     this.pulse(12);
     this.hint('Uzaklaş! 🧨', 1500);
-    try { this.ctx.send('tnt', { i }); } catch { /* yok */ }
+    try { this.ctx.send('tnt', { i, seed:this.seed }); } catch { /* yok */ }
   }
   detect() {
     const el=this.el.det;
@@ -2533,7 +2537,7 @@ class Game {
       this.burst(h.x, h.y, h.z, old, 12);
       this.snd.play('break', digMaterial(old), 1);
       if (!PTS[old]) this.pulse(10);
-      try { this.ctx.send('dig', { i }); } catch { /* yok */ }
+      try { this.ctx.send('dig', { i, expected:old, seed:this.seed }); } catch { /* yok */ }
       if (!this.dugOnce) { this.dugOnce = true; if (!PTS[old]) this.hint('Taş ve toprak puan vermez. Maden damarını bul!', 3400); }
     }
   }
@@ -2564,7 +2568,7 @@ class Game {
     p.placeT = performance.now();
     this.snd.play('place', mat(t), 1);
     this.pulse(8);
-    try { this.ctx.send('put', { i, b: t }); } catch { /* yok */ }
+    try { this.ctx.send('put', { i, b:t, seed:this.seed }); } catch { /* yok */ }
   }
   // sunucu onaylamadıysa tahmini geri al
   stepPending() {
@@ -3204,7 +3208,7 @@ class Game {
         if (k !== this.lastPos || performance.now() - (this.posAt || 0) > 1500) {
           this.lastPos = k;
           this.posAt = performance.now();
-          const pl = { x: r2(p.x), y: r2(p.y), z: r2(p.z), r: r2(p.face == null ? this.cam.yaw : p.face), f: p.f };
+          const pl = { seed:this.seed, x: r2(p.x), y: r2(p.y), z: r2(p.z), r: r2(p.face == null ? this.cam.yaw : p.face), f: p.f };
           try { this.ctx.sendQuiet ? this.ctx.sendQuiet('pos', pl) : this.ctx.send('pos', pl); } catch { /* yok */ }
         }
       }

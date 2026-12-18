@@ -97,7 +97,23 @@ async function run(){
       assert(early>0 && late>early,'progressive cracks on CPU');
       console.log('CPU crack shading',early,late);
     }
-    console.log('play');
+    // Replay a contested ore and a late final packet without changing the live world.
+    const race=await page.evaluate(()=>{
+      const live=window.__BA._dbg().G;
+      const i=[...live.sites].find(i=>live.wb[i]===8);
+      let now=live.view.endsAt-1;
+      const copy=Object.assign(Object.create(live),{
+        wb:live.wb.slice(),sites:new Set(live.sites),digI:i,digT:.85,
+        applied:0,pend:new Map(),evFirstEdits:true,markDirty(){},
+        ctx:{serverNow:()=>now}
+      });
+      const before=copy.playing();
+      copy.applyEdits({e0:0,es:[i,0,i,20]});
+      now++;
+      return [before,copy.playing(),copy.wb[i],copy.digT,copy.sites.has(i),live.wb[i]];
+    });
+    assert.deepEqual(race,[true,false,20,0,false,8]);
+    console.log('play, contested block and deadline');
     await tap('.ba-gear');
     await page.locator('.sheet').waitFor();
     assert.equal(await page.inputValue('[data-opt="sense"]'),'104');

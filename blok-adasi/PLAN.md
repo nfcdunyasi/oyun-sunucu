@@ -1,6 +1,6 @@
 # Blok Adası geliştirme planı
 
-Sıradaki çalışma 8. aşama. Aynı madenin eşzamanlı kazılmasını, gecikme ve kopma sonrası süre, blok ve puan tutarlılığını sına.
+Sıradaki çalışma 9. aşama. Harita kartları, küçük ekran okunurluğu ve Volkan Adası’nda ilk puan süresini incele. Son testleri çalıştır. Canlıya yayınlama.
 
 1. **Tamamlandı.** Kazma animasyonları, blok çatlama efektleri, parçacıklar ve titreşim.
 2. **Tamamlandı.** Mağara aydınlatması, parlayan madenler ve gelişmiş ışıklandırma.
@@ -9,7 +9,7 @@ Sıradaki çalışma 8. aşama. Aynı madenin eşzamanlı kazılmasını, gecikm
 5. **Tamamlandı.** Haritaların görsel detayları ve atmosferi.
 6. **Tamamlandı.** Kazma sesleri, mağara yankıları ve çevresel sesler.
 7. **Tamamlandı.** Düşük donanımlı telefonlarda kare hızı ve pil optimizasyonu.
-8. Çok oyunculu senkronizasyon ve bağlantı kopması testleri.
+8. **Tamamlandı.** Çok oyunculu senkronizasyon ve bağlantı kopması testleri.
 9. Son kalite kontrolleri ve yayına hazırlık. Canlıya yayınlama.
 
 ## Kalan aşamaların öncelikleri
@@ -102,5 +102,13 @@ WebGL’siz çizimde menü beklemeleri artık kalite ölçümüne katılmıyor. 
 161 / 53.596 aralık (%0,30) sınırı aştı. Bu turlarda hedef 34.000 pikselde kaldı. Çözünürlük geçişleri ayrı kontrollü testte ölçüldü. Fiziksel telefonun kare hızı, ısınması ve pil tüketimi doğrulanmadı.
 
 Mobil Chromium, WebKit, WebGL’siz Chromium, ses, kazma, hareket ve 12 istemci testleri geçti. Ayrı puan simülasyonunda beş haritada yirmişer farklı tohumla 1.200 başlangıcın tümünde sinyal vardı. 400 botun tümü puan aldı. İlk puan medyanları harita sırasıyla 10,08 / 10,64 / 10,64 / 11,62 / 13,16 saniyeydi.
+
+## 8. aşama sonuçları
+
+Eski sürümde tur sonu zamanlayıcısı geciktiğinde bitiş anında ve 50 ms sonra ulaşan elmas kazısı 12 puan veriyordu. Yanlış harita tohumuyla gönderilen kazı da 12 puan alabiliyor, gecikmiş bir kazı rakibin elmas yerine koyduğu bloğu kırabiliyordu. Sunucu artık hareket ve dünya değişikliklerinde tur tohumunu, kazıda hedef blok türünü ve süreyi doğruluyor. Aynı süre sınırı botlar ve dinamit için de geçerli. İstemci hedef blok değişince kazma ilerlemesini sıfırlıyor. İstemci ve sunucu bu protokolü birlikte kullanmalı.
+
+- `mining.test.cjs` ile kontrollü saatte bitişten 1 ms önce elmas 12 puan, bitiş anında ve 50 ms sonrasında 0 puan verdi. Dinamit, eski tur paketleri ve sonradan yerleştirilen blok kontrolleri geçti. Beş haritada 100 farklı dünyada 1.200 başlangıç sinyal aldı. 400 botun tamamı puan kazandı.
+- Yerel `room.test.cjs` üç kez art arda geçti. Aynı elmasa iki bağlantıdan kazı gönderildi. Tek ödül oluştu. Bir oyuncu yokken kazılan kömür geri dönüşte dünya kayıtlarıyla eşleşti. Turun başlangıcı, bitişi, puanlar ve tur bittikten sonra yeniden bağlanan oyuncunun sonuçları doğrulandı. 12 istemcili başlangıçlar da geçti.
+- Mobil Chromium, WebKit ve WebGL’siz Chromium ile blok değişimi, süre sınırı ve dokunma kontrolleri geçti. Ek Chromium dokunma denemesinde demir canlı ve final puanına 2 olarak yansıdı. Hareket ve kazma testleri geçti. Fiziksel telefon ve gerçek hücresel ağda paket kaybı ölçülmedi.
 
 Her aşamadan sonra bu dosyaya ölçümleri, açık kalan konuları ve sıradaki işi ekle. Dokuzuncu aşamadan sonra düzenli kalite kontrollerini sürdür. Canlı siteyi ve diğer oyunları değiştirme.
