@@ -1287,7 +1287,8 @@ const presets = ['Otomatik','Düşük','Orta','Yüksek','Ultra'];
 const prefs = {
   quality:['Grafik kalitesi',0,4,0], range:['Görüş mesafesi',24,88,60,' blok'],
   fov:['Görüş açısı',55,90,70,'°'], sense:['Kamera hassasiyeti',30,180,90,'%'],
-  size:['Düğme boyutu',85,120,100,'%'], music:['Müzik',0,100,65,'%'], sounds:['Efektler',0,100,85,'%']
+  size:['Düğme boyutu',85,120,100,'%'], music:['Müzik',0,100,65,'%'], sounds:['Efektler',0,100,85,'%'],
+  haptics:['Titreşim süresi',0,100,100,'%']
 };
 function readPrefs() {
   let saved;
@@ -1430,6 +1431,8 @@ class Game {
     const max = this.view.phase === 'ready' ? 92 : 32;
     this.dark=this.me && this.me.y+3<this.hgt[Math.floor(this.me.z)*W+Math.floor(this.me.x)]?1:0;
     const hit = this.hit;
+    const crack=hit && this.digT>.02 && I(hit.x,hit.y,hit.z)===this.digI
+      ? T.crack0+Math.min(9,Math.floor(this.digT*10)) : -1;
     for (let j=0, i=0; j<h; j++) {
       const v = (1-(2*j+1)/h)*f;
       const b = dy+v/inv, sy = b>0?1:-1, iy = 1/Math.max(1e-6,Math.abs(b));
@@ -1452,10 +1455,16 @@ class Game {
             const V = ((Math.floor(16*(face===2||face===3?c.ez+d*t:-c.ey-b*t)))&15);
             const k = 4*((tile&7)*16+U+((tile>>3)*16+V)*128);
             if (atlas[k+3]>120) {
-              const edge = hit && hit.x===x && hit.y===y && hit.z===z && (U===0||U===15||V===0||V===15);
+              const target=hit && hit.x===x && hit.y===y && hit.z===z;
+              const edge=target && (U===0||U===15||V===0||V===15);
               const light = edge ? 1.8 : FACES[face].k * (block===38 ? 1.6 : 1);
               const haze = clamp(t/max,0,1)**3;
               red=lerp(atlas[k]*light,red,haze); green=lerp(atlas[k+1]*light,green,haze); blue=lerp(atlas[k+2]*light,blue,haze);
+              if (target && crack>=0) {
+                const q=4*((crack&7)*16+U+((crack>>3)*16+V)*128);
+                const opacity=atlas[q+3]/255;
+                red=lerp(red,atlas[q],opacity); green=lerp(green,atlas[q+1],opacity); blue=lerp(blue,atlas[q+2],opacity);
+              }
               break;
             }
           }
@@ -1742,6 +1751,7 @@ class Game {
       this.keys.clear();
       this.jumpHeld = this.mouseDig = this.digging = false;
       this.placing=false; this.preview=null;
+      this.digI=-1; this.stroke=0;
       this.digT = this.jumpBuffer = 0;
       this.joy = this.look = null;
       this.el.joy.style.display = 'none';
@@ -1945,7 +1955,7 @@ class Game {
         if (e[2] === v.me) {
           this.pop(`+${PTS[t]} ${L[0]} ${L[1]}!`, t === 8 ? 'gem' : t === 19 ? 'emer' : t === 17 || t === 18 ? 'sm' : '');
           this.snd.play(t === 8 || t === 19 ? 'gem' : t === 14 ? 'chest' : 'gold', 'stone', t === 17 ? 0.45 : t === 18 ? 0.7 : 1);
-          vibrate(t === 8 ? [20, 40, 30] : 18);
+          this.pulse(t === 8 ? [20, 40, 30] : 18);
           this.sparkle(x, y, z, t);
           if (t === 8) this.flash = 0.45;
           if (t === 14) this.hint('Sandıktan 2 dinamit çıktı 🧨', 2600);
@@ -1999,7 +2009,7 @@ class Game {
       this.parts.push({ x: x + 0.5, y: y + 0.5, z: z + 0.5, vx: Math.cos(a) * Math.cos(e) * sp, vy: Math.sin(e) * sp + 3, vz: Math.sin(a) * Math.cos(e) * sp, t: k % 5 === 0 ? 33 : k % 3 === 0 ? 2 : 3, life: 0.8 + Math.random() * 0.8, s: 0.08 + Math.random() * 0.12, r: Math.random() * 6 });
     }
     this.booms.push({ x: x + 0.5, y: y + 0.5, z: z + 0.5, t: this.time });
-    if (vol > 0.25) { this.shake = Math.max(this.shake || 0, vol * 0.55); this.flash = Math.max(this.flash || 0, vol * 0.4); vibrate([30, 30, 60]); }
+    if (vol > 0.25) { this.shake = Math.max(this.shake || 0, vol * 0.55); this.flash = Math.max(this.flash || 0, vol * 0.4); this.pulse([30, 30, 60]); }
     // yakındaysam savrulurum
     const p = this.me;
     if (p) { const dx = p.x - x - 0.5, dy = p.y + 0.9 - y - 0.5, dz = p.z - z - 0.5, d = Math.hypot(dx, dy, dz); if (d < 5) { const k = (5 - d) * 2.2 / Math.max(0.4, d); p.vx = (p.vx || 0) + dx * k; p.vz = (p.vz || 0) + dz * k; p.vy = Math.max(p.vy || 0, 4 + (5 - d) * 1.4); p.ground = false; p.kb = 0.5; } }
@@ -2022,7 +2032,7 @@ class Game {
     this.pend.set(i, { old: cur, t: performance.now() });
     this.setLocal(i, 33);
     this.snd.play('place', 'wood', 1);
-    vibrate(12);
+    this.pulse(12);
     this.hint('Uzaklaş! 🧨', 1500);
     try { this.ctx.send('tnt', { i }); } catch { /* yok */ }
   }
@@ -2232,7 +2242,7 @@ class Game {
       p.vx += Math.cos(a) * 3; p.vz += Math.sin(a) * 3;
       this.shake = Math.max(this.shake || 0, 0.15);
       this.snd.play('hot', 'stone', 1);
-      vibrate(30);
+      this.pulse(30);
       if (performance.now() - (this.hotAt || 0) > 4000) { this.hotAt = performance.now(); this.hint('Sıcak! 🔥 Magmaya basma', 1800); }
       for (let k = 0; k < 8 && this.parts.length < 280; k++) this.parts.push({ x: p.x + (Math.random() - 0.5) * 0.6, y: p.y + 0.1, z: p.z + (Math.random() - 0.5) * 0.6, vx: (Math.random() - 0.5) * 2, vy: 2 + Math.random() * 3, vz: (Math.random() - 0.5) * 2, t: 38, life: 0.5 + Math.random() * 0.4, s: 0.05, r: Math.random() * 6, glow: 1 });
     }
@@ -2326,6 +2336,12 @@ class Game {
     return null;
   }
   reachOk(x, y, z) { const p = this.me; if (!p) return false; return Math.hypot(x + 0.5 - p.x, y + 0.5 - (p.y + 1.5), z + 0.5 - p.z) <= REACH; }
+  pulse(pattern) {
+    const scale=this.opts.haptics/100;
+    if (!scale || typeof navigator.vibrate!=='function') return;
+    const duration=ms=>Math.max(1,Math.round(ms*scale));
+    vibrate(Array.isArray(pattern) ? pattern.map((ms,i)=>i%2 ? ms : duration(ms)) : duration(pattern));
+  }
   stepTarget(dt) {
     let h = null;
     if (this.playing()) {
@@ -2345,15 +2361,28 @@ class Game {
     // kazma
     const can = this.playing();
     const want = (this.digging || this.mouseDig) && can && h && !h.bed && h.b!==33;
-    this.el.x.style.setProperty('--dig',want ? Math.round(this.digT*360)+'deg' : '0deg');
-    if (!want) { this.digT = Math.max(0, this.digT - dt * 3); if (!h || I(h.x, h.y, h.z) !== this.digI) { this.digT = 0; } this.swing = (this.digging || this.mouseDig) ? (this.swing || 0) + dt : 0; return; }
-    const i = I(h.x, h.y, h.z);
-    if (i !== this.digI) { this.digI = i; this.digT = 0; this.hitT = 0; }
-    const hard = (HARD[h.b] || 0.6) / (1 + 0.4 * ((this.view && this.view.tool) || 0));
-    this.digT += dt / hard;
-    this.swing = (this.swing || 0) + dt;
-    this.hitT = (this.hitT || 0) + dt;
-    if (this.hitT > 0.23) { this.hitT = 0; this.snd.play('hit', mat(h.b), 0.8); this.burst(h.x, h.y, h.z, h.b, 2, h.n); }
+    if (!want) {
+      this.digT=h && I(h.x,h.y,h.z)===this.digI ? Math.max(0,this.digT-dt*3) : 0;
+      this.stroke=0;
+      this.el.x.style.setProperty('--dig','0deg');
+      return;
+    }
+    const i=I(h.x,h.y,h.z);
+    if (i!==this.digI) { this.digI=i; this.digT=0; }
+    const hard=(HARD[h.b]||0.6)/(1+0.4*(this.view.tool||0));
+    // Son darbe bloğu kırar. Diğer darbelerde kol, ses ve kırıntılar aynı anda tepki verir.
+    const beats=Math.max(1,Math.round(hard/.32));
+    const prev=Math.floor(this.digT*beats);
+    this.digT=Math.min(1,this.digT+dt/hard);
+    const phase=this.digT*beats;
+    const fraction=phase-Math.floor(phase);
+    this.stroke=this.reduced ? 0 : Math.cos(2*Math.PI*fraction);
+    this.el.x.style.setProperty('--dig',this.digT===1?'0deg':Math.round(this.digT*360)+'deg');
+    if (this.digT<1 && Math.floor(phase)>prev) {
+      this.snd.play('hit',mat(h.b),.8);
+      this.burst(h.x,h.y,h.z,h.b,3,h.n);
+      if (!this.reduced && mat(h.b)==='stone') this.pulse(6);
+    }
     if (this.digT >= 1) {
       this.digT = 0;
       this.digI = -1;
@@ -2368,7 +2397,7 @@ class Game {
       }
       this.burst(h.x, h.y, h.z, old, 12);
       this.snd.play('break', mat(old), 1);
-      vibrate(10);
+      if (!PTS[old]) this.pulse(10);
       try { this.ctx.send('dig', { i }); } catch { /* yok */ }
       if (!this.dugOnce) { this.dugOnce = true; if (!PTS[old]) this.hint('Taş ve toprak puan vermez. Maden damarını bul!', 3400); }
     }
@@ -2399,7 +2428,7 @@ class Game {
     this.renderBar();
     p.placeT = performance.now();
     this.snd.play('place', mat(t), 1);
-    vibrate(8);
+    this.pulse(8);
     try { this.ctx.send('put', { i, b: t }); } catch { /* yok */ }
   }
   // sunucu onaylamadıysa tahmini geri al
@@ -2410,10 +2439,11 @@ class Game {
 
   /* ---------- parçacıklar ---------- */
   burst(x, y, z, t, n, nrm) {
-    if (!this.X || this.parts.length > this.level*45) return;
+    if (!this.X) return;
+    n=Math.min(this.level*45-this.parts.length,this.reduced ? Math.ceil(n/3) : n);
     for (let k = 0; k < n; k++) {
       const o = nrm ? [x + 0.5 + nrm[0] * 0.52 + (nrm[0] ? 0 : Math.random() - 0.5), y + 0.5 + nrm[1] * 0.52 + (nrm[1] ? 0 : Math.random() - 0.5), z + 0.5 + nrm[2] * 0.52 + (nrm[2] ? 0 : Math.random() - 0.5)] : [x + 0.2 + Math.random() * 0.6, y + 0.2 + Math.random() * 0.6, z + 0.2 + Math.random() * 0.6];
-      this.parts.push({ x: o[0], y: o[1], z: o[2], vx: (Math.random() - 0.5) * 3, vy: 1.5 + Math.random() * 3, vz: (Math.random() - 0.5) * 3, t: isPlant(t) ? 6 : t, life: 0.6 + Math.random() * 0.5, s: 0.09 + Math.random() * 0.07, r: Math.random() * TAU });
+      this.parts.push({ x: o[0], y: o[1], z: o[2], vx: (Math.random() - 0.5) * 3 + (nrm?.[0]||0)*1.7, vy: 1.5 + Math.random() * 3 + (nrm?.[1]||0)*1.7, vz: (Math.random() - 0.5) * 3 + (nrm?.[2]||0)*1.7, t: isPlant(t) ? 6 : t, life: 0.6 + Math.random() * 0.5, s: 0.09 + Math.random() * 0.07, r: Math.random() * TAU });
     }
   }
   // Karlı Dağ'da kar yağar, Volkan Adası'nda magmadan közler yükselir (kameranın çevresinde)
@@ -2501,7 +2531,7 @@ class Game {
       // kol: kazarken sağ kol iner kalkar
       let ax = -wk * 0.55 * s, az = s * 0.06;
       if (r.air) { ax = -0.5; az = s * 0.55; }
-      if (s > 0 && dig) ax = -1.25 + Math.sin(this.time * 15 + i) * 0.7;
+      if (s > 0 && dig) ax = -1.25 + (isMe ? (this.stroke||0) : Math.sin(this.time * 15 + i)) * 0.7;
       else if (s > 0 && put) ax = -1.1;
       M.set(tmp, s * 0.37, 1.32, 0, 0, ax, az);
       M.mul(out, base, tmp);
@@ -2732,11 +2762,11 @@ class Game {
       gl.uniform2f(u.uFogR, 50, 60);
       gl.uniform4f(u.uLamp, 0, 0, 0, 0);
       const dig = me.f & 2;
-      const sw = dig ? Math.sin(this.time * 15) : 0;
-      const bob = me.walk ? Math.sin(me.ph * 2) * 0.02 : 0;
+      const sw = dig ? (this.stroke||0) : 0;
+      const bob = !this.reduced && me.walk ? Math.sin(me.ph * 2) * 0.02 : 0;
       if (dig && this.pick) {
         useProg(X, X.lit, Object.assign({}, F, { VP: mt.P, cx: 0, cy: 0, cz: 0 }), DAY);
-        M.set(mt.a, 0.38, -0.42 + bob + sw * 0.06, -0.75, -0.3, -0.5 + sw * 0.5, 0.2);
+        M.set(mt.a, Math.min(.38,.28*asp)-sw*.045, -.42+bob-sw*.055, -.78-sw*.07, -.3, -.56-sw*.48, .2+sw*.12);
         drawMesh(X, this.pick, mt.a);
       } else if (holdOk) {
         M.set(mt.a, Math.min(.44,.28*asp), -0.445 + bob - (performance.now() - me.placeT < 200 ? 0.08 : 0), -0.8, 0.6, 0.2, 0, 0.3);
@@ -2849,7 +2879,7 @@ class Game {
       if (this.page==='duration') content=`<div class="mode">${v.durs.map(n=>`<button data-dur="${n}" data-page="" aria-pressed="${n===v.dur}">${n} dk</button>`).join('')}</div><p>Süre dolduğunda en çok maden puanını toplayan kazanır.</p>`;
       if (this.page==='settings') content=(v.phase==='play'?'<p>Tur devam ediyor.</p>':'')+
         (this.cpu?'<p>WebGL kullanılamıyor. Düşük çözünürlüklü uyumluluk modu açık.</p>':`<div class="mode">${presets.map((name,i)=>`<button data-quality="${i}" aria-pressed="${i===opt.quality}">${name}</button>`).join('')}</div>`)+
-        Object.entries(prefs).filter(([k])=>k!=='quality' && !(this.cpu && k==='range')).map(([k,[label,min,max,,unit]])=>`<label class="setting"><span>${label} <output>${opt[k]}${unit}</output></span><input type="range" aria-label="${label}" data-opt="${k}" min="${min}" max="${max}" value="${opt[k]}"></label>`).join('')+
+        Object.entries(prefs).filter(([k])=>k!=='quality' && (k!=='haptics' || typeof navigator.vibrate==='function') && !(this.cpu && k==='range')).map(([k,[label,min,max,,unit]])=>`<label class="setting"><span>${label} <output>${opt[k]}${unit}</output></span><input type="range" aria-label="${label}" data-opt="${k}" min="${min}" max="${max}" value="${opt[k]}"></label>`).join('')+
         '<p>Ses düzeyleri, masanın müzik ve efekt düğmeleri açıkken geçerlidir.</p>';
       if (this.page==='help') content=`
         <p><strong>Hedef</strong> · Süre dolmadan en çok maden puanını topla. Taş, toprak ve ağaç puan vermez.</p>

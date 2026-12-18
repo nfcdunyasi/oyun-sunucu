@@ -72,6 +72,31 @@ async function run(){
     await page.locator('.ba-det.on').waitFor();
     await page.locator('.ba-lb .me').waitFor({state:'attached'});
     assert((await page.locator('.ba-det b').innerText()).length>0);
+    if (!renderer) {
+      // Render a known stone face on an isolated canvas using the fallback renderer.
+      const [early,late]=await page.evaluate(()=>{
+        const game=window.__BA._dbg().G;
+        const g=Object.create(game);
+        const i=(18*64+7)*64+5;
+        Object.assign(g,{
+          cpu:document.createElement('canvas').getContext('2d'), image:null,
+          cam:{ex:5.5,ey:18.5,ez:5.5,tx:5.5,ty:18.5,tz:7.5},
+          hit:{x:5,y:18,z:7},digI:i,wb:new Uint8Array(game.wb.length),
+          R:[],preview:null
+        });
+        g.wb[i]=3;
+        g.digT=0;
+        g.drawCPU();
+        const clean=g.image.data.slice();
+        return [.1,.95].map(progress=>{
+          g.digT=progress;
+          g.drawCPU();
+          return g.image.data.reduce((n,c,j)=>n+(c<clean[j]?1:0),0);
+        });
+      });
+      assert(early>0 && late>early,'progressive cracks on CPU');
+      console.log('CPU crack shading',early,late);
+    }
     console.log('play');
     await tap('.ba-gear');
     await page.locator('.sheet').waitFor();
