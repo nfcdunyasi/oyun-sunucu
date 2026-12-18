@@ -1,0 +1,157 @@
+// Run against a local test server only. Requires Playwright installed in the test environment.
+const assert = require('node:assert/strict');
+const { chromium, webkit } = require('playwright');
+const cpu=!!process.env.CPU, safari=!!process.env.WEBKIT;
+const url='http://localhost:'+(Number(process.env.PORT)||3000)+'/oyun/';
+const prefix=safari?'wk':cpu?'cpu':'gl';
+
+async function run(){
+  const browser=await (safari?webkit:chromium).launch(safari?{}:{
+    executablePath:process.env.CHROMIUM_PATH||undefined,
+    args:cpu?['--disable-webgl']:['--enable-unsafe-swiftshader','--use-angle=swiftshader']
+  });
+  const page=await browser.newPage({viewport:{width:844,height:390},isMobile:true,hasTouch:true});
+  const errors=[];
+  page.setDefaultTimeout(18000);
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('console',msg=>{
+    if (/\[blok\]|GL_INVALID|GL_ERROR|WebGL: INVALID/.test(msg.text())) errors.push(msg.text());
+  });
+  const snap=async name=>{
+    if(process.env.SHOTS) await page.screenshot({path:process.env.SHOTS+'/'+prefix+name+'.png'});
+  };
+  const tap=selector=>page.locator(selector).tap();
+  const waitLoaded=()=>page.waitForFunction(()=>window.__BA._dbg().G?.view?.loaded);
+  const close=()=>tap('[aria-label="Kapat"]');
+  try {
+    await page.goto(url,{waitUntil:'domcontentloaded'});
+    await page.fill('#nick','Kaya');
+    await page.locator('[data-act="create"]').click({force:true});
+    await page.getByRole('button',{name:/Blok Adası/}).click();
+    await waitLoaded();
+    const renderer=await page.evaluate(()=>!!window.__BA._dbg().G.X);
+    console.log(prefix,'WebGL',renderer);
+    if(!safari)assert.equal(renderer,!cpu);
+    await snap('menu');
+    await tap('[data-page="help"]');
+    await page.locator('.sheet').waitFor();
+    await close();
+    await tap('[data-page="settings"]');
+    if(renderer)await tap('[data-quality="4"]');
+    await page.locator('[data-opt="sense"]').fill('104');
+    await close();
+    await tap('[data-page="duration"]');
+    await tap('[data-dur="3"]');
+    await page.waitForFunction(()=>window.__BA._dbg().G.view.dur===3);
+    for(const map of [1,2,3,4,0]){
+      await tap('[data-page="maps"]');
+      if(map===1) await snap('maps');
+      await tap('[data-map="'+map+'"]');
+      await page.waitForFunction(i=>window.__BA._dbg().G.view.map===i,map);
+      await waitLoaded();
+      assert.equal(await page.evaluate(()=>window.__BA._dbg().G.view.phase),'ready');
+      console.log('map',map);
+      if(map===3) await snap('volcano');
+    }
+    if(renderer) {
+      await tap('[data-page="settings"]');
+      await tap('[data-quality="2"]');
+      await close();
+    }
+    for(const [width,height] of [[320,568],[375,667],[390,844],[568,320],[740,360],[844,390]]){
+      await page.setViewportSize({width,height});
+      await page.waitForFunction(w=>document.querySelector('#ky').clientWidth===w,width);
+      assert(await page.evaluate(()=>[...document.querySelectorAll('.dock button,.nav button')].every(el=>{
+        const b=el.getBoundingClientRect();
+        return b.x>=0 && b.y>=0 && b.bottom<=innerHeight+1 && b.right<=innerWidth+1;
+      })), 'menu outside '+width);
+      if (width===320 || width===568) await snap(width);
+    }
+    await tap('[data-ba="go"]');
+    await page.waitForFunction(()=>window.__BA._dbg().G.playing());
+    console.log('play');
+    await tap('.ba-gear');
+    await page.locator('.sheet').waitFor();
+    assert.equal(await page.inputValue('[data-opt="sense"]'),'104');
+    await snap('settings');
+    if (!safari) {
+      const cdp=await page.context().newCDPSession(page);
+      const drag=(type,touchPoints)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
+      await drag('touchStart',[{x:215,y:310}]);
+      for(let y=290;y>=116;y-=28) await drag('touchMove',[{x:215,y}]);
+      await drag('touchEnd',[]);
+      await page.waitForFunction(()=>document.querySelector('.ba-scroll').scrollTop>5);
+      assert.equal(await page.evaluate(()=>scrollY),0);
+    }
+    await close();
+    for(const [width,height] of [[320,568],[390,844],[568,320],[667,375],[844,390]]){
+      await page.setViewportSize({width,height});
+      await page.waitForFunction(w=>document.querySelector('#ky').clientWidth===w,width);
+      const collisions=await page.evaluate(()=>{
+        const rects=[...document.querySelectorAll('.ba-b,.ba-bar,.ba-view,.ba-gear,.hud .ib,.hud .tm,.hud .pos')].filter(e=>e.offsetWidth);
+        const bad=[];
+        rects.forEach((el,i)=>{
+          const r=el.getBoundingClientRect();
+          if(r.left<0||r.top<0||r.bottom>innerHeight+1||r.right>innerWidth+1)bad.push(el.className);
+          for(const prev of rects.slice(0,i)){
+            const s=prev.getBoundingClientRect();
+            if(s.left<r.right-1&&s.right>r.left+1&&s.top<r.bottom-1&&s.bottom>r.top+1)bad.push([el.className,prev.className]);
+          }
+        });
+        return bad;
+      });
+      if(width===320 || width===568 || width===844) await snap('game'+width);
+      assert.deepEqual(collisions,[],String(width)+' '+JSON.stringify(collisions));
+    }
+    // Device-like multi-touch through Chromium's test driver.
+    if(!safari){
+      const cdp=await page.context().newCDPSession(page);
+      const touch=(type,touchPoints)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
+      const center=async selector=>{
+        const b=await page.locator(selector).boundingBox();
+        return {id:3,x:b.x+b.width/2,y:b.y+b.height/2};
+      };
+      const a={x:95,y:281,id:1}, b={x:570,y:185,id:2}, dig=await center('[data-b="dig"]');
+      await touch('touchStart',[a]);
+      await touch('touchStart',[a,b]);
+      a.y-=53; b.x-=65;
+      await touch('touchMove',[a,b]);
+      await touch('touchStart',[a,b,dig]);
+      await page.waitForFunction(()=>{const g=window.__BA._dbg().G;return g.joy?.y<-.8 && g.look && g.digging;});
+      await touch('touchCancel',[]);
+      await page.waitForFunction(()=>{const g=window.__BA._dbg().G;return !g.joy && !g.look && !g.digging;});
+      assert.deepEqual(await page.evaluate(()=>[scrollY,scrollX,visualViewport.scale]),[0,0,1]);
+      await touch('touchStart',[{id:1,x:425,y:166},{id:2,x:500,y:155}]);
+      await touch('touchMove',[{id:1,x:370,y:166},{id:2,x:720,y:155}]);
+      await touch('touchEnd',[]);
+      await page.touchscreen.tap(515,175);
+      await page.touchscreen.tap(515,175);
+      assert.deepEqual(await page.evaluate(()=>[scrollY,scrollX,visualViewport.scale]),[0,0,1]);
+      const put=await center('[data-b="put"]');
+      await touch('touchStart',[put]);
+      await page.waitForFunction(()=>window.__BA._dbg().G.placing);
+      await touch('touchMove',[{...put,x:put.x-140}]);
+      await touch('touchEnd',[]);
+      assert.equal(await page.evaluate(()=>window.__BA._dbg().G.placing),false);
+      console.log('touch, scroll and zoom ok');
+    }
+    if(renderer && !safari){
+      await page.evaluate(()=>window.__BA._dbg().G.X.gl.getExtension('WEBGL_lose_context').loseContext());
+      await page.waitForFunction(()=>!!window.__BA._dbg().G.cpu && window.__BA._dbg().G.playing());
+      await snap('lost');
+    }
+    await page.evaluate(()=>window.__BA._dbg().G.ctx.send('end',{}));
+    await page.waitForFunction(()=>window.__BA._dbg().G.view.phase==='final');
+    await tap('[data-game-action="restart"]');
+    await waitLoaded();
+    await tap('[aria-label="Lobiye dön"]');
+    await page.waitForFunction(()=>!document.querySelector('#ky')&&!document.documentElement.classList.contains('ba-active'));
+    assert.deepEqual(errors,[]);
+    console.log(prefix,'PASS');
+  } catch(e){
+    console.log(errors,await page.evaluate(()=>document.querySelector('#ky')?.innerText.slice(-220)));
+    await snap('error');
+    throw e;
+  } finally {await browser.close();}
+}
+run().catch(e=>{console.error(e);process.exitCode=1;});

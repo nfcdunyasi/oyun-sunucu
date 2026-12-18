@@ -471,6 +471,7 @@ const STYLE = `
 #ky.ba .dock .duration{flex:1;justify-content:flex-start}
 #ky.ba .dock .arrow{margin-left:auto}
 #ky.ba .island .gold{background:linear-gradient(#ffdf71,#ffb431);border:2px solid #fff0af;box-shadow:0 4px #b05b14,0 7px 0 #241c2180,inset 0 2px #ffe891;color:#102337;letter-spacing:-.02em;font-size:clamp(18px,3vw,26px);font-weight:1000;flex:1.45;justify-content:center;text-transform:uppercase}
+#ky.ba .dock progress{width:min(26vw,150px)}
 #ky.ba .island .gold svg{width:1.1em;height:1.1em}
 #ky.ba .ba-status{font-size:13px;font-weight:750;align-self:center;padding:5px 12px;background:#0b2239cd;border-radius:10px;margin:0 0 10px;max-width:96%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #ky.ba .ba-status:empty{display:none}
@@ -603,6 +604,22 @@ html.ba-active,html.ba-active body{overscroll-behavior:none;overflow:hidden!impo
  #ky.ba .ba-tool{bottom:calc(env(safe-area-inset-bottom,0px) + 230px)}
  #ky.ba .ba-got{bottom:calc(env(safe-area-inset-bottom,0px) + 260px)}
  #ky.ba .ba-feed{top:calc(env(safe-area-inset-top,0px) + 216px)}
+}
+@media(orientation:landscape) and (max-height:480px) {
+ #ky.ba .maps{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+ #ky.ba .maps img{height:clamp(44px,16dvh,76px);aspect-ratio:auto}
+ #ky.ba .maps button{gap:5px;font-size:14px;padding-bottom:7px}
+ #ky.ba .sheet-head{padding:6px 14px}
+ #ky.ba .ba-scroll{padding:10px 14px}
+ #ky.ba .sheet p{font-size:14px}
+}
+@media(max-width:370px){
+ #ky.ba .chooser img{width:24%}
+ #ky.ba .chooser span{font-size:13px}
+ #ky.ba .dock .chooser{gap:4px}
+ #ky.ba .dock .arrow svg{width:15px}
+ #ky.ba .ba-joyhint{width:76px;height:76px;left:15px}
+ #ky.ba{--bs:clamp(44px,calc(51px * var(--size)),60px)}
 }
 @media(prefers-reduced-motion:reduce){#ky.ba *{animation:none!important;transition:none!important}}
 `;
@@ -765,7 +782,7 @@ uniform vec3 uCam;
 uniform float uTime;
 varying vec2 vT;
 varying vec3 vP,vShadow;
-varying vec4 vLight;
+varying vec3 vLight;
 void main(){
   vec3 p=(uM*vec4(aP,1.0)).xyz;
   float type=aL.y;
@@ -781,7 +798,7 @@ void main(){
   }
   float emission=type>5.5?0.0:type>4.5?1.22+.2*sin(uTime*2.1+dot(p,vec3(1.7,2.3,1.9))):type>3.5?.54+.22*sin(uTime*3.2+dot(p,vec3(5.7,7.3,6.1))):0.0;
   float heat=type>5.5?(type-6.0)*(.82+.15*sin(uTime*2.3+p.x+p.z)):0.0;
-  vLight=vec4(aL.x,emission,heat,length(p-uCam));
+  vLight=vec3(aL.x,emission,heat);
   vT=aT;vP=p;vShadow=(uLVP*vec4(p,1.0)).xyz*.5+.5;
   gl_Position=uVP*vec4(p,1.0);
 }`;
@@ -792,7 +809,7 @@ precision mediump float;
 #endif
 varying vec2 vT;
 varying vec3 vP,vShadow;
-varying vec4 vLight;
+varying vec3 vLight;
 uniform sampler2D uTex,uShd;
 uniform vec3 uFog,uLight,uTint,uShdK,uCam,uSun,uSky;
 uniform vec2 uFogR;
@@ -812,7 +829,7 @@ float sunlight(){
 void main(){
   vec4 tex=texture2D(uTex,vT);
   if(tex.a<uCut)discard;
-  float ao=vLight.x, sun=sunlight(), dist=vLight.w;
+  float ao=vLight.x, sun=sunlight(), dist=length(vP-uCam);
   float lf=clamp(1.-distance(vP,uLamp.xyz)/9.,0.,1.);
   vec3 lamp=vec3(1.,.82,.55)*lf*lf*uLamp.w*(1.-smoothstep(.4,.85,ao));
   vec3 daylight=mix(vec3(.54,.67,.83),vec3(1.12,1.07,.99),sun);
@@ -1285,7 +1302,6 @@ class Game {
     this.fuses = [];
     this.booms = [];
     this.time = 0;
-    this.scale = 1;
     this.mats = { V: M.make(), P: M.make(), VP: M.make(), a: M.make(), b: M.make(), c: M.make(), e: M.make() };
     this.build();
     this.snd = new BaSnd();
@@ -1358,7 +1374,8 @@ class Game {
     const data = this.image.data, atlas = this.pixels, env = ENV[this.map];
     const [dx,dy,dz] = norm3([c.tx-c.ex,c.ty-c.ey,c.tz-c.ez]);
     const inv = 1 / (Math.hypot(dx,dz) || 1), rx = -dz*inv, rz = dx*inv;
-    const max = this.view.phase === 'ready' ? 85 : 32;
+    const max = this.view.phase === 'ready' ? 92 : 32;
+    this.dark=this.me && this.me.y+3<this.hgt[Math.floor(this.me.z)*W+Math.floor(this.me.x)]?1:0;
     const hit = this.hit;
     for (let j=0, i=0; j<h; j++) {
       const v = (1-(2*j+1)/h)*f;
@@ -1402,6 +1419,19 @@ class Game {
       }
     }
     g.putImageData(this.image,0,0);
+    if (this.preview && this.inv[this.slotT(this.sel)]) {
+      const {tx,ty,tz}=this.preview;
+      const p=m.VP,x=tx+.5,y=ty+.5,z=tz+.5,t=p[3]*x+p[7]*y+p[11]*z+p[15];
+      if (t>.2) {
+        const X=(1+(p[0]*x+p[4]*y+p[8]*z+p[12])/t)*w/2;
+        const Y=(1-(p[1]*x+p[5]*y+p[9]*z+p[13])/t)*h/2;
+        const size=h/(2*f*t);
+        g.fillStyle='#69ffcc55';g.strokeStyle='#d7fff6';
+        g.fillRect(X-size/2,Y-size/2,size,size);
+        g.strokeRect(X-size/2,Y-size/2,size,size);
+      }
+    }
+    if (this.view.phase!=='play') return;
     this.R.forEach((r,i)=>{
       if (i===this.view.me || !r.on) return;
       const p=m.VP, x=r.x, y=r.y+1, z=r.z, t=p[3]*x+p[7]*y+p[11]*z+p[15];
@@ -1537,7 +1567,7 @@ class Game {
       clearTimeout(armT);
       armT = setTimeout(() => { if (this.dead) return; delete b.dataset.act; b.classList.remove('arm'); b.textContent = '✕'; }, 2600);
     });
-    this.el.view.addEventListener('click', () => { this.cam.fp = !this.cam.fp; this.el.view.setAttribute('aria-pressed',String(this.cam.fp)); });
+    this.el.view.addEventListener('click', () => { if (!this.playing() || this.cpu) return; this.cam.fp = !this.cam.fp; this.el.view.setAttribute('aria-pressed',String(this.cam.fp)); });
     // Her parmak yalnızca başladığı düğmeyi yönetir. Sürükleyip bırakarak iptal et.
     this.el.btns.querySelectorAll('[data-b]').forEach(b=>{
       const k=b.dataset.b;
@@ -1827,7 +1857,20 @@ class Game {
       const s = ps[v.me];
       this.me = { x: s[0], y: s[1], z: s[2], vx: 0, vy: 0, vz: 0, ground: false, water: false, ph: 0, sw: 0, placeT: 0 };
       this.cam.cur=null; this.cam.yaw = s[3];
-      this.cam.pitch = -0.5;
+      // Doğuş noktasında bir ağacın gövdesine bakmak yerine açık bir yön seç.
+      let best=-Infinity;
+      for (let n=0;n<16;n++) {
+        const yaw=s[3]+n*Math.PI/8, dx=Math.sin(yaw),dz=Math.cos(yaw);
+        let score=0;
+        for(let d=1;d<=7;d++){
+          const x=Math.floor(s[0]+dx*d),z=Math.floor(s[2]+dz*d);
+          if (isSolid(this.blk(x,Math.floor(s[1]+1),z))) break;
+          score+=1;
+          if(this.blk(x,Math.floor(s[1])-1,z)===1) score+=.2;
+        }
+        if(score>best) {best=score;this.cam.yaw=yaw;}
+      }
+      this.cam.pitch = -0.42;
     }
   }
   onEvents(v) {
@@ -1969,7 +2012,7 @@ class Game {
     this.el.bar.innerHTML = HOT.map((_, k) => {
       const t = this.slotT(k), n = inv[t] || 0, tl = FACE_T(t, 4);
       const px = (tl % 8) * (100 / 7), py = Math.floor(tl / 8) * (100 / 7);
-      return `<div class="ba-slot ${k === this.sel ? 'on' : ''} ${n ? '' : 'no'}" data-k="${k}" title="${esc(t >= 20 ? 'Renkli blok' : NAME[t] || '')}"><div class="ic" style="background-image:url(${this.atlasUrl});background-position:${px}% ${py}%"><\/div><b>${n}<\/b><\/div>`;
+      return `<div class="ba-slot ${k === this.sel ? 'on' : ''} ${n ? '' : 'no'}" data-k="${k}" title="${esc(t >= 20 && t<=31 ? 'Renkli blok' : NAME[t] || '')}"><div class="ic" style="background-image:url(${this.atlasUrl});background-position:${px}% ${py}%"><\/div><b>${n}<\/b><\/div>`;
     }).join('');
   }
 
@@ -2143,10 +2186,10 @@ class Game {
     const d = this.camDir();
     if (!p || this.view?.phase === 'ready') {
       const a=(this.reduced ? 0 : this.time*.055)+0.65;
-      const radius=asp<1 ? 54 : 42;
+      const radius=asp<1 ? 57 : 45;
       c.ex=32+Math.cos(a)*radius; c.ez=32+Math.sin(a)*radius;
       c.ey=(this.map===2||this.map===3 ? 37 : 27)+Math.sin(a*3)*1.3;
-      c.tx=32; c.ty=asp<1?20:16; c.tz=32;
+      c.tx=32; c.ty=asp<1?21:(this.map===2||this.map===3 ? 20:18); c.tz=32;
       this.fov=asp<1 ? 1.22 : .86;
       return;
     }
@@ -2402,7 +2445,7 @@ class Game {
   }
   draw() {
     const X = this.X;
-    if (!X || this.lost || !this.wb) return;
+    if (!X || !this.wb) return;
     const gl = X.gl;
     const [Wp, Hp, asp] = this.resize();
     const c = this.cam, mt = this.mats;
@@ -2581,7 +2624,7 @@ class Game {
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
     gl.uniform1f(u.uCut, 0);
-    gl.uniform1f(u.uAlpha, under ? 0.5 : 0.76);
+    gl.uniform1f(u.uAlpha, under ? 0.53 : 0.81);
     gl.uniform1f(u.uWater,1);
     voxDraw(X, this.sea);
     for (const ch of visible) voxDraw(X, ch.wa);
@@ -2607,7 +2650,7 @@ class Game {
         M.set(mt.a, 0.38, -0.42 + bob + sw * 0.06, -0.75, -0.3, -0.5 + sw * 0.5, 0.2);
         drawMesh(X, this.pick, mt.a);
       } else if (holdOk) {
-        M.set(mt.a, 0.47, -0.445 + bob - (performance.now() - me.placeT < 200 ? 0.08 : 0), -0.8, 0.6, 0.2, 0, 0.3);
+        M.set(mt.a, Math.min(.44,.28*asp), -0.445 + bob - (performance.now() - me.placeT < 200 ? 0.08 : 0), -0.8, 0.6, 0.2, 0, 0.3);
         voxDraw(X, this.cube(hold), mt.a);
       }
     }
@@ -2701,7 +2744,6 @@ class Game {
   settings() {
     this.el.wrap.style.setProperty('--size',this.opts.size/100);
     this.level=this.opts.quality || (navigator.hardwareConcurrency<=4 ? 2 : 3);
-    this.scale=1;
     this.snd.levels(this.opts);
     try { localStorage.setItem('ba:prefs:1', JSON.stringify(this.opts)); } catch {}
   }
@@ -2722,7 +2764,7 @@ class Game {
       if (this.page==='help') content=`
         <p><strong>Hedef</strong> · Süre dolmadan en çok maden puanını topla. Üstteki çubuklar doldukça madene yaklaşırsın.</p>
         <p><strong>Hareket</strong> · Sol alanda sürükle, sonuna kadar iterek koş. Sağda sürükleyerek etrafa bak. Ok ile zıpla, suda yükselmek için basılı tut.</p>
-        <p><strong>Kaz ve inşa et</strong> · Artıyı bloğa doğrult, kazmaya basılı tut. Alttan bir blok seç ve tuğlaya dokun. Dinamit çevresindeki madenleri toplar.</p>
+        <p><strong>Kaz ve inşa et</strong> · Artıyı bloğa doğrult, kazmaya basılı tut. Alttan bir blok seç ve küp düğmesine dokun. Önizleme için basılı tut, iptal için parmağını düğmeden dışarı kaydır. Dinamit çevresindeki madenleri toplar.</p>
         <p><strong>Puanlar</strong> · Kömür 1 · Demir 2 · Altın 4 · Sandık 5 · Zümrüt 7 · Elmas 12</p>
         <p><strong>Kazma</strong> · 3 demir veya 2 elmas topladığında otomatik güçlenir.</p>
         <p>Klavyede WASD, boşluk ve 1–6. Fareyle sürükle, sol tuşla kaz, sağ tuşla blok koy. G ile dinamit, V ile kamera.</p>`;
@@ -2822,7 +2864,7 @@ class Game {
       this.detT = (this.detT || 0) + dt;
       if (this.detT > 0.35) { this.detT = 0; this.detect(); }
       if (this.flash > 0.003) { this.flash *= 0.88; this.el.flashEl.style.opacity = this.flash.toFixed(3); } else if (this.flash) { this.flash = 0; this.el.flashEl.style.opacity = '0'; }
-      if (!this.failure.hidden || !this.wb || document.hidden) return;
+      if (!this.wb || !this.vw || !this.vh) return;
       const v = this.view;
       if (this.playing()) {
         // Küçük adımlar düşük kare hızında da zıplama yüksekliğini korur.

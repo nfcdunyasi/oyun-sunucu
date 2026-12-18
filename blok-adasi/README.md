@@ -1,0 +1,35 @@
+# Blok Adası
+
+Oyun sunucusunu proje kökünde `npm install` ve `npm start` ile çalıştır. Tarayıcıda `http://localhost:3000/oyun/` adresinden bir oda kurup **Blok Adası** seç. Sunucu `client.js` içeriğini başlarken okur. İstemci değişikliklerinden sonra sunucuyu yeniden başlat.
+
+## Tur akışı
+
+- Oda sahibi haritayı ve 3, 5 veya 8 dakikalık süreyi seçer. İlk harita Yeşil Ada. Sırayla seçeneği her yeni turda haritayı değiştirir.
+- Her cihaz ilk kareyi çizince o haritanın tohumuyla yüklendi bilgisini gönderir. Oda sahibi Oyna düğmesine dokunduğunda bağlı oyuncuların yüklenmesi beklenir. Bekleme iptal edilebilir. Botlar için tarayıcı gerekmez.
+- Ayarlar cihazda saklanır. Maç içinde ayarlar açıldığında ortak süre işlemeye devam eder. İlk kamera birinci kişidir. WebGL modunda göz simgesi görünümü değiştirir.
+- Sol alanda sürükleyerek yürü, sağda sürükleyerek bak. Küp düğmesini basılı tutarak önizle, bırakarak yerleştir, dışına sürükleyerek iptal et. Kazma basılı tutulur. Dinamit kendi düğmesinden bırakılır.
+
+## Teknik notlar
+
+Yüksek ve Ultra seviyelerinde yönlü gölge haritası ve parlama kullanılır. Su gökyüzünün rengini ve ışık yönünü dalga eğimine göre yansıtır. Donanımsal ışın izleme gerekmez. Otomatik mod kare sürelerine göre çözünürlüğü ve efekt düzeyini ayarlar. WebGL kullanılamazsa aynı dünya daha düşük çözünürlükte Canvas 2D üzerinde ışınlarla çizilir. Bu modda kamera birinci kişiyle sınırlıdır.
+
+Sunucu dosyasında pek çok oyunun kodu tek satırda paketli. Başka bir dal da bu satırı değiştirdiyse birleştirmede güncel satırı koru. Yalnızca eski `window.__BA` betiğini yeni dosya okuma ifadesiyle değiştir. Sunucudaki Blok Adası modülü ve bot kuralı da aynı sürümden gelmeli. Diğer oyunların paketlerini değiştirmeye gerek yok.
+
+## Tekrarlanabilir testler
+
+Yerel test sunucusunu çalışır durumda tut. Test araçları geliştirme içindir ve sunucunun çalışma bağımlılıklarına eklenmez.
+
+```sh
+npm install --no-save --package-lock=false playwright@1.62.1 socket.io-client@4.8.4
+npx playwright install chromium webkit
+node blok-adasi/room.test.cjs
+node blok-adasi/mobile.test.cjs
+CPU=1 node blok-adasi/mobile.test.cjs
+WEBKIT=1 node blok-adasi/mobile.test.cjs
+```
+
+Sistem Chromium tarayıcısını kullanmak için `CHROMIUM_PATH` tanımlanabilir. Testler varsayılan olarak yerel 3000 portuna bağlanır. Farklı bir port için sunucu ve test süreçlerinde aynı `PORT` değerini kullan.
+
+Tarayıcı testleri altı ekran boyutunda menü yerleşimini, beş boyutta oyun düğmelerini, tüm haritaları, turu ve lobiye dönüşü kontrol eder. Chromium ayrıca çoklu dokunmayı, yakınlaştırmayı ve WebGL bağlamı kaybını sınar. Oda testi gerçek Socket.IO istemcileri ile sunucu kurallarını kontrol eder.
+
+Fiziksel iPhone ve Android cihazlarda Safari, Chrome ve Samsung Internet için ekran çentiği, adres çubuğu, sistem hareketleri, ses, ısınma ve uzun süreli kare hızı ayrıca ölçülmeli.
