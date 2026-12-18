@@ -166,18 +166,31 @@ function playBots(m,worldSeed){
     playing=true;
     host('loaded',{seed});
     host('go',{seed});
-    const {startAt,endsAt}=g.view(1);
+    const {startAt,endsAt,ps:starts}=g.view(1);
+    const moved=new Set();
     assert.equal(endsAt-startAt,180000);
     // Water and room updates run every 120 ms, bot movement every 280 ms.
     for(now=startAt+40;now<endsAt;now+=40){
       const elapsed=now-startAt;
       if(elapsed%120===0) loop();
       if(elapsed%280===0) for(const bot of bots) g.botStep(bot.id);
+      // A canopy used to strand bot 4 on Takımadalar (fixture 18086044).
+      // Check horizontal movement independently of mining or scoring in place.
+      if(elapsed%2800===0 && moved.size<bots.length){
+        const {ps}=g.view(1);
+        for(let k=1;k<ps.length;k++){
+          if(Math.hypot(ps[k][0]-starts[k][0],ps[k][2]-starts[k][2])>=1) moved.add(k);
+        }
+      }
     }
     const live=g.view(1);
     end();
     const results=g.view(1).results;
     assert.equal(results.length,group.length);
+    for(const bot of bots){
+      const k=group.indexOf(bot);
+      assert(moved.has(k),'stuck bot '+bot.id+' map '+m+' fixture '+worldSeed);
+    }
     assert.equal(results[0].total,Math.max(...live.players.map(p=>p.s)));
     for(const r of results){
       assert.equal(r.total,r.coal+2*r.iron+4*r.gold+7*r.emer+12*r.dia+5*r.chest);

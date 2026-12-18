@@ -10218,10 +10218,10 @@ var require_blokAdasi = __commonJS({
             wetQueueAround(i);
           }
         }
-        const topY = (x, z) => {
+        const topY = (x, z, ceiling = H - 1) => {
           x = Math.floor(x); z = Math.floor(z);
           if (x < 0 || z < 0 || x >= W || z >= D) return SEA + 0.4;
-          for (let y = H - 1; y >= 0; y--) { const t = world.b[I(x, y, z)]; if (solid(t)) return y + 1; if (t === 10) return SEA + 0.4; }
+          for (let y = ceiling; y >= 0; y--) { const t = world.b[I(x, y, z)]; if (solid(t)) return y + 1; if (t === 10) return y + 0.4; }
           return 1;
         };
         // Pusuladaki 15 blokluk menzil, oyuncunun gözünden blok merkezine ölçülür.
@@ -10509,13 +10509,21 @@ var require_blokAdasi = __commonJS({
             }
             const sp = (2.6 + B.sk * 1.4) * dt, k = Math.min(1, sp / d);
             const nx = p.x + dx * k, nz = p.z + dz * k;
-            const ny = topY(nx, nz);
-            if (ny - p.y > 1.6) {
-              // önünde duvar: üstüne blok koyup tırman ya da kazarak geç
-              const fx = Math.floor(nx), fz = Math.floor(nz), fy = Math.floor(p.y + 0.5);
-              const ti = I(fx, fy, fz);
-              if (fx >= 0 && fz >= 0 && fx < W && fz < D && fy < H && solid(world.b[ti]) && world.b[ti] !== 9) { dig(pid, ti, true); p.f = 2; B.wait = now + 500; B.wf = 2; }
-              else B.mode = "";
+            // Üstteki dallar zemin değil. Yalnızca gövdenin geçeceği boşluğu kontrol et.
+            const fx = Math.floor(nx), fz = Math.floor(nz), feet = Math.floor(p.y);
+            const step = solid(at(fx, feet, fz));
+            const ny = topY(nx, nz, feet);
+            const head = Math.floor(ny + 1.77);
+            const blocked = solid(at(fx, feet + 1, fz)) ? feet + 1 :
+              solid(at(fx, head, fz)) ? head : -1;
+            if (blocked >= 0 || (step && solid(at(Math.floor(p.x), feet + 2, Math.floor(p.z))))) {
+              // Basamak için baş mesafesi yoksa ayağın önündeki bloğu aç.
+              const y = blocked >= 0 ? blocked : feet;
+              const t = at(fx, y, fz);
+              if (dig(pid, I(fx, y, fz), true)) {
+                p.f = 2; B.wf = 2;
+                B.wait = now + Math.max(500, (HARD[t] || 0.6) * (1000 - B.sk * 350));
+              } else B.mode = "";
               p.r = Math.atan2(dx, dz);
               return;
             }
@@ -10529,7 +10537,7 @@ var require_blokAdasi = __commonJS({
             const t = at(x, y, z);
             if (y < 1 || t === 9 || t === 10 || t === 38 || y < B.oy) { B.mode = "climb"; B.n = Math.max(0, world.hgt[z * W + x] + 1 - Math.floor(p.y)); return; }
             dig(pid, I(x, y, z), true);
-            p.y = topY(p.x, p.z);
+            p.y = topY(p.x, p.z, y);
             p.f = 2;
             B.wait = now + (HARD[t] || 0.6) * (1000 - B.sk * 350);
             B.wf = 2;
@@ -10543,7 +10551,7 @@ var require_blokAdasi = __commonJS({
             const mine = 20 + colorOf(pid);
             const opts = B.mode === "tower" ? [mine] : [3, 2, 4, 36, 34, 40, 35, 39, mine];
             const t = opts.find((q) => (p.inv[q] || 0) > 0);
-            if (!t || y >= H - 2) { B.mode = ""; return; }
+            if (!t || y >= H - 2 || solid(at(x, y + 2, z))) { B.mode = ""; return; }
             if (put(pid, I(x, y, z), t, true)) { p.y = y + 1; B.n -= 1; p.f = 4; B.wait = now + 380 + (1 - B.sk) * 400; B.wf = 4; dirty = true; }
             else B.mode = "";
           }
