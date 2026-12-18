@@ -15266,18 +15266,17 @@ var require_games=__commonJS({"server/games/index.js"(exports2,module2){var hesa
     }
   }
   // Bot kurye: aynı çekirdek fizikle kendi motorunu sürer, ilerlemesini oyuna bildirir.
-  // Her yarıştan sonra masadaki insanlara göre kendini ayarlar: hep kazanmaz, hep kaybetmez.
+  const KY = require_kuryeYarisi().KY;
+  const bots = require("./kuryeYarisi/bots.cjs")(KY);
   if (v.phase === "result" && c.b.kyRes !== v.seed) {
     c.b.kyRes = v.seed;
     const res = v.results || [];
-    const human = res.filter((x) => x.t != null && !c.room.players.get(x.id)?.bot).map((x) => x.t);
+    const human = res.filter(x => {
+      const player = c.room.players.get(x.id);
+      return player && !player.bot;
+    }).map(x => x.t);
     const mine = res.find((x) => x.id === c.b.id);
-    if (human.length && mine) {
-      const hb = Math.min(...human);
-      const my = mine.t ?? 99e3;
-      const adj = my < hb - 2500 ? -0.14 : my > hb + 3500 ? 0.08 : 0;
-      c.b.kyAdj = Math.max(-0.45, Math.min(0.2, (c.b.kyAdj || 0) + adj));
-    }
+    if (mine) c.b.kyAdj = bots.adjustment(c.b.kyAdj || 0, mine.t, human);
     return null;
   }
   if (v.phase !== "ready" && v.phase !== "race" || !v.racing || !v.seed) return null;
@@ -15285,16 +15284,14 @@ var require_games=__commonJS({"server/games/index.js"(exports2,module2){var hesa
   c.b.kyKey = v.seed;
   clearInterval(c.b.kyT);
   const g = c.g;
-  const KY = require_kuryeYarisi().KY;
-  const T = KY.track(v.seed);
-  const mine = (v.racers || []).find((x) => x.id === c.b.id);
-  const r = KY.runner(mine?.l ?? 1, Math.min(0, mine?.d ?? 0));
-  const mem = { blind: {} };
-  const sk = Math.max(0.1, Math.min(0.95, 0.25 + (S(c) - 0.55) / 0.35 * 0.5 + (c.b.kyAdj || 0)));
   const seed = v.seed;
-  const inp = { l: 0, r: 0, j: 0 };
-  let simT = 0;
-  let think = 0;
+  const T = KY.track(seed);
+  const slot = (v.racers || []).findIndex(x => x.id === c.b.id);
+  const mine = v.racers?.[slot];
+  if (v.round === 1) c.b.kyAdj = 0;
+  const skill = .25 + (S(c) - .55) / .35 * .5 + (c.b.kyAdj || 0);
+  const driver = bots.create(seed, Math.max(0, slot), skill, mine?.l ?? 1, Math.min(0, mine?.d ?? 0));
+  const r = driver.r;
   c.b.kyT = setInterval(() => {
     try {
       if (c.room.game !== g || c.room.ended) return clearInterval(c.b.kyT);
@@ -15302,18 +15299,7 @@ var require_games=__commonJS({"server/games/index.js"(exports2,module2){var hesa
       if (me.seed !== seed || me.phase !== "ready" && me.phase !== "race") return clearInterval(c.b.kyT);
       const el = (Date.now() - me.startAt) / 1e3;
       if (el <= 0) return;
-      let n = 0;
-      while (simT < el && !r.done && n < 900) {
-        if (simT >= think) {
-          const d = KY.bot(r, T, mem, sk, Math.random);
-          inp.l = d.l; inp.r = d.r; inp.j = d.j;
-          think = simT + 0.11 + (1 - sk) * 0.14;
-        }
-        KY.step(r, T, 1 / 60, inp);
-        r.ev.length = 0;
-        simT += 1 / 60;
-        n += 1;
-      }
+      driver.advance(T, el);
       g.handle(c.b.id, "progress", { d: r.d, l: r.lane, a: r.air ? 1 : 0, tb: r.turbo > 0 ? 1 : 0, h: r.hits, it: r.items, f: r.done ? 1 : 0, ft: Math.round(r.ft * 1e3) }, { isHost: false });
       if (r.done && (me.racers || []).some((x) => x.id === c.b.id && x.f != null)) clearInterval(c.b.kyT);
     } catch {
