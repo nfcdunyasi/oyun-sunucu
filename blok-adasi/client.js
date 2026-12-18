@@ -522,7 +522,7 @@ const STYLE = `
 #ky.ba table.ba-res tr.me td{background:rgba(255,210,63,.35)}
 #ky.ba table.ba-res td.t{font-weight:900}
 #ky.ba table.ba-res i{display:inline-block;width:10px;height:10px;border-radius:99px;margin-right:4px;vertical-align:-1px}
-#ky.ba.play .panel.on{display:none}
+
 @media (orientation:landscape) and (max-height:520px){
   #ky.ba .ba-btns{bottom:calc(env(safe-area-inset-bottom,0px) + 14px)}
   #ky.ba .ba-bar{bottom:calc(env(safe-area-inset-bottom,0px) + 6px)}
@@ -538,6 +538,8 @@ html.ba-active,html.ba-active body{overscroll-behavior:none;overflow:hidden!impo
 #ky.ba button{touch-action:manipulation}
 #ky.ba .ba-btns button,#ky.ba .ba-bar button{touch-action:none}
 #ky.ba .panel .card{touch-action:pan-y}
+#ky.ba .ba-net{position:absolute;top:28%;left:50%;transform:translateX(-50%);background:#672a23;color:white;padding:8px 14px;border-radius:12px;font-weight:800;z-index:22;pointer-events:none;visibility:visible!important}
+#ky.ba .ba-net:empty{display:none}
 #ky.ba .ba-fail{position:absolute;inset:0;z-index:30;place-content:center;background:#0d2036;color:white;text-align:center;padding:24px;font-weight:800}
 #ky.ba .ba-fail:not([hidden]){display:grid}
 #ky.ba .ba-fail button{color:#132134;background:#ffe091;padding:14px;margin-top:20px;border-radius:12px}
@@ -1329,11 +1331,13 @@ class Game {
     const cv = document.createElement('canvas');
     cv.className = 'ba-cpu';
     this.el.cv.before(cv);
+    this.cpuSlow=0;
     this.cpu = cv.getContext('2d', {alpha:false});
     if (!this.cpu) { this.failure.hidden = false; return; }
     this.pixels = this.atlasCv.getContext('2d').getImageData(0,0,128,128).data;
     this.cam.fp = true;
     this.el.view.hidden = true;
+    this.page=''; this.panelKey='';
     this.el.cv.style.opacity = '0';
     this.prepared = false;
     if (this.view?.phase === 'ready') this.signal('unload');
@@ -1342,7 +1346,7 @@ class Game {
   drawCPU() {
     const g = this.cpu, cv = g.canvas, c = this.cam, m = this.mats;
     const aspect = this.vw / this.vh, f = Math.tan(this.fov / 2);
-    const h = Math.min(250, Math.round(Math.sqrt(34000 / aspect))), w = Math.round(h * aspect);
+    const h = Math.min(250, Math.round(Math.sqrt((this.cpuPixels||34000) / aspect))), w = Math.round(h * aspect);
     if (cv.width !== w || cv.height !== h || !this.image) {
       cv.width = w; cv.height = h;
       this.image = g.createImageData(w,h);
@@ -1645,7 +1649,7 @@ class Game {
         if (e.repeat) return;
         if (k===' ') this.jumpBuffer=.14;
         if (k >= '1' && k <= '6') { this.sel = +k - 1; this.renderBar(true); }
-        if (k === 'v') this.el.view.click();
+        if (k === 'v' && !this.cpu) this.el.view.click();
         if (k === 'f' || k === 'e') this.tryPut();
         if (k === 'g' || k === 'q') this.tryTnt();
       } else this.keys.delete(k);
@@ -1674,12 +1678,19 @@ class Game {
     };
     document.addEventListener('visibilitychange', this.visibility);
     window.addEventListener('resize', this.onBlur);
-    window.addEventListener('offline', this.onBlur);
+    this.onOffline=()=>{this.onBlur(); this.offline=true;};
+    this.onOnline=()=>{this.ackAt=0; if(this.view?.phase==='play') this.signal('sync');};
+    window.addEventListener('offline', this.onOffline);
+    window.addEventListener('online', this.onOnline);
+    this.net=document.createElement('div');
+    this.net.className='ba-net';
+    this.net.setAttribute('role','status');
+    w.append(this.net);
     window.addEventListener('blur', this.onBlur);
     this.onWheel = (e) => { if (!this.playing()) return; this.sel = (this.sel + (e.deltaY > 0 ? 1 : 5)) % 6; this.renderBar(true); };
     cv.addEventListener('wheel', this.onWheel, { passive: true });
   }
-  playing() { return !!(this.view?.phase === 'play' && this.me && this.prepared && !this.page && this.failure.hidden); }
+  playing() { return !!(this.view?.phase === 'play' && this.me && this.prepared && !this.offline && !this.page && this.failure.hidden); }
 
   /* ---------- sunucudan gelen görünüm ---------- */
   update(root, ctx) {
@@ -1694,6 +1705,8 @@ class Game {
     if (!v) return;
     this.el.ex.style.display = ctx.isHost ? '' : 'none';
     this.el.wrap.classList.toggle('play', v.phase === 'play');
+    this.lastPacket=performance.now();
+    this.offline=false;
     if (v.seed && (v.seed !== this.seed || (v.map | 0) !== (this.map | 0)) && v.phase !== 'final') this.newWorld(v);
     if (v.es && this.wb) this.applyEdits(v);
     if (v.inv) this.inv = v.inv;
@@ -1751,15 +1764,16 @@ class Game {
   flushMesh(max = 3) {
     if (!this.X || !this.wb) return;
     let n = 0;
+    const until=performance.now()+(this.prepared?4:10);
     for (const k of this.dirty) {
-      if (n >= max) break;
+      if (n>=max || (n && performance.now()>until)) break;
       this.dirty.delete(k);
       const cx = k % NCX, cz = Math.floor(k / NCX);
       this.shadowDirty=true;
       const m = meshChunk(this.wb, cx, cz);
       const old = this.chunks[k];
       if (old) ['op', 'wa', 'pl'].forEach((q) => voxFree(this.X, old[q]));
-      this.chunks[k] = { op: voxBuf(this.X, m.op), wa: voxBuf(this.X, m.wa), pl: voxBuf(this.X, m.pl) };
+      this.chunks[k] = { x:(cx+.5)*CH,z:(cz+.5)*CH, op: voxBuf(this.X, m.op), wa: voxBuf(this.X, m.wa), pl: voxBuf(this.X, m.pl) };
       n += 1;
     }
   }
@@ -2264,7 +2278,7 @@ class Game {
 
   /* ---------- parçacıklar ---------- */
   burst(x, y, z, t, n, nrm) {
-    if (!this.X || this.parts.length > 160) return;
+    if (!this.X || this.parts.length > this.level*45) return;
     for (let k = 0; k < n; k++) {
       const o = nrm ? [x + 0.5 + nrm[0] * 0.52 + (nrm[0] ? 0 : Math.random() - 0.5), y + 0.5 + nrm[1] * 0.52 + (nrm[1] ? 0 : Math.random() - 0.5), z + 0.5 + nrm[2] * 0.52 + (nrm[2] ? 0 : Math.random() - 0.5)] : [x + 0.2 + Math.random() * 0.6, y + 0.2 + Math.random() * 0.6, z + 0.2 + Math.random() * 0.6];
       this.parts.push({ x: o[0], y: o[1], z: o[2], vx: (Math.random() - 0.5) * 3, vy: 1.5 + Math.random() * 3, vz: (Math.random() - 0.5) * 3, t: isPlant(t) ? 6 : t, life: 0.6 + Math.random() * 0.5, s: 0.09 + Math.random() * 0.07, r: Math.random() * TAU });
@@ -2278,7 +2292,7 @@ class Game {
       this.ambT = (this.ambT || 0) + dt * 34;
       while (this.ambT > 1) {
         this.ambT -= 1;
-        if (A.length >= 150) continue;
+        if (A.length >= this.level*35) continue;
         A.push({ x: c.ex + (Math.random() - 0.5) * 30, y: c.ey + 5 + Math.random() * 7, z: c.ez + (Math.random() - 0.5) * 30, vx: 0.45, vy: -1.5 - Math.random() * 0.8, life: 12, s: 0.03 + Math.random() * 0.025, t: 34, ph: Math.random() * 6 });
       }
     } else if (this.magTop && this.magTop.length) {
@@ -2370,7 +2384,7 @@ class Game {
 
   /* ---------- çizim ---------- */
   adapt(raw) {
-    if (this.cpu || this.opts.quality || raw>.45 || !this.prepared) return;
+    if (this.cpu || this.opts.quality || !this.prepared || raw>1 || this.view.phase!=='play') return;
     this.avg=lerp(this.avg || .02,raw,.1);
     this.slow=this.avg>.039 ? (this.slow||0)+raw : 0;
     this.fast=this.avg<.019 ? (this.fast||0)+raw : 0;
@@ -2467,10 +2481,20 @@ class Game {
     gl.enable(gl.CULL_FACE);
     gl.cullFace(gl.BACK);
     gl.frontFace(gl.CCW);
-    for (const ch of this.chunks) if (ch) voxDraw(X, ch.op);
+    const visible=this.visible||(this.visible=[]);
+    visible.length=0;
+    const far=(range+CH)**2;
+    const dx=c.tx-c.ex, dz=c.tz-c.ez, len=Math.hypot(dx,dz);
+    for (const ch of this.chunks) {
+      if (!ch) continue;
+      const x=ch.x-c.ex, z=ch.z-c.ez;
+      if (!menu && (x*x+z*z>far || (len>.92 && (x*dx+z*dz)<-CH-14))) continue;
+      visible.push(ch);
+      voxDraw(X,ch.op);
+    }
     gl.disable(gl.CULL_FACE);
     voxDraw(X, this.floor);
-    for (const ch of this.chunks) if (ch) voxDraw(X, ch.pl);
+    for (const ch of visible) voxDraw(X, ch.pl);
     // parçacıklar
     for (const q of this.parts) {
       if (q.glow) continue;
@@ -2560,7 +2584,7 @@ class Game {
     gl.uniform1f(u.uAlpha, under ? 0.5 : 0.76);
     gl.uniform1f(u.uWater,1);
     voxDraw(X, this.sea);
-    for (const ch of this.chunks) if (ch) voxDraw(X, ch.wa);
+    for (const ch of visible) voxDraw(X, ch.wa);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     gl.uniform1f(u.uWater,0);
@@ -2583,7 +2607,7 @@ class Game {
         M.set(mt.a, 0.38, -0.42 + bob + sw * 0.06, -0.75, -0.3, -0.5 + sw * 0.5, 0.2);
         drawMesh(X, this.pick, mt.a);
       } else if (holdOk) {
-        M.set(mt.a, 0.42, -0.4 + bob - (performance.now() - me.placeT < 200 ? 0.08 : 0), -0.8, 0.6, 0.2, 0, 0.3);
+        M.set(mt.a, 0.47, -0.445 + bob - (performance.now() - me.placeT < 200 ? 0.08 : 0), -0.8, 0.6, 0.2, 0, 0.3);
         voxDraw(X, this.cube(hold), mt.a);
       }
     }
@@ -2594,7 +2618,7 @@ class Game {
   }
   placeTags() {
     const v = this.view;
-    if (!v || !this.R) return;
+    if (!v || !this.R || v.phase!=='play') return;
     const Wv = this.vw || 1, Hv = this.vh || 1, m = this.mats.VP;
     if (!this.tagEls) this.tagEls = [];
     this.R.forEach((r, i) => {
@@ -2605,7 +2629,7 @@ class Game {
       const isMe = i === v.me;
       const y = r.y + 2.15;
       const cx = m[0] * r.x + m[4] * y + m[8] * r.z + m[12], cy = m[1] * r.x + m[5] * y + m[9] * r.z + m[13], cw = m[3] * r.x + m[7] * y + m[11] * r.z + m[15];
-      if ((isMe && (this.cam.fp || this.me)) || cw < 0.3 || cw > 34 || this.flat) { el.style.display = 'none'; return; }
+      if ((isMe && (this.cam.fp || this.me)) || cw < 0.3 || cw > 34 || !r.on) { el.style.display = 'none'; return; }
       el.style.display = '';
       el.style.opacity = String(clamp(1.4 - cw / 26, 0.35, 1));
       el.style.transform = `translate(${((cx / cw) * 0.5 + 0.5) * Wv}px, ${(1 - ((cy / cw) * 0.5 + 0.5)) * Hv}px) translate(-50%, -100%)`;
@@ -2618,6 +2642,9 @@ class Game {
     const v = this.view;
     if (!v) return;
     const now = this.ctx.serverNow();
+    if (v.phase==='play' && performance.now()-this.lastPacket>5500 && !this.offline) this.onOffline();
+    const status=this.offline?'Bağlantı bekleniyor…':'';
+    if (this.net.textContent!==status) this.net.textContent=status;
     if (v.phase === 'play') {
       const s = Math.max(0, Math.ceil((v.endsAt - now) / 1000));
       const t = `⏱ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -2775,11 +2802,13 @@ class Game {
   loop(now) {
     if (this.dead) return;
     this.raf = requestAnimationFrame(this.frameB);
+    if (document.hidden || !this.failure.hidden) return;
+    if (this.prepared && this.view?.phase!=='play' && now-this.lastT<(this.cpu?80:32)) return;
     let dt = (now - this.lastT) / 1000;
     this.lastT = now;
     if (!(dt > 0)) dt = 0.016;
     const raw = dt;
-    dt = Math.min(dt, 0.05);
+    dt = Math.min(dt, 0.10);
     this.time += dt;
     try {
       this.vw = this.el.wrap.clientWidth;
@@ -2812,7 +2841,11 @@ class Game {
         this.showProgress();
         return;
       }
-      if (this.cpu) this.drawCPU(); else this.draw();
+      if (this.cpu) {
+        this.drawCPU();
+        if (raw>.09 && ++this.cpuSlow>8) { this.cpuPixels=19000; this.cpuSlow=0; }
+        else if (raw<.05) this.cpuSlow=0;
+      } else this.draw();
       if (!this.prepared) {
         if (this.X?.gl.isContextLost()) return;
         this.prepared = true;
@@ -2873,7 +2906,8 @@ class Game {
     document.documentElement.classList.remove('ba-active');
     document.removeEventListener('visibilitychange', this.visibility);
     window.removeEventListener('resize', this.onBlur);
-    window.removeEventListener('offline', this.onBlur);
+    window.removeEventListener('offline', this.onOffline);
+    window.removeEventListener('online', this.onOnline);
     clearTimeout(this.hintT);
   }
 }
