@@ -12,7 +12,7 @@ assert.ok(begin >= 0 && end > begin);
 const isolated = source.slice(begin, end).replace("start() { newGame(); },", `
   inspect() {
     return { E, s, seg, kp, D, loop, ownBy, newSeg, stepWinds, stepBall, aiTouch,
-      aiPass, aiPlan, aiKeeper, keeperKick, keeperOf, shotWindow, goalFor, kickBall, aiOwner, RUNS };
+      celebrate, aiPass, aiPlan, aiKeeper, keeperKick, keeperOf, shotWindow, goalFor, kickBall, aiOwner, RUNS };
   },
   start() { newGame(); },`);
 const load = Function("require_shared", "__commonJS", "Date", "Math", "setInterval", "clearInterval",
@@ -616,4 +616,22 @@ test("Kaybolan maç sonucu tekrar istenince skor sabit kalır ve istekler sını
   assert.equal(updates,count+1);
   assert.deepEqual(room.view("host").scoreboard,first.scoreboard);
   assert.deepEqual(room.view("host").sc,[3,1]);
+});
+
+test("Gol sevincinde yavaşlayan bot dört köşede de panonun içinde kalır", () => {
+  const { read, E, s, now } = match(5);
+  const bot = E[7];
+  s.sub = "goal";
+  s.cel = { i: 9, t: bot.team, at: now - 5800 };
+  for (const x of [-1, 1]) for (const z of [-1, 1]) {
+    Object.assign(bot, { x: 17.9 * x, z: 12.1 * z, vx: x, vz: 5 * z });
+    for (let i = 0; i < 5; i++) {
+      read().celebrate(bot, now + i * 100, 0.1);
+      assert.ok(Math.abs(bot.z) <= 12.15 && Math.abs(bot.x) <= 19.65);
+    }
+  }
+  Object.assign(bot, { x: 0, z: 0, vx: 1, vz: 2 });
+  read().celebrate(bot, now, 0.1);
+  assert.equal(bot.z, bot.vz * 0.1);
+  assert.ok(bot.vz > 0 && bot.vz < 2);
 });

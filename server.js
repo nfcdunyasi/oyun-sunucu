@@ -14037,7 +14037,15 @@ var require_halisaha = __commonJS({
         }
         function celebrate(e, now, dt) {
           const C = s.cel;
-          const slow = () => { e.vx *= Math.pow(0.1, dt); e.vz *= Math.pow(0.1, dt); e.x += e.vx * dt; e.z += e.vz * dt; };
+          const slow = () => {
+            const k = Math.pow(0.1, dt);
+            e.vx *= k; e.vz *= k;
+            e.x += e.vx * dt; e.z += e.vz * dt;
+            // Kutlamada koşudan süzülmeye geçince de köşe kavisi geçerli.
+            if (s.sub === "goal") {
+              F[0] = e.x; F[2] = e.z; HS.clampP(F); e.x = F[0]; e.z = F[2];
+            }
+          };
           if (s.sub !== "goal" || !C) { slow(); return; }
           const tg = (now - C.at) / 1000;
           // tekrardan sonra: herkes başlama yerine yürür
