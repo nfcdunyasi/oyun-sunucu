@@ -50,6 +50,7 @@ WEBKIT=1 node blok-adasi/lighting.test.cjs
 node blok-adasi/audio.test.cjs
 WEBKIT=1 node blok-adasi/audio.test.cjs
 node blok-adasi/performance.test.cjs
+WEBGL=1 node blok-adasi/performance.test.cjs
 LONG=1 node blok-adasi/performance.test.cjs
 ```
 
@@ -59,6 +60,10 @@ Işık testi, oda sunucusundaki haritayı değiştirmeden tarayıcıda örnek bi
 
 Tarayıcı testleri altı ekran boyutunda menü yerleşimini, beş boyutta oyun düğmelerini, tüm haritaları, turu ve lobiye dönüşü kontrol eder. Chromium ayrıca çoklu dokunmayı, yakınlaştırmayı ve WebGL bağlamı kaybını sınar. Oda testi gerçek Socket.IO istemcileri ile sunucu kurallarını kontrol eder.
 
-Ses testi Web Audio çağrılarını, yankıyı ve sessize almayı izler. Kısa performans testi kare aralıklarını denetimli olarak değiştirir. `LONG=1` beş ayrı odada aynı anda üçer dakikalık turlar oynatır. Ölçüm sırasında aynı makinede başka yük testleri çalıştırma.
+Ses testi Web Audio çağrılarını, yankıyı ve sessize almayı izler. Kısa performans testi otomatik kaliteyi denetimli kare aralıklarıyla sınar. WebGL kapalıyken sabit arazinin yeniden kullanılmasını, hareket eden oyuncuları ve blok yerleştirme önizlemesini tam çizimle piksel ve derinlik düzeyinde karşılaştırır.
+
+`LONG=1` mobil Chromium'da WebGL kapalıyken beş ayrı odada aynı anda üçer dakikalık turlar oynatır. Ölçüm sırasında aynı makinede başka yük testleri çalıştırma. Harita ve tohumla birlikte kare aralıklarını, arazinin kaç kez hesaplandığını (`casts`), çizim süresini (`drawMs`) ve derinlik tamponunun kaç kez değiştiğini (`buffers`) kaydeder. Başlangıç ve bitişte Chromium'un çöp toplama işleminden sonraki JavaScript yığını ve tampon belleği KiB cinsinden raporlanır. Bu ölçümler cihazın toplam belleğini, GPU süresini veya pil tüketimini göstermez.
+
+`WEBGL=1` ile Chromium'un yazılımsal WebGL sürücüsünde otomatik kalite denenir. Kamera yatay eksende döner. İlk 12 saniye geçtikten sonra 18 saniye boyunca 3B tuval boyutları, saniyedeki kare sayısı ve kare aralıkları kaydedilir.
 
 Fiziksel iPhone ve Android cihazlarda Safari, Chrome ve Samsung Internet için ekran çentiği, adres çubuğu, sistem hareketleri, ses, ısınma ve uzun süreli kare hızı ayrıca ölçülmeli.

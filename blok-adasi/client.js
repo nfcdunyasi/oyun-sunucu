@@ -1711,16 +1711,44 @@ class Game {
     }
     this.dark=damp(this.dark||0,cover/3,3,dt);
   }
-  drawCPU() {
-    const g = this.cpu, cv = g.canvas, c = this.cam, m = this.mats;
+  drawCPU(reuse=false) {
+    const g = this.cpu, cv = g.canvas, c = this.cam;
     const aspect = this.vw / this.vh, f = Math.tan(this.fov / 2);
     const h = Math.min(250, Math.round(Math.sqrt((this.cpuPixels||34000) / aspect))), w = Math.round(h * aspect);
-    const contactRange=(this.cpuPixels||34000)>=34000 ? 10 : 0;
     if (cv.width !== w || cv.height !== h || !this.image) {
       cv.width = w; cv.height = h;
       this.image = g.createImageData(w,h);
       this.depth = new Float32Array(w*h);
+      this.cpuFrame=null;
     }
+    const cave=this.dark>.005 ? this.dark : 0;
+    const target=this.hit ? I(this.hit.x,this.hit.y,this.hit.z) : -1;
+    const crack=this.hit && this.digT>.02 && target===this.digI
+      ? T.crack0+crackStage(this.hit.b,this.digT) : -1;
+    const menu=this.view.phase==='ready', pixels=this.cpuPixels;
+    // Yalnız sabit araziyi sakla. Oyuncuları ve yerleştirme önizlemesini
+    // mevcut renk ve derinlik tamponları üzerine her karede yeniden çiz.
+    const prev=reuse && this.cpuFrame;
+    const repaint=!prev || prev.ex!==c.ex || prev.ey!==c.ey || prev.ez!==c.ez ||
+      prev.tx!==c.tx || prev.ty!==c.ty || prev.tz!==c.tz || prev.fov!==this.fov ||
+      prev.aspect!==aspect || prev.cave!==cave || prev.target!==target ||
+      prev.crack!==crack || prev.menu!==menu || prev.pixels!==pixels;
+    if (repaint) {
+      this.rasterCPU(w,h,aspect,f,cave,crack);
+      this.cpuFrame={ex:c.ex,ey:c.ey,ez:c.ez,tx:c.tx,ty:c.ty,tz:c.tz,
+        fov:this.fov,aspect,cave,target,crack,menu,pixels};
+    }
+    const overlay=!!this.preview || (this.view.phase==='play' && this.R.some((r,i)=>i!==this.view.me && r.on));
+    if (repaint || overlay || this.cpuOverlay) g.putImageData(this.image,0,0);
+    this.cpuOverlay=overlay;
+    if (overlay) this.drawCPUOverlay(w,h,f);
+    if (this.fuses.length) this.fuses=this.fuses.filter(x=>this.time-x.t<2.6);
+    if (this.booms.length) this.booms=this.booms.filter(x=>this.time-x.t<.45);
+    return repaint;
+  }
+  rasterCPU(w,h,aspect,f,cave,crack) {
+    const c=this.cam, m=this.mats, hit=this.hit;
+    const contactRange=(this.cpuPixels||34000)>=34000 ? 10 : 0;
     M.persp(m.P,this.fov,aspect,0.06,220);
     M.look(m.V,c.ex,c.ey,c.ez,c.tx,c.ty,c.tz);
     M.mul(m.VP,m.P,m.V);
@@ -1728,23 +1756,21 @@ class Game {
     const [dx,dy,dz] = norm3([c.tx-c.ex,c.ty-c.ey,c.tz-c.ez]);
     const inv = 1 / (Math.hypot(dx,dz) || 1), rx = -dz*inv, rz = dx*inv;
     const max = this.view.phase === 'ready' ? 92 : 32;
-    const cave=this.dark>.005 ? this.dark : 0;
-    const hit = this.hit;
-    const crack=hit && this.digT>.02 && I(hit.x,hit.y,hit.z)===this.digI
-      ? T.crack0+crackStage(hit.b,this.digT) : -1;
     for (let j=0, i=0; j<h; j++) {
       const v = (1-(2*j+1)/h)*f;
       const b = dy+v/inv, sy = b>0?1:-1, iy = 1/Math.max(1e-6,Math.abs(b));
       const mix = clamp(b,0,1);
-      const sky = env.hor.map((q,k)=>255*lerp(q,env.top[k],mix));
-      const fogR=lerp(sky[0],8,cave), fogG=lerp(sky[1],8,cave), fogB=lerp(sky[2],13,cave);
+      const skyR=255*lerp(env.hor[0],env.top[0],mix);
+      const skyG=255*lerp(env.hor[1],env.top[1],mix);
+      const skyB=255*lerp(env.hor[2],env.top[2],mix);
+      const fogR=lerp(skyR,8,cave), fogG=lerp(skyG,8,cave), fogB=lerp(skyB,13,cave);
       for (let l=0; l<w; l++,i++) {
         const u = ((2*l+1)-w)*f/h;
         const a = dx + u*rx - v*dy*rz, d = dz + u*rz + v*dy*rx;
         const sx=a>0?1:-1, sz=d>0?1:-1, ix=1/Math.max(1e-6,Math.abs(a)), iz=1/Math.max(1e-6,Math.abs(d));
         let x=Math.floor(c.ex), y=Math.floor(c.ey), z=Math.floor(c.ez);
         let tx=(sx>0?x+1-c.ex:c.ex-x)*ix, ty=(sy>0?y+1-c.ey:c.ey-y)*iy, tz=(sz>0?z+1-c.ez:c.ez-z)*iz;
-        let t=0, face=2, water=Infinity, red=sky[0], green=sky[1], blue=sky[2];
+        let t=0, face=2, water=Infinity, red=skyR, green=skyG, blue=skyB;
         while (t<max) {
           if (y<0 || (y>=H && sy>0)) break;
           const block = x>=0 && z>=0 && x<W && z<D && y<H ? this.wb[I(x,y,z)] : y<=SEA ? 10 : 0;
@@ -1809,7 +1835,9 @@ class Game {
         data[4*i]=red; data[4*i+1]=green; data[4*i+2]=blue; data[4*i+3]=255;
       }
     }
-    g.putImageData(this.image,0,0);
+  }
+  drawCPUOverlay(w,h,f) {
+    const g=this.cpu, m=this.mats;
     if (this.preview && this.inv[this.slotT(this.sel)]) {
       const {tx,ty,tz}=this.preview;
       const p=m.VP,x=tx+.5,y=ty+.5,z=tz+.5,t=p[3]*x+p[7]*y+p[11]*z+p[15];
@@ -1834,8 +1862,6 @@ class Game {
       g.fillStyle=pcol(r.c); g.fillRect(X-size*.3,Y-size*.32,size*.6,size*1.25);
       g.fillStyle='#ffd395'; g.fillRect(X-size*.25,Y-size*.82,size*.5,size*.5);
     });
-    this.fuses = this.fuses.filter(x=>this.time-x.t<2.6);
-    this.booms = this.booms.filter(x=>this.time-x.t<0.45);
   }
 
   initGL() {
@@ -2114,6 +2140,7 @@ class Game {
     };
     this.visibility = () => {
       this.onBlur();
+      this.cpuFrame=null;
       this.lastT = performance.now();
       cancelAnimationFrame(this.raf);
       if (!document.hidden && !this.dead) this.raf=requestAnimationFrame(this.frameB);
@@ -2196,6 +2223,7 @@ class Game {
     if (MAGL) for (let i = 0; i < g.b.length; i++) if (g.b[i] === 38 && i + W * D < g.b.length && g.b[i + W * D] === 0) this.magTop.push(i);
     this.amb = [];
     this.wb = g.b;
+    this.cpuFrame=null;
     this.sites=oreIndex(g.b);
     this.signalTarget=null;
     this.detLv=0;
@@ -2250,6 +2278,7 @@ class Game {
       this.detT=1;
     }
     this.wb[i] = t;
+    this.cpuFrame=null;
     this.markDirty(i);
   }
   predictBlock(i, t) {
@@ -2994,9 +3023,9 @@ class Game {
   /* ---------- çizim ---------- */
   adapt(raw) {
     if (!this.prepared || raw>1 || this.view.phase!=='play') return;
+    const sample=Math.min(raw,.1);
     if (this.cpu) {
       // Menüdeki 80 ms beklemeyi ölçme. Geçici takılmalarda tuvali yeniden ayırma.
-      const sample=Math.min(raw,.1);
       this.cpuAvg=lerp(this.cpuAvg || sample,sample,.12);
       this.cpuSlow=this.cpuAvg>.039 ? this.cpuSlow+sample : 0;
       this.cpuFast=this.cpuAvg<.022 ? this.cpuFast+sample : 0;
@@ -3010,16 +3039,37 @@ class Game {
       return;
     }
     if (this.opts.quality) return;
-    this.avg=lerp(this.avg || .02,raw,.1);
-    this.slow=this.avg>.039 ? (this.slow||0)+raw : 0;
-    this.fast=this.avg<.019 ? (this.fast||0)+raw : 0;
-    if (this.slow>1.6 && this.level>1) {this.level--;this.slow=0;}
-    if (this.fast>6 && this.level<3) {this.level++;this.fast=0;}
+    this.avg=lerp(this.avg || .02,sample,.1);
+    // Yüksek ayarda akıcılık düşünce önce gölge ve son işlemleri bırak.
+    // Orta ayarda sabit 30 Hz çalışan ekranlarda gereksiz yere düşme.
+    const limit=this.level===3 ? .024 : .039;
+    this.slow=this.avg>limit ? this.slow+sample : 0;
+    this.fast=this.avg<(this.pixelStep ? .021 : .019) ? this.fast+sample : 0;
+    if (this.trial>0) {
+      this.trial-=sample;
+      if (this.trial<=0) this.upgradeWait=6;
+    }
+    if (this.slow>1.6 && (this.level>1 || this.pixelStep<2)) {
+      // Üst seviye hemen yavaşladıysa aynı geçişi sürekli tekrarlama.
+      this.upgradeWait=this.trial>0 ? Math.min(60,this.upgradeWait*2) : 6;
+      if (this.level>1) this.level--;
+      else this.pixelStep++;
+      this.slow=this.trial=0;
+    } else if (this.fast>this.upgradeWait && this.level<3) {
+      if (this.pixelStep) this.pixelStep--;
+      else this.level++;
+      this.trial=5;
+      this.fast=0;
+    }
   }
   resize() {
     const cv = this.el.cv;
     const w = this.vw || 1, h = this.vh || 1;
-    const pixels=[0,310000,640000,1120000,2050000][this.level];
+    // Yalnız otomatik modda en düşük ayrıntı da yetmezse 3B tuvali küçült.
+    // Arayüz ve dokunma koordinatları CSS pikselinde kalır.
+    const pixels=this.level===1 && this.pixelStep
+      ? (this.pixelStep===1 ? 160000 : 96000)
+      : [0,310000,640000,1120000,2050000][this.level];
     const dpr=Math.min(window.devicePixelRatio||1,[0,1,1.35,1.75,2.25][this.level], Math.sqrt(pixels/(w*h)));
     const Wp = Math.max(2, Math.round(w * dpr)), Hp = Math.max(2, Math.round(h * dpr));
     if (cv.width !== Wp || cv.height !== Hp) { cv.width = Wp; cv.height = Hp; }
@@ -3331,7 +3381,13 @@ class Game {
   }
   settings() {
     this.el.wrap.style.setProperty('--size',this.opts.size/100);
-    this.level=this.opts.quality || (navigator.hardwareConcurrency<=4 ? 2 : 3);
+    if (this.qualityMode!==this.opts.quality) {
+      this.qualityMode=this.opts.quality;
+      this.level=this.opts.quality || (navigator.hardwareConcurrency<=4 ? 2 : 3);
+      this.pixelStep=0;
+      this.slow=this.fast=this.avg=this.trial=0;
+      this.upgradeWait=6;
+    }
     this.snd.levels(this.opts);
     try { localStorage.setItem('ba:prefs:1', JSON.stringify(this.opts)); } catch {}
   }
@@ -3501,7 +3557,9 @@ class Game {
         this.showProgress();
         return;
       }
-      if (this.cpu) this.drawCPU();
+      // raw, bir önceki karenin çizim maliyetini içerir.
+      const measure=!this.reusedCPU;
+      if (this.cpu) this.reusedCPU=this.drawCPU(true)===false;
       else this.draw();
       if (!this.prepared) {
         if (this.X?.gl.isContextLost()) return;
@@ -3528,7 +3586,8 @@ class Game {
           try { this.ctx.sendQuiet ? this.ctx.sendQuiet('pos', pl) : this.ctx.send('pos', pl); } catch { /* yok */ }
         }
       }
-      this.adapt(raw);
+      // Bekleyen bir görüntüyü korumanın maliyeti kalite artışı için ölçüt olmasın.
+      if (measure) this.adapt(raw);
     } catch (e) {
       console.error('[blok]', e);
       if (this.X) this.software();

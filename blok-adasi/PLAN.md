@@ -14,8 +14,8 @@ V2 öncesindeki son sürüm `4d98ea1`. V1 kayıtları aşağıda geçmiş testle
 8. **Tamamlandı.** Mobil arayüz ve oyun menüsü. Küçük ekranlarda görüş alanı, düğmeler, envanter, pusula, harita seçimi, ayarlar ve oyun sonu ekranı.
 9. **Tamamlandı.** Kamera, hareket ve dokunma hissi. Çoklu dokunma, gecikme, ekran kayması ve istemsiz yakınlaştırma.
 10. **Tamamlandı.** Ses efektleri ve ortam sesleri. Malzeme, darbe, yankı, ortam dengesi.
-11. **Sırada.** Performans, pil ve bellek. Otomatik kalite, uzun tur testleri, orta ve üst cihazlarda 60 FPS, düşük donanımda kararlı 30 FPS hedefi.
-12. Çok oyunculu stres ve bağlantı testleri. 12 oyuncu, gecikme, kopma, yeniden katılma, tutarlı dünya ve puanlar.
+11. **Tamamlandı.** Performans, pil ve bellek. Otomatik kalite, uzun tur testleri, orta ve üst cihazlarda 60 FPS, düşük donanımda kararlı 30 FPS hedefi.
+12. **Sırada.** Çok oyunculu stres ve bağlantı testleri. 12 oyuncu, gecikme, kopma, yeniden katılma, tutarlı dünya ve puanlar.
 13. Son kalite kontrolü ve karşılaştırma. V2 öncesi 4d98ea1 ile aynı koşullarda görsel, oynanış ve performans karşılaştırması, kalan riskler. Canlıya yayınlama.
 
 ### V2 aşama 1 — Maden bulma ve başlangıç adaleti
@@ -127,7 +127,30 @@ Dinamit patladığında aynı sunucu paketindeki her blok için ayrı bir kırı
 - Sekiz malzemenin 105 ve 210 ms gecikmeli yansımaları ayrı frekanslarda sönüyor. Adım, darbe ve kırılma sırasıyla güçleniyor. Mağarada suya girince ortam sesinin iki katına çıkması giderildi. Volkan haritasında açık suda dalga sesi seçiliyor. Sessize alma, sekme geçişi, olayları farklı sırada ve iki kez iletme testleri geçti.
 - Mobil Chromium (WebGL açık ve kapalı), mobil WebKit (WebGL açık), hareket, kazma, su, doku, ışık, kısa performans ve 12 istemcili oda testleri geçti. Beş haritada 6.000/6.000 başlangıç sinyali alındı, ortak ilk hedef yok. Ek tohumlarla 1.040/1.040 bot puan aldı. Standart ilk puan medyanları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniyede kaldı.
 
-Sırada V2 aşama 11 var. Uzun turlarda otomatik kaliteyi, kare sürelerini, bellek kullanımını ve ölçülebilen pil tüketimi göstergelerini incele.
+### V2 aşama 11 — Otomatik kalite, uzun turlar ve bellek
+
+WebGL kapalıyken kamera ve dünya sabit olsa bile her karede bütün pikseller için ışın hesabı tekrarlanıyordu. Artık renk ve derinlik tamponları tekrar kullanılıyor. Hareket, blok değişimi, nişan, çatlak, ışık, görüş açısı ve ekran boyutu değiştiğinde arazi yeniden çiziliyor. Diğer oyuncular ve yerleştirme önizlemesi ayrı çiziliyor. Bekleme kareleri kalite yükseltmek için kullanılmıyor.
+
+- `d87f2b7` ve bu sürüm için yalnız yerel test sunucusunun belleğinde her haritaya aynı tohum verildi. `LONG=1` ile mobil Chromium, WebGL kapalı, 740 × 360, düşük ayar. Beş oda aynı makinede eşzamanlı 180 saniye çalıştı. Her altı saniyede aynı dönüş, aşağı bakış ve kazma dizisi uygulandı. Tüm turlar sonuç ekranına ulaştı.
+- Toplam arazi çizimi 53.775 → 25.412 (%52,7 azalma), beş odanın toplam çizim süresi 141,686 → 62,628 saniye (%55,8 azalma). Her haritada iki sürümde de ortanca kare aralığı 16,7 ms. 33,3 ms sınırını aşan aralıklar 61/53.768 → 48/53.833 oldu. Ölçülen süre oyun döngüsüne girişler arasındadır.
+
+| Harita | Tohum | Arazi çizimi | %95 kare aralığı (ms) | 33,3 ms üzeri | Kırılan blok |
+|---|---:|---:|---:|---:|---:|
+| Yeşil Ada | 1748930726 | 10750 → 5298 | 19,3 → 18,5 | 11 → 8 | 37 |
+| Çöl Vahası | 1520095372 | 10753 → 4992 | 19,2 → 18,7 | 13 → 10 | 27 |
+| Karlı Dağ | 1735836725 | 10758 → 5027 | 19,3 → 18,8 | 11 → 11 | 30 |
+| Volkan Adası | 1186049201 | 10755 → 5045 | 19,4 → 18,6 | 12 → 11 | 30 |
+| Takımadalar | 1025988650 | 10759 → 5050 | 19,3 → 18,2 | 14 → 8 | 31 |
+
+- Her iki sürümde de 34.000 piksel hedefi korundu ve oyun sırasında derinlik tamponu yeniden ayrılmadı. Yeni sürümde beş odanın çöp toplama sonrası toplam JavaScript yığını başlangıçta 29.652 KiB, sonda 31.149 KiB idi. Tampon belleği 29.458 → 29.455 KiB oldu. Tek turdaki iki ölçüm, uzun vadede bellek sızıntısı olmadığını kanıtlamaz.
+- Beş haritanın üç çözünürlüğünde önceki sürümle aynı kamera konumunda 15/15 renk ve derinlik özeti eşleşti. Sabit 120 karede ilk çizimden sonra sıfır ek arazi hesabı yapıldı. Hareketli oyuncu, yerleştirme, çatlak ve kazma dâhil 17 durumdaki piksel ve derinlik karşılaştırmaları tam çizimle eşleşti.
+- WebGL otomatik kalite denetleyicisi, yüksek ayarda sürekli yavaşlayınca önce orta ayara iniyor. Üst kaliteye geçiş kısa sürede başarısız olursa yeniden deneme süresi 6 saniyeden kademeli olarak en fazla 60 saniyeye çıkıyor. Orta ayarda 60, yüksek ayarda 20 kare/sn üreten kontrollü iki dakikalık dizide kalite geçişi 28 → 9 oldu. Ses ayarlanınca düşük seviye korunuyor. Sabit 30 Hz, 60 Hz'e toparlama, tek 900 ms takılma, elle seçilen Ultra ayarı ve gizli sekme kontrolleri geçti.
+- Otomatik modda düşük ayrıntı düzeyi de 1,6 saniyeden uzun süre yavaş kalırsa 3B tuval hedefi 310.000 → 160.000 → 96.000 piksele iner. Sürekli hızlanınca önce çözünürlük geri gelir. Arayüz ve dokunma alanları değişmez. Elle seçilen düşük kalite 740 × 360 ekran testinde tam boy kaldı.
+- Yeşil Ada'da aynı tohum, aynı yatay kamera hareketi ve 740 × 360 görünümle Chromium SwiftShader ölçümü yapıldı. 12 saniye ısınmadan sonraki 18 saniyede 3B tuval 740 × 360 → 444 × 216, ortalama 12,8 → 31,3 FPS, ortanca aralık 77,3 → 26,4 ms, %95 aralık 150,8 → 61,9 ms oldu. Yeni `WEBGL=1` testiyle tekrarda 32,0 FPS ve %95 aralık 63,2 ms ölçüldü. Bazı kareler 33,3 ms'yi aşıyor ve çözünürlük düşünce görüntü yumuşuyor.
+- Mobil Chromium (WebGL açık ve kapalı), mobil WebKit, ışık, ses, hareket, kazma, doku, su ve 12 istemci testleri geçti. Beş haritada 6.000/6.000 başlangıç sinyali, ortak ilk hedef yok. Ek tohumlarla 1.040/1.040 bot puan aldı. Standart ilk puan medyanları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye.
+- Ölçümler emülasyonla sınırlı. Fiziksel cihazlarda kararlı 30/60 FPS, ısınma ve pil tüketimi doğrulanmadı. Çizim süresindeki azalma pil tasarrufu yüzdesi olarak yorumlanamaz.
+
+Sırada V2 aşama 12 var. 12 oyuncuyla gecikme, kopma, yeniden katılma, dünya ve puan tutarlılığı için stres testleri yap.
 
 ## V1 arşivi
 
