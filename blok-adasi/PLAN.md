@@ -321,6 +321,17 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - **Sınır** Oyun doğrudan soket olayı almıyor. Kısa kopmayı algılamak için yalnızca odanın mevcut bildirimini okuyor. Bildirim metni veya konumu değişirse bu kontrol yeniden sınanmalı. Tarayıcının çevrimdışı olayı ve paket zaman aşımı korunuyor. Fiziksel telefon ve hücresel ağ denenmedi.
 - **Durum** V2 tamamlandı. Sonraki kontrolde yalnızca regresyonları ve doğrulanmış eksikleri izle. Kazı isteği gönderildikten sonra sunucu yanıtı gelmeden bağlantı kesilirse blok, pusula ve puanın yeniden bağlantıda tutarlı kaldığını denetle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Kazı isteği veya yanıtı kaybolduğunda maden ve pusula
+
+`575f3f1` sürümünde istemci elması kırılmış gösterdikten sonra istek kaybolursa bağlantı dönse bile blok 3,5 saniyelik bekleme bitene kadar kayıptı. Pusula bu sırada seçtiği komşu madeni tercih edebiliyordu.
+
+- İstemci bağlantı kesintisinde bekleyen değişiklikleri saklıyor. Yeniden bağlanınca önce sunucunun bütün değişiklik sayfalarını uyguluyor, ardından doğrulanmayan blokları oyuncu hareket etmeden geri alıyor. Pusula önceki hedefi güncel konumdan tekrar değerlendiriyor. Kesintisiz oyunda 3,5 saniyelik sınır ve sunucudaki puan kuralları korundu.
+- Mobil Chromium'da beş yerel odada iki sürüm aynı elmasla denendi. Harita sırasıyla tohumlar 818887474 / 662455830 / 897492319 / 1546760926 / 1082043953, blok numaraları 4792 / 5454 / 4111 / 6280 / 5548. Testte konum ve nişan sabitlendi, son darbede WebSocket üzerinden çıkan kazı isteği sunucuya iletilmeden bağlantı kapatıldı. Eski sürümde oyun yeniden açıldıktan sonra elmasın görünmesi 2.327 / 1.930 / 2.617 / 2.556 / 2.013 ms daha sürdü. Yeni sürümde 5/5 elmas ilk oynanabilir anda geri geldi, pusula beşinde de aynı hedefi gösterdi. Puan değişmedi.
+- Aynı beş elmasta bu kez sunucu kazıyı işledikten sonra değişikliği taşıyan paket kesildi. Yeniden bağlanınca 5/5 elmas kırılmış kaldı, pusula yön değiştirdi, her biri bir defa 12 puan verdi. Tur bitiş zamanı değişmedi. Mobil WebKit'te Yeşil Ada'da 1622249450 tohumuyla iki kayıp türü de doğrulandı.
+- `mining.test.cjs` artık önbellekteki görünümü, 3,5 saniyeyi aşan kesintiyi, eşit uzaklıktaki iki elması ve iki sayfaya bölünen 3.002 değişikliği denetliyor. Eksik kömür geri geldi, rakibin aldığı elmas geri gelmedi. `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` sonuçları aynı kaldı. 6.000 başlangıçta ortak hedef yok. 1.040/1.040 bot puan aldı. Standart 80'er botun ilk puan ortancaları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye ve toplamları 3.152 / 3.342 / 2.769 / 3.010 / 2.561 puan.
+- Hareket, kazma, doku, su, ışık, ses, kısa performans, 12 istemci ve 15 yeniden bağlantı testleri geçti. Mobil testlerde bazı ilk denemeler oda açılırken zaman aşımına uğradı. Tekrarda Chromium WebGL, Chromium CPU ve WebKit geçti. Fiziksel telefon ve hücresel ağ doğrulanmadı.
+- **Durum** V2 tamamlandı. Yalnızca regresyonları ve doğrulanmış eksikleri izle. Sonraki kontrolde bağlantı kesikken rakibin aynı madeni kazıp yerine blok koyduğu durumda geri dönen oyuncunun blok, pusula ve puanını sınamaya öncelik ver. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

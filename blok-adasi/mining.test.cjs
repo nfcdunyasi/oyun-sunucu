@@ -173,11 +173,12 @@ function checkEditRecovery(){
   const math=Object.assign(Object.create(Math),{random:()=>194813/2e9});
   const sim=build(loadModule,stubShared,math,{now:()=>now},fn=>{tick=fn;return 1},()=>{});
   const game=sim.create({...api,update(){pushes++}});
-  const Replica=Function('performance','clamp',shared+';return class {'+
+  const Replica=Function('performance','clamp','Compass',shared+';return class extends Compass {'+
     section('  signal(action) {','  showProgress() {')+
-    section('  playing() {','  /* ---------- sunucudan')+
+    section('  playing() {','  newWorld(v) {')+
+    section('  stepPending(','  /* ---------- parçacıklar')+
     section('  setLocal(i, t)','  syncPlayers(v)')+'}')(
-    {now:()=>now},(v,lo,hi)=>Math.min(hi,Math.max(lo,v)));
+    {now:()=>now},(v,lo,hi)=>Math.min(hi,Math.max(lo,v)),Compass);
   try {
     game.start();
     const {seed,map}=game.view(1);
@@ -186,14 +187,38 @@ function checkEditRecovery(){
     send(1,'go');
     const blocks=baGen(seed,map).b;
     function replica(id){
-      const r=Object.assign(new Replica(),{seed,applied:0,prepared:true,requests:0,me:{x:0,y:20,z:0},
+      const r=Object.assign(new Replica(),{seed,map,view:game.view(id),applied:0,prepared:true,requests:0,me:{x:0,y:20,z:0},
         wb:blocks.slice(),sites:oreIndex(blocks),pend:new Map(),evFirstEdits:true,
+        el:{ex:{style:{}},wrap:{classList:{toggle(){}}}},panel(){},renderBar(){},syncPlayers(){},onEvents(){},
         ctx:{serverNow:()=>now,sendQuiet(action,data){r.requests++;send(id,action,data)}},
         snd:{play(){}},failure:{hidden:true},burst(){},markDirty(){},onBlur(){}});
-      r.receive=()=>{r.view=game.view(id);r.applyEdits(r.view);return r.view.es.length/2};
+      r.receive=()=>{r.ctx.view=game.view(id);r.update(null,r.ctx);return r.view.es.length/2};
       return r;
     }
     const active=replica(1),returned=replica(12);
+    // A lost dig must not transfer the compass preference to an equally
+    // distant diamond just because the restored block is last in the set.
+    {
+      const r=replica(11),i=18*4096+7*64+5,other=i+2*4096+2*64;
+      Object.assign(r.el,{det:{style:{setProperty(){}}},ore:{},depth:{},bearing:{style:{}}});
+      r.me={x:5.5,y:19,z:7.5};
+      r.cam={yaw:0};
+      r.wb[i]=r.wb[other]=8;
+      r.sites=new Set([i,other]);
+      r.stepCompass(.25);
+      assert.equal(r.signalTarget.i,i);
+      r.predictBlock(i,0);
+      r.offline=true;
+      r.stepCompass(.01);
+      assert.equal(r.signalTarget.i,other);
+      r.pend.get(i).t-=3600;
+      r.stepPending();
+      assert.equal(r.pend.size,1,'wait for server data during a long outage');
+      r.receive();
+      r.stepCompass(.01);
+      assert.equal(r.signalTarget.i,i);
+      assert.equal(r.el.depth.textContent,'Altında · 1 blok');
+    }
     function dig(id,i){
       send(id,'pos',{x:i%64+.5,y:Math.floor(i/4096)+1,z:Math.floor(i/64)%64+.5});
       send(id,'dig',{i,expected:blocks[i]});
@@ -214,15 +239,27 @@ function checkEditRecovery(){
     assert.equal(active.requests,1,'duplicate gap should not generate a second request');
     const replay=active.receive();
     if(active.applied<active.view.en)active.receive();
+    // The coal request was lost. The rival's diamond edit is on the second page.
+    const coal=blocks.indexOf(17);
+    returned.predictBlock(coal,0);
+    returned.predictBlock(diamond,0);
+    returned.offline=true;
+    returned.update(null,{...returned.ctx,view:returned.view});
+    assert.equal(returned.pend.size,2,'cached view cannot resolve pending digs');
     game.playerJoined(12);
     // Clear the normal update flag before observing the next page.
     tick();
     assert.equal(returned.receive(),3000);
     const partialPlayable=returned.playing();
+    assert.equal(returned.pend.size,2,'wait for every page of the resumed world');
     pushes=0;
     const start=now;
     while(!pushes && now-start<1200){now+=120;tick()}
     returned.receive();
+    assert.equal(returned.pend.size,0,'resolve lost digs before movement resumes');
+    assert.equal(returned.wb[coal],17);
+    assert(returned.sites.has(coal),'lost coal must return to the compass');
+    assert.equal(returned.view.players[11].s,0);
     console.log({gapPlayable,partialPlayable,replay,continuationMs:now-start});
     assert.equal(gapPlayable,false);
     assert.equal(partialPlayable,false);

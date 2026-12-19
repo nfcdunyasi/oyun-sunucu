@@ -1624,6 +1624,7 @@ class Game {
     this.dirty = new Set();
     this.applied = 0;
     this.pend = new Map();
+    this.offline = false;
     this.evSeen = 0;
     this.evFirst = true;
     this.panelKey = '';
@@ -2213,16 +2214,20 @@ class Game {
     if (!v) return;
     this.el.ex.style.display = ctx.isHost ? '' : 'none';
     this.el.wrap.classList.toggle('play', v.phase === 'play');
-    // Aynı görünümün yeniden çizilmesi bağlantının döndüğünü göstermez.
-    if (v!==prev) {
-      this.lastPacket=performance.now();
-      this.offline=false;
-    }
     if (v.seed && (v.seed !== this.seed || (v.map | 0) !== (this.map | 0)) && v.phase !== 'final') this.newWorld(v);
     if (v.es && this.wb) {
       this.applyEdits(v);
       // Eksik dünyada hareket etme veya bağlantı dönünce eski vuruşu tamamlama.
       if (this.syncing()) this.onBlur();
+    }
+    // Aynı görünümün yeniden çizilmesi bağlantının döndüğünü göstermez.
+    if (v!==prev) {
+      this.lastPacket=performance.now();
+      if (this.offline && !this.syncing()) {
+        // Tüm sayfalar geldi. applyEdits onaylananları zaten bekleyenlerden çıkardı.
+        this.offline=false;
+        if (v.phase==='play') this.stepPending(true);
+      }
     }
     if (v.inv) this.inv = v.inv;
     if (this.X && v.tool!=null && this.pickLevel!==v.tool) {
@@ -2312,9 +2317,10 @@ class Game {
     this.markDirty(i);
   }
   predictBlock(i, t) {
-    // Art arda tahminlerde ilk değişiklikten önceki sunucu değerini koru.
-    const old=this.pend.get(i)?.old ?? this.wb[i];
-    this.pend.set(i,{old,t:performance.now()});
+    // Art arda tahminlerde ilk blok değerini ve varsa pusula hedefini koru.
+    const pd=this.pend.get(i) ?? {old:this.wb[i],target:this.signalTarget?.i===i ? this.signalTarget : null};
+    pd.t=performance.now();
+    this.pend.set(i,pd);
     this.setLocal(i,t);
   }
   applyEdits(v) {
@@ -3039,9 +3045,16 @@ class Game {
     try { this.ctx.send('put', { i, b:t, seed:this.seed }); } catch { /* yok */ }
   }
   // sunucu onaylamadıysa tahmini geri al
-  stepPending() {
+  stepPending(reconnected=false) {
+    if (!this.pend.size || this.offline) return;
     const now = performance.now();
-    for (const [i, pd] of this.pend) if (now - pd.t > 3500) { this.pend.delete(i); this.setLocal(i, pd.old); }
+    for (const [i,pd] of this.pend) {
+      if (!reconnected && now-pd.t<=3500) continue;
+      this.pend.delete(i);
+      this.setLocal(i,pd.old);
+      // detect() eski hedefi yeni konumdan yeniden değerlendirsin.
+      if (reconnected && pd.target) this.signalTarget=pd.target;
+    }
   }
 
   /* ---------- parçacıklar ---------- */
