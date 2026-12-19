@@ -291,6 +291,25 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - Hareket, kazma, doku, su, ışık, ses, kısa performans, 12 istemci ve 15 yeniden bağlantı testleri geçti. Mobil Chromium'da WebGL ve CPU, WebKit'te WebGL ile tur, dokunma, sonuçlar ve yeniden başlatma doğrulandı. Fiziksel telefon ve hücresel ağ denenmedi.
 - **Durum** V2 tamamlandı. Sonraki kontrolde yalnızca regresyonları ve doğrulanmış eksikleri izle. Aynı madende değişken kare süreleriyle farklı ağ gecikmelerini birlikte dene, istemcinin bitirme zamanı ile sunucuya varış sırasını ayrı ölç. Yayınlama yapma.
 
+### V2 sonrası kontrol — Basış anı ve gecikmeli kazı yarışı
+
+`8e85611` sürümünde kazıya ilk karenin tamamı ekleniyordu. 20 FPS'de bir sonraki kareye 1 ms kala basıldığında taş kazma elması 1.451 ms'de kırabiliyordu. İstemci artık ilk karede yalnızca düğmeye veya fareye basıldıktan sonra geçen süreyi sayıyor. Kare zamanı basıştan önceyse ilerleme bekliyor. Sunucu, puanlar ve süre sınırı değişmedi.
+
+- Mobil Chromium ve WebKit'te dokunma ve fareyle aynı basış tekrarlandı. 20 / 30 / 60 / 120 FPS'de istek zamanı basıştan itibaren 1.451 / 1.467,67 / 1.484,33 / 1.492,67 ms iken dört hızda da 1.501 ms oldu. Bu örnekte 1.500 ms'yi dolduran ilk kare o anda çiziliyor. `mobile.test.cjs` içindeki yeni test eski sürümde iki girişte de erken kırılmayı yakaladı. Son kareyi 49 ms tutunca istek tam 1.500 ms'de çıktı. `feedback.test.cjs` ayrıca basıştan 2 ms önce zaman damgası almış bir kareyi sınadı.
+- Beş haritada 20'şer tohum, iki oyuncu, dört tek yönlü gecikme çifti kullanıldı. A, B'den 10 ms önce başladı. Oyuncu kimlikleri dönüşümlü kullanıldı. İki oyuncu aynı elmasın menziline yerleştirildi. Sabit hedefte farklı basış anları ve 20–144 FPS aralığında yedi hızla, kare zamanları ±3 ms değiştirilerek istemcinin kazı komutu ölçüldü. Beklenen varış için basıştan itibaren 1.500 ms'yi dolduran ilk karenin zamanına bağlantı gecikmesi eklendi. Komutlar varış sırasıyla yerel sunucu modülüne verildi.
+
+| A / B gecikmesi (ms) | A önce bitirdi (yeni) | A puanı aldı (yeni) | Beklenenden farklı kazanan (eski → yeni) |
+| --- | --- | --- | --- |
+| 45 / 45 | 85 / 100 | 85 / 100 | 28 → 0 |
+| 120 / 35 | 85 / 100 | 0 / 100 | 0 → 0 |
+| 25 / 135 | 85 / 100 | 100 / 100 | 0 → 0 |
+| 70 / 52 | 85 / 100 | 20 / 100 | 40 → 0 |
+
+- Her iki sürümde her elmas için tek oyuncuya 12 puan verildi. Dört ağ düzeninde aynı 200 basış tekrarlandı. Erken çıkan istekler 184/200 → 0/200 oldu. Yeni sürümde ağ gecikmesi 165/400 yarışta bitirme sırasını tersine çevirdi. Kural gereği sunucuya ilk ulaşan geçerli istek kazandı.
+- `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` geçti. 6.000 başlangıçta ortak ilk hedef yok. 1.040/1.040 bot puan aldı. Harita başına standart 80 botun ilk puan ortancaları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye ve toplamları 3.152 / 3.342 / 2.769 / 3.010 / 2.561 puan olarak kaldı. Botlar istemci düğmesini kullanmıyor.
+- Hareket, kazma, doku, ışık, su, ses, kısa performans, 12 istemci, 15 yeniden bağlantı ve mobil testler geçti. Chromium'da WebGL ve CPU, WebKit'te WebGL denendi. Ağ süreleri simüle edildi. Fiziksel telefon ve hücresel ağ doğrulanmadı.
+- **Durum** V2 tamamlandı. Sonraki kontrolde yalnızca regresyonları ve doğrulanmış eksikleri izle. Bağlantı kesildiğinde basılı kalan kazının, yeniden bağlantıda parmak kaldırılmadan ilerleyip ilerlemediğini kontrol et. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

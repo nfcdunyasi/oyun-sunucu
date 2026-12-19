@@ -2020,7 +2020,7 @@ class Game {
         try { b.setPointerCapture(e.pointerId); } catch {}
         b.classList.add('on');
         if (k==='jump') {this.jumpHeld=true; this.jumpBuffer=.14;}
-        if (k==='dig') this.digging=true;
+        if (k==='dig') this.beginDig(e);
         if (k==='put') this.placing=true;
       });
       b.addEventListener('pointermove',e=>{if (owns(e) && !inside(e)) release(e);});
@@ -2069,7 +2069,7 @@ class Game {
       }
       if (!this.look) {
         this.look = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, mouse: e.pointerType === 'mouse' };
-        if (e.pointerType === 'mouse' && e.button === 0) { this.mouseDig = true; }
+        if (e.pointerType === 'mouse' && e.button === 0) this.beginDig(e,true);
       }
     });
     const turn = (L,e) => {
@@ -2134,6 +2134,7 @@ class Game {
     this.onBlur = () => {
       this.keys.clear();
       this.jumpHeld = this.mouseDig = this.digging = false;
+      this.digStart=null;
       this.placing=false; this.preview=null;
       this.digI=-1; this.stroke=0;
       this.digT = this.jumpBuffer = 0;
@@ -2909,6 +2910,14 @@ class Game {
     const duration=ms=>Math.max(1,Math.round(ms*scale));
     vibrate(Array.isArray(pattern) ? pattern.map((ms,i)=>i%2 ? ms : duration(ms)) : duration(pattern));
   }
+  beginDig(e,mouse=false) {
+    if (!this.digging && !this.mouseDig) {
+      const now=performance.now();
+      this.digStart=e.timeStamp>0 && e.timeStamp<=now ? e.timeStamp : now;
+    }
+    if (mouse) this.mouseDig=true;
+    else this.digging=true;
+  }
   stepTarget(dt) {
     let h = null;
     if (this.playing()) {
@@ -2937,6 +2946,12 @@ class Game {
     }
     const i=I(h.x,h.y,h.z);
     if (i!==this.digI) { this.digI=i; this.digT=0; }
+    // İlk karenin basıştan önceki kısmını sayma. Kare zamanı olaydan önce kalabilir.
+    if (this.digStart!=null) {
+      const held=(this.lastT-this.digStart)/1000;
+      dt=Math.min(dt,Math.max(0,held));
+      if (held>=0) this.digStart=null;
+    }
     const hard=(HARD[h.b]||0.6)/(1+0.4*(this.view.tool||0));
     // Son darbe bloğu kırar. Diğer darbelerde kol, ses ve kırıntılar aynı anda tepki verir.
     const beats=Math.max(1,Math.round(hard/.32));

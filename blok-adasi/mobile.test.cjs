@@ -132,6 +132,32 @@ async function run(){
     });
     assert.deepEqual(race,[true,false,20,0,false,8]);
     console.log('play, contested block and deadline');
+    // Press 1 ms before the next 50 ms frame. Replay on a copy so no real dig is sent.
+    const held=await page.evaluate(()=>{
+      const live=window.__BA._dbg().G,el=document.createElement('div');
+      return ['touch','mouse'].map(pointerType=>{
+        const target=pointerType==='touch'?live.el.btns.querySelector('[data-b="dig"]'):live.el.cv;
+        const event=type=>new PointerEvent(type,{pointerType,pointerId:81,button:0,bubbles:true,cancelable:true});
+        const press=event('pointerdown'),sent=[];
+        target.dispatchEvent(press);
+        try {
+          const copy=Object.assign(Object.create(live),{
+            el:{x:el,tgt:el},view:{tool:0},playing:()=>true,ctx:{send:a=>sent.push(a)},
+            ray:()=>({x:5,y:18,z:7,b:8,n:[1,0,0]}),reachOk:()=>true,blk:()=>0,
+            digT:0,digI:-1,dugOnce:true,predictBlock(){},pulse(){},burst(){},snd:{play(){}}
+          });
+          for(let n=0;n<30;n++){
+            copy.lastT=press.timeStamp+1+n*50;
+            copy.stepTarget(.05);
+          }
+          const early=sent.length;
+          copy.lastT=press.timeStamp+1500;
+          copy.stepTarget(.049);
+          return [early,sent];
+        } finally {target.dispatchEvent(event('pointercancel'));}
+      });
+    });
+    assert.deepEqual(held,[[0,['dig']],[0,['dig']]],'diamond needs 1500 ms after pointerdown');
     await tap('.ba-gear');
     await page.locator('.sheet').waitFor();
     assert.equal(await page.inputValue('[data-opt="sense"]'),'104');

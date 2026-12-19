@@ -72,6 +72,27 @@ for(const [block,seconds] of Object.entries(Miner.hardness)){
   assert.deepEqual(sent,['dig']);
 }
 console.log('PASS mining completion across materials, tools and frame rates');
+// A queued animation frame can have a timestamp older than the pointer event.
+{
+  const {g,sent}=fixture();
+  const start=performance.now();
+  g.digging=false;
+  g.beginDig({timeStamp:start});
+  g.lastT=start-2;
+  g.stepTarget(.05);
+  assert.equal(g.digT,0);
+  g.lastT=start+5;
+  g.stepTarget(.007);
+  assert(Math.abs(g.digT-.005/.9)<1e-10,'only the held part of the frame counts');
+  for(let i=0;i<17;i++){
+    g.lastT+=50;
+    g.stepTarget(.05);
+  }
+  assert.equal(sent.length,0);
+  g.lastT+=45;
+  g.stepTarget(.045);
+  assert.deepEqual(sent,['dig']);
+}
 const {g}=fixture();
 g.stepTarget(.2);
 g.ray=()=>({x:6,y:18,z:7,b:3,n:[0,1,0]});
