@@ -7,7 +7,7 @@ let now=10000;
 const Miner=Function('navigator','vibrate','clamp','performance',
   section('// ==GEN==','/* ============================ stil')+
   'return class Miner {static crackStage=crackStage;static hardness=HARD;'+section('  onEvents(v)','  onPhase(prev, v)')+
-  section('  sparkle(x, y, z, t)','  explode(i)')+section('  setLocal(i, t)','  syncPlayers(v)')+
+  section('  sparkle(x, y, z, t)','  explode(')+section('  setLocal(i, t)','  syncPlayers(v)')+
   section('  pulse(pattern)','  placement(h)')+section('  tryPut()','  burst(x, y, z, t, n, nrm)')+
   section('  burst(x, y, z, t, n, nrm)','  ambient(dt)')+'}')(device,device.vibrate,(x,a,b)=>Math.min(b,Math.max(a,x)),{now:()=>now});
 const el={style:{setProperty(){}},classList:{toggle(){}}};

@@ -409,6 +409,16 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` ile 22 ölçüm satırı aynı kaldı. 6.000 başlangıçta ortak hedef yoktu, 1.040/1.040 bot puan aldı. Standart 80'er botun ilk puan ortancaları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye ve toplamları 3.152 / 3.342 / 2.769 / 3.010 / 2.561 puan. Hareket, kazma, doku, su, ışık, ses, kısa performans, üç mobil tarayıcı yapılandırması ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti.
 - **Durum** V2 tamamlandı. Fiziksel telefon, hücresel ağ ve pil tüketimi doğrulanmadı. Yalnızca regresyonları ve doğrulanmış eksikleri izle. Sıradaki kontrolde aynı uzaklıktaki oyuncuların yakındaki patlama son 30 olaydan düştüğünde aynı ölçüde savrulup savrulmadığını karşılaştır. Yayınlama yapma.
 
+### V2 sonrası kontrol — Eşzamanlı patlamalarda savrulma adaleti
+
+`253c41d` sürümünde 12 dinamit aynı anda patladığında son 30 olaydan düşen patlamalar yakındaki oyuncuyu savurmuyordu. Geçmişte kalan patlamalar ise bağlantı açıkken 500 ms gecikmeyle bile oyuncuyu hareket ettirebiliyordu.
+
+- Sunucu geçmişten düşen patlamanın sıra numarasını, hücresini ve saatini patlamadan itibaren 450 ms boyunca `impacts` alanında gönderiyor. İstemci sıra atlandığında yalnız görmediği yakın patlamaları tamamlıyor. Mevcut beş blokluk yarıçap ve kuvvet korundu. Bağlantı dönüşündeki 450 ms sınırı her iki listeye de uygulanıyor. İlk katılımda ve tekrar gelen pakette savrulma yok.
+- Beş haritada aynı 20 tohumla (194814 + k × 17891231, k=0…19) 100 tur ve 1.200 oyuncu karşılaştırıldı. Mağara duvarlarının etkisini ayırmak için her istemci kendi dinamitinden aynı uzaklıkta, düz zeminde denendi. Savrulmayan oyuncu sayısı harita sırasıyla 110 / 109 / 116 / 114 / 91 iken beşinde de sıfıra indi. 30, 60 ve 120 Hz'de yarım saniye sonunda yatay uzaklık 0,8915 blok, yükselme 0,8644 bloktu. Toplamlar 5.427 / 5.233 / 5.435 / 6.076 / 4.599 puanda kaldı. Yoğun patlama sonrasındaki ilk görünüm başına ortalama 98,4 ek JSON karakteri ölçüldü. Süre dolunca ek alan gönderilmiyor.
+- `mining.test.cjs` savrulmayı, tekrar teslimi, ilk katılımı, 449 ve 450 ms sınırını ve puanları denetliyor. 320×568 mobil Chromium WebGL, Chromium CPU ve WebKit'te 194814 tohumunun aynı paketleri kullanıldı. İlk ve son patlama 50 ve 449 ms'de eşit etki yaptı. 450 ve 500 ms'de ikisi de hareket veya patlama efekti üretmedi.
+- `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` ile önceki sürümdeki 22 ölçüm satırı aynen korundu. 6.000 başlangıçta ortak hedef yoktu. 1.040/1.040 bot puan aldı. Standart 80'er botun ilk puan ortancaları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye. Hareket, kazma, doku, su, ses, ışık, kısa performans, üç mobil yapılandırma ve 12 oyunculu 15 yeniden bağlantı testi geçti.
+- **Durum** V2 tamamlandı. Fiziksel telefon, gerçek hücresel ağ ve pil tüketimi ölçülmedi. Sıradaki kontrolde bir oyuncuya iki yönden etki eden yakın patlamaları tek pakette ve tekrarlanan paketlerde karşılaştır. Yalnız doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

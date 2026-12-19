@@ -244,8 +244,10 @@ const section=(a,b)=>client.slice(client.indexOf(a),client.indexOf(b,client.inde
 
 // Detonate twelve separated charges between two packets. Early rewards fall
 // out of the shared log, sometimes halfway through one player's blast.
-const Rewards=Function('pcol','esc',shared+';return class {'+
-  section('  onEvents(v)','  onPhase(prev, v)')+'}')(String,String);
+const Rewards=Function('pcol','esc','clamp','damp',shared+section('const PW =','const icons =')+
+  'return class {'+section('  onEvents(v)','  onPhase(prev, v)')+
+  section('  volAt(x, y, z)','  tryTnt() {')+section('  blk(x, y, z) {','  stepCam(dt) {')+'}')(
+    String,String,(x,a,b)=>Math.min(b,Math.max(a,x)),(a,b,k,t)=>a+(b-a)*(1-Math.exp(-k*t)));
 function checkBlastRewards(map,k,replace){
   let now=10000;
   const timers=[],positions=[],neighbors=[1,-1,64,-64,4096,-4096];
@@ -270,14 +272,20 @@ function checkBlastRewards(map,k,replace){
       send(id,'tnt',{i});
     }
     assert.equal(timers.length,players.length);
-    const clients=players.map(({id})=>{
+    // Same offset and a flat floor isolate the impulse from cave walls.
+    const clients=players.map(({id},n)=>{
+      const {x,y,z}=positions[n];
       const r=Object.assign(new Rewards(),{
         evFirst:true,evSeen:0,labels:[],upgrades:[],time:0,ctx:{serverNow:()=>now},
-        feed(){},explode(){},pulse(){},sparkle(){},snd:{play(){}},
+        me:{x:x+1,y,z,ground:true,vx:0,vy:0,vz:0,ph:0,placeT:0},
+        view:{phase:'play'},cam:{yaw:0,fp:true},keys:new Set(),stepT:0,
+        blk:(x,h,z)=>h<y?3:0,parts:[],booms:[],burst(){},
+        feed(){},pulse(){},sparkle(){},snd:{play(){}},
         pop(text){this.labels.push(parseInt(text,10))},
         hint(text){if(text.includes('kazma'))this.upgrades.push(text)}
       });
       r.initial=structuredClone(g.view(id));
+      assert.equal(r.initial.impacts,undefined);
       r.onEvents(r.initial);
       assert.equal(r.fuses.length,players.length);
       return r;
@@ -307,11 +315,12 @@ function checkBlastRewards(map,k,replace){
       views[views.length-1]=g.view(last);
       assert.equal(views.at(-1).e0,from);
     }
-    assert.equal(g.view(1).lit,undefined,'do not resend fuses on an ordinary delta');
-    send(1,'end');
-    const results=g.view(1).results;
+    const retry=g.view(1);
+    assert.equal(retry.lit,undefined,'do not resend fuses on an ordinary delta');
+    assert.deepEqual(retry.impacts,views[0].impacts,'recover a dropped blast packet');
+    assert.equal(retry.impacts.length+retry.ev.filter(e=>e[1]==='x').length,12);
     for(const [n,r] of clients.entries()){
-      const v=views[n],final=results.find(row=>row.id===players[n].id);
+      const v=views[n];
       assert(v.ev[0][0]>r.initial.ev.at(-1)[0]+1);
       assert(!v.ev.some(e=>(e[1]==='x'||e[1]==='f') && e[3]===cell));
       assert.deepEqual(v.lit,replace?[[cell,11750]]:[]);
@@ -319,7 +328,36 @@ function checkBlastRewards(map,k,replace){
       r.onEvents(v);
       r.onEvents(v);
       r.onEvents(r.initial);
+      const {x,y,z}=positions[n];
+      const hz=[30,60,120][n%3];
+      for(let frame=0;frame<hz/2;frame++)r.advancePlayer(1/hz);
+      assert(Math.abs(r.me.x-x-1-.891494)<1e-5,`blast displacement, map ${map}, seed ${seed}, player ${n}`);
+      assert(Math.abs(r.me.y-y-.864424)<1e-5);
+      assert.equal(r.me.z,z);
+      assert.equal(r.booms.length,v.ev.filter(e=>e[1]==='x').length+Number(n<v.impacts.length));
       assert.deepEqual(r.fuses.map(f=>[f.i,f.t]),replace?[[cell,1.75]]:[]);
+    }
+    if(!replace){
+      // A packet already in flight can outlive the server's short replay window.
+      const packet={ev:retry.ev.filter(e=>e[1]==='x'),impacts:retry.impacts};
+      const received=(evFirst=false)=>{
+        const hits=[];
+        Object.assign(new Rewards(),{evFirst,evSeen:clients[0].initial.ev.at(-1)[0],
+          ctx:{serverNow:()=>now},fuses:[],explode:i=>hits.push(i)}).onEvents(packet);
+        return hits;
+      };
+      now=retry.impacts[0][2]+449;
+      assert.deepEqual(g.view(1).impacts,retry.impacts);
+      assert.deepEqual(received(),positions.map(({x,y,z})=>(y-1)*4096+Math.floor(z)*64+Math.floor(x)));
+      assert.deepEqual(received(true),[],'no knockback on initial join');
+      now++;
+      assert.equal(g.view(1).impacts,undefined);
+      assert.deepEqual(received(),[],'no stale knockback from either event list');
+    }
+    send(1,'end');
+    const results=g.view(1).results;
+    for(const [n,r] of clients.entries()){
+      const v=views[n],final=results.find(row=>row.id===players[n].id);
       assert.deepEqual(v.got,[final.dia,final.emer,final.gold,final.iron,final.coal,final.chest]);
       assert.equal(v.got.reduce((s,c,j)=>s+c*PTS[[8,19,7,18,17,14][j]],0),final.total);
       assert.equal(v.players[n].s,final.total);
@@ -332,7 +370,7 @@ for(let m=0;m<5;m++)for(let k=0;k<(process.env.EXTRA_SEEDS?20:1);k++){
   checkBlastRewards(m,k,false);
   checkBlastRewards(m,k,true);
 }
-console.log('PASS simultaneous blasts, truncated history, expired and replaced fuses, individual awards and final scores');
+console.log('PASS equal blast displacement at 30/60/120 Hz, truncated history, fuses and final scores');
 
 // Keep one replica at the page boundary, drop its next packet, and resume a
 // second replica from scratch. Use the real game loop with a controlled clock.

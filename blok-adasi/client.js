@@ -379,6 +379,7 @@ const HARD = { 1: 0.5, 2: 0.45, 3: 0.9, 4: 0.4, 5: 0.75, 6: 0.15, 7: 1.15, 8: 1.
 const NAME = { 1: 'Çimen', 2: 'Toprak', 3: 'Taş', 4: 'Kum', 5: 'Kütük', 6: 'Yaprak', 7: 'Altın', 8: 'Elmas', 17: 'Kömür', 18: 'Demir', 19: 'Zümrüt', 33: 'Dinamit', 14: 'Sandık', 15: 'Tuğla', 16: 'Tahta', 34: 'Kar', 35: 'Buz', 36: 'Kumtaşı', 37: 'Kaktüs', 38: 'Magma 🔥', 39: 'Obsidyen', 40: 'Bazalt' };
 const PTS = { 17: 1, 18: 2, 7: 4, 19: 7, 8: 12, 14: 5 };
 const GOT_TYPES = [8, 19, 7, 18, 17, 14]; // Sunucudaki kişisel maden sayaçlarının sırası.
+const BLAST_WINDOW_MS = 450;
 const ORE_LBL = { 17: ['⚫', 'Kömür'], 18: ['🟠', 'Demir'], 7: ['🪙', 'Altın'], 19: ['🟢', 'Zümrüt'], 8: ['💎', 'Elmas'], 14: ['🎁', 'Sandık'] };
 const ORE_RGB = { 17: '#d3dbe4', 18: '#e2a074', 7: '#ffd23f', 19: '#3fe07a', 8: '#7df9ff', 14: '#ffb347' };
 const isSolid = (t) => (t >= 1 && t <= 9) || (t >= 14 && t <= 19) || t >= 20;
@@ -2536,7 +2537,8 @@ class Game {
   onEvents(v) {
     let reward=0, remoteGem=false, upgrade=0;
     const prev=this.rewardSnapshot;
-    const gap=!this.evFirst && v.ev[0]?.[0]>this.evSeen+1 && v.got && prev && prev.me===v.me;
+    const eventGap=!this.evFirst && v.ev[0]?.[0]>this.evSeen+1;
+    const gap=eventGap && v.got && prev && prev.me===v.me;
     const record=(t,count)=>{
       // Zincir patlamaları 220 ms arayla ayrı paketlerde de gelebilir.
       if (!reward) {
@@ -2560,6 +2562,13 @@ class Game {
     }
     if (this.evFirst || v.ev[v.ev.length-1]?.[0]>this.evSeen) {
       this.rewardSnapshot=v.got ? {me:v.me,got:v.got,tool:v.tool} : null;
+    }
+    // Yalnız son 30 olayın öncesindeki yeni patlamaları, sırayı ilerletmeden işle.
+    if (eventGap && v.impacts) {
+      const now=this.ctx.serverNow();
+      for (const [seq,i,time] of v.impacts) {
+        if (seq>this.evSeen && seq<v.ev[0][0] && now-time<BLAST_WINDOW_MS) this.explode(i,true);
+      }
     }
     for (const e of v.ev) {
       if (e[0] <= this.evSeen) continue;
@@ -2587,7 +2596,7 @@ class Game {
         const i = e[3], age = e[4] == null ? 0 : Math.max(0, this.ctx.serverNow() - e[4]);
         if (e[1] === 'x') {
           this.fuses = this.fuses.filter(f => f.i !== i);
-          if (!this.offline || age < 450) this.explode(i);
+          if (age < BLAST_WINDOW_MS) this.explode(i);
           continue;
         }
         // Zincirleme patlama 1,7 saniyelik fitil süresinden önce de gerçekleşebilir.
@@ -2657,8 +2666,20 @@ class Game {
       this.parts.push({ x: x + 0.5, y: y + 0.5, z: z + 0.5, vx: Math.cos(a) * sp, vy: 2.5 + Math.random() * 4, vz: Math.sin(a) * sp, t, life: 0.7 + Math.random() * 0.6, s: 0.05 + Math.random() * 0.05, r: Math.random() * 6, glow: 1 });
     }
   }
-  explode(i) {
+  explode(i, nearbyOnly=false) {
     const x = i % W, z = Math.floor(i / W) % D, y = Math.floor(i / (W * D));
+    const p=this.me;
+    if (p) {
+      const dx=p.x-x-.5, dy=p.y+.9-y-.5, dz=p.z-z-.5, d=Math.hypot(dx,dy,dz);
+      if (d<5) {
+        const k=(5-d)*2.2/Math.max(.4,d);
+        p.vx=(p.vx||0)+dx*k;
+        p.vz=(p.vz||0)+dz*k;
+        p.vy=Math.max(p.vy||0,4+(5-d)*1.4);
+        p.ground=false;
+        p.kb=.5;
+      } else if (nearbyOnly) return;
+    } else if (nearbyOnly) return;
     const vol = this.volAt(x, y, z);
     this.snd.play('boom', 'stone', vol);
     for (let k = 0; k < 46 && this.parts.length < 300; k++) {
@@ -2667,9 +2688,6 @@ class Game {
     }
     this.booms.push({ x: x + 0.5, y: y + 0.5, z: z + 0.5, t: this.time });
     if (vol > 0.25) { this.shake = Math.max(this.shake || 0, vol * 0.55); this.flash = Math.max(this.flash || 0, vol * 0.4); this.pulse([30, 30, 60]); }
-    // yakındaysam savrulurum
-    const p = this.me;
-    if (p) { const dx = p.x - x - 0.5, dy = p.y + 0.9 - y - 0.5, dz = p.z - z - 0.5, d = Math.hypot(dx, dy, dz); if (d < 5) { const k = (5 - d) * 2.2 / Math.max(0.4, d); p.vx = (p.vx || 0) + dx * k; p.vz = (p.vz || 0) + dz * k; p.vy = Math.max(p.vy || 0, 4 + (5 - d) * 1.4); p.ground = false; p.kb = 0.5; } }
   }
   tryTnt() {
     const v = this.view, h = this.hit, p = this.me;

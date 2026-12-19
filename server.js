@@ -10167,7 +10167,8 @@ var require_blokAdasi = __commonJS({
         let ids = [], idxOf = new Map();
         const colors = new Map();
         const P = new Map();      // pid -> { x, y, z, r, f, t, inv:{}, pts, gold, gem, chest, dug, put, bot }
-        let evlog = [], evSeq = 0;
+        const BLAST_WINDOW_MS = 450;
+        let evlog = [], evSeq = 0, impacts = [];
         let timer = null, loopT = null, dirty = false, lastPush = 0;
         const clear = () => { if (timer) api.clearTimer(timer); timer = null; };
         const stopLoop = () => { if (loopT) clearInterval(loopT); loopT = null; };
@@ -10182,7 +10183,14 @@ var require_blokAdasi = __commonJS({
           }
           return colors.get(id);
         };
-        const ev = (...a) => { evSeq += 1; evlog.push([evSeq, ...a]); if (evlog.length > 30) evlog = evlog.slice(-30); };
+        const ev = (...a) => {
+          evlog.push([++evSeq, ...a]);
+          if (evlog.length <= 30) return;
+          // Puan olayları patlamayı geçmişten düşürse de yakındaki oyuncu savrulmalı.
+          const [seq, kind, , cell, time] = evlog[0];
+          if (kind === "x" && Date.now() - time < BLAST_WINDOW_MS) impacts.push([seq, cell, time]);
+          evlog = evlog.slice(-30);
+        };
         const W = BA_W, D = BA_D, H = BA_H, SEA = BA_SEA;
         const I = (x, y, z) => (y * D + z) * W + x;
         const at = (x, y, z) => (x < 0 || z < 0 || x >= W || z >= D || y < 0 || y >= H ? (y < 0 ? 9 : 0) : world.b[I(x, y, z)]);
@@ -10409,6 +10417,7 @@ var require_blokAdasi = __commonJS({
           sentTo.clear();
           needFull.clear();
           evlog = [];
+          impacts = [];
           clearFuses();
           ids = api.players().map((p) => p.id).filter((id) => api.isConnected(id));
           idxOf = new Map(ids.map((id, i) => [id, i]));
@@ -10700,6 +10709,12 @@ var require_blokAdasi = __commonJS({
             ps: ids.map((id) => { const p = P.get(id); return p ? [r2(p.x), r2(p.y), r2(p.z), r2(p.r), p.f | 0] : [0, 0, 0, 0, 0]; }),
             ev: evlog
           });
+          // Bir güncelleme kaybolursa sonraki paket de kısa süreli etkiyi taşıyabilir.
+          if (impacts.length) {
+            const cutoff = Date.now() - BLAST_WINDOW_MS;
+            if (impacts[0][2] <= cutoff) impacts = impacts.filter(a => a[2] > cutoff);
+            if (impacts.length) v.impacts = impacts;
+          }
           // dünyadaki değişiklikler: her oyuncuya yalnızca görmediği kısım (ya da istediyse tamamı)
           let from = needFull.has(pid) ? 0 : sentTo.get(pid) || 0;
           if (from > edits.length) from = 0;
