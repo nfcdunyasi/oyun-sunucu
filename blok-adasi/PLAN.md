@@ -2,7 +2,7 @@
 
 ## V2 geliştirme planı
 
-V2 öncesindeki son sürüm `4d98ea1`. V1 kayıtları aşağıda geçmiş testler için korunuyor. V2'de ilk tamamlanmamış aşamadan devam et. Her aşamada aynı koşullarda önceki sürümle karşılaştır, mobil performansı kontrol et, sonuçları ve doğrulanamayanları buraya ekle. İlgili testler geçmeden aşamayı kapatma. Yayınlama yapma.
+V2 öncesindeki son sürüm `4d98ea1`. V1 kayıtları aşağıda geçmiş testler için korunuyor. V2 tamamlandı. Bundan sonra yalnızca regresyonları ve doğrulanmış eksikleri incele. Aynı koşullarda önceki sürümle karşılaştır, mobil performansı kontrol et, sonuçları ve doğrulanamayanları buraya ekle. Yayınlama yapma.
 
 1. **Tamamlandı.** Maden bulma ve başlangıç adaleti. Beş haritada ilk pusula hedefinin erişilebilirliğini, çakışmayı, ilk puan sürelerini ve skor farklarını önceki sürümle karşılaştır. Haritaların karakterini koru.
 2. **Tamamlandı.** Kazma animasyonları ve darbe hissi. Savrulma, malzemeye göre çatlama ve parçacıklar, elmas geri bildirimi, titreşim ve azaltılmış hareketi iyileştir.
@@ -16,7 +16,7 @@ V2 öncesindeki son sürüm `4d98ea1`. V1 kayıtları aşağıda geçmiş testle
 10. **Tamamlandı.** Ses efektleri ve ortam sesleri. Malzeme, darbe, yankı, ortam dengesi.
 11. **Tamamlandı.** Performans, pil ve bellek. Otomatik kalite, uzun tur testleri, orta ve üst cihazlarda 60 FPS, düşük donanımda kararlı 30 FPS hedefi.
 12. **Tamamlandı.** Çok oyunculu stres ve bağlantı testleri. 12 oyuncu, gecikme, kopma, yeniden katılma, tutarlı dünya ve puanlar.
-13. **Sırada.** Son kalite kontrolü ve karşılaştırma. V2 öncesi 4d98ea1 ile aynı koşullarda görsel, oynanış ve performans karşılaştırması, kalan riskler. Canlıya yayınlama.
+13. **Tamamlandı.** Son kalite kontrolü ve karşılaştırma. V2 öncesi 4d98ea1 ile aynı koşullarda görsel, oynanış ve performans karşılaştırması, kalan riskler. Canlıya yayınlama.
 
 ### V2 aşama 1 — Maden bulma ve başlangıç adaleti
 
@@ -160,7 +160,48 @@ WebGL kapalıyken kamera ve dünya sabit olsa bile her karede bütün pikseller 
 - Mobil Chromium (WebGL açık ve kapalı) ve mobil WebKit’te elmas güncellemesi atlandı. Basılı kazma iptal edildi, yalnız eksik kayıt geldi ve kömür ile elmas toplam 13 puan verdi. Ayrıca iki tarayıcıda sayfayı yenileyince tek elmaslı turda aynı oyuncu, bitiş zamanı, kazılmış blok ve 12 puan korundu. Hareket, kazma, doku, su, ışık, ses ve kısa performans testleri geçti.
 - Beş haritada 6.000/6.000 başlangıç sinyali alındı, ortak ilk hedef yok. Ek tohumlarla 1.040/1.040 bot puan aldı. Standart ilk puan medyanları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye. Fiziksel telefon, gerçek hücresel ağdaki paket kaybı ve uzak sunucu gecikmesi doğrulanmadı.
 
-Sırada V2 aşama 13 var. `4d98ea1` ile son sürümün görsellerini, oynanışını ve performansını aynı koşullarda karşılaştır. Kalan riskleri kaydet. Canlıya yayınlama.
+### V2 aşama 13 — İlk saniye ve son karşılaştırma
+
+Önceki test ilk saniyede yürüyüşü ölçüyordu. Telefonun hareket kolu sonuna kadar itilince koşu başlıyor. Kamera yönünü seçen 4,5 blokluk arazi taraması, hızlanma ve otomatik sıçrama sonrasında oyuncunun nereye basacağını her zaman öngöremiyordu. Özellikle Takımadalar'da önceki sürümde 1.200 koşunun 308'i suya girdi.
+
+İstemci doğuşta 32 yönü puanlayıp en iyi adaydan başlayarak bir saniyelik koşuyu oyuncunun ayrı bir kopyasında deniyor. Takımadalar ve Volkan Adası'nda yürüyüşü de deniyor. Üç blok açık yol yoksa en az iki blok ilerleyebilen kuru bir rota, o da yoksa ilk taramanın en iyi yönü seçiliyor. Tahmin sırasında ses ve görsel efekt üretilmiyor. Oyuncunun konumu, girdileri, kazma hızı, harita ve puanlama kuralları değişmedi.
+
+#### Oynanış
+
+Beş haritada aynı 20 + 80 tohum ve 12 oyuncuyla, ilk bir saniye yön değiştirmeden ölçüldü. 60 FPS zaman adımında kare başına iki fizik adımı kullanıldı. Karşılaştırma eski sürümlerin kendi sunucu ve istemci koduyla yapıldı.
+
+| 6.000 başlangıçta ölçülen olay | V2 öncesi `4d98ea1` | Aşama 12 `288c392` | Aşama 13 |
+| --- | ---: | ---: | ---: |
+| Aynı ilk cevhere yönelen ek oyuncu | 80 | 0 | 0 |
+| İlk hedef 10 bloktan uzak | 238 | 0 | 0 |
+| Yürüyüşte su / magma | 452 / 31 | 168 / 10 | 0 / 0 |
+| Koşuda su / magma | 707 / 31 | 357 / 19 | 0 / 0 |
+| Koşuda iki bloktan az ilerleme | 62 | 24 | 3 |
+| Koşu sonunda ilk hedefe yatayda daha yakın | 963 | 2.303 | 2.357 |
+
+30 FPS zaman adımında koşarak suya girenlerin sayısı aynı 6.000 başlangıçta 713 → 351 → 13, magmaya basanların sayısı 32 → 19 → 0 oldu. Son 13 olayın 10'u Takımadalar'da. Ek olarak harita başına 20 yeni tohumda (`7654321 + i × 31313737`, i = 0…19) önceki aşama ile karşılaştırıldı. 1.200 koşuda suya giriş 30 FPS adımıyla 72 → 3, 60 FPS adımıyla 73 → 0 oldu. Gerçek kare süreleri dalgalanır ve ilk yön her dünyada güvenli bir rota garanti etmez.
+
+Her iki sürümde ek tohumlar dahil 1.040/1.040 bot puan kazandı. Aşağıda standart üç dakikalık turlarda harita başına 80 botun sonuçları var. Botlar kendi rotalarını seçtiği için bu veriler kamera düzeltmesinin insan oyunculara etkisini ölçmez.
+
+| Harita | İlk puan medyanı, saniye (V2 öncesi → V2) | Toplam puan (V2 öncesi → V2) |
+| --- | ---: | ---: |
+| Yeşil Ada | 10,08 → 10,08 | 3.156 → 3.152 |
+| Çöl Vahası | 10,64 → 11,34 | 3.387 → 3.342 |
+| Karlı Dağ | 10,64 → 10,50 | 2.704 → 2.769 |
+| Volkan Adası | 11,20 → 11,20 | 3.083 → 3.010 |
+| Takımadalar | 13,16 → 13,30 | 2.510 → 2.580 |
+
+#### Görüntü ve performans
+
+- [Beş haritanın ve kontrollü mağara sahnesinin karşılaştırması](v2-karsilastirma.jpg) mobil Chromium WebGL'de aynı kamera, 640 × 320 tuval ve 3. kalite düzeyiyle alındı. Harita sırasıyla tohumlar 1748930726, 1520095372, 1735836725, 1186049201 ve 1025988650. Son satırda beş maden aynı taş duvara yerleştirildi. Ayrı ışık testinde 4,5 blok uzaktan altın yüzeyinde en az bir renk kanalı 255'e ulaşan piksel oranı %13,7'den sıfıra indi. V2'de beş cevherin hiçbirinde bu sınıra ulaşılmadı.
+- Yeşil Ada'da otomatik kalite, aynı doğuş (36,5 / 18 / 29,5), aynı yatay kamera hareketi, 740 × 360 görünüm, Chromium SwiftShader ve 12 saniye ısınma ile ölçüldü. Takip eden 18 saniyede V2 öncesi 16,4 FPS, V2 31,2 FPS verdi. Kare aralığının medyanı 63,9 → 26,4 ms, %95 değeri 114,9 → 61,7 ms. Bu kazanımın karşılığında 3B tuval 740 × 360'tan 444 × 216'ya düştü. İlk denemede de hız 15,4 → 26,1 FPS idi. Ağır kareler ve düşük çözünürlükte yumuşama sürüyor.
+- Yeni yön araması yalnızca doğuşta çalışıyor. Yerel Node ölçümünde ilk 100 çağrıdan sonraki 2.300 örnekte medyan süre 0,03 → 0,13 ms, %95 değeri 0,06 → 0,54 ms oldu. Bu değerler `288c392` ile karşılaştırıldı.
+
+#### Kontroller ve kalan riskler
+
+- `mining.test.cjs` ek tohumlarla ve geniş başlangıç örneğiyle geçti. Hareket, kazma geri bildirimi, doku, su, aydınlatma, ses ve kısa performans testleri geçti. Mobil Chromium'da WebGL açık ve kapalı, mobil WebKit'te WebGL açık olarak tur, dokunma, güncelleme kaybı ve sonuç ekranı test edildi. Yerel 12 oyunculu oda testinde beş haritada 15 geri dönüş ve 60 dünya kopyası eşleşti.
+- Çöl Vahası'nda ilk puan medyanı 0,70 saniye uzadı. Takımadalar'da dar kıyılara ve kısa rotalara dikkat edilmeli. İnsan oyuncuların süreleri, fiziksel telefonlarda kararlı 30/60 FPS, pil, ısınma ve gerçek mobil ağ doğrulanmadı.
+- V2'nin 13 aşaması tamamlandı. Planı baştan başlatma. Sonraki çalışmalarda yalnızca regresyonları ve doğrulanmış eksikleri takip et. Canlıya yayınlama.
 
 ## V1 arşivi
 

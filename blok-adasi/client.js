@@ -2359,15 +2359,15 @@ class Game {
       this.cam.pitch = -0.42;
     }
   }
-  // Yalnız doğuşta, ilk pusula yönüne yakın bir saniyelik yürüyüş alanı ara.
+  // Yalnız doğuşta, ilk pusula yönüne yakın bir yürüyüş ve koşu alanı ara.
   spawnYaw(fallback) {
     const p=this.me, target=compassTarget(this,null);
     const aim=target && !target.aligned;
     const start=aim ? Math.atan2(target.dx,target.dz) : fallback;
-    let best=-Infinity, heading=start;
+    const headings=[];
     for (let n=0;n<32;n++) {
       const yaw=start+n*Math.PI/16, dx=Math.sin(yaw), dz=Math.cos(yaw);
-      let score=aim ? 2.5*Math.cos(yaw-start) : 0;
+      let score=aim ? 3*Math.cos(yaw-start) : 0;
       let feet=Math.floor(p.y);
       for(let d=.5;d<=4.5;d+=.5){
         const px=p.x+dx*d, pz=p.z+dz*d, x=Math.floor(px), z=Math.floor(pz);
@@ -2384,9 +2384,35 @@ class Game {
         if (feet>level) score--;
         score+=d<=2 ? 2 : 1;
       }
-      if (score>best) { best=score; heading=yaw; }
+      headings.push({yaw,score});
     }
-    return heading;
+    // Tam ileri itilen kol ilk saniyede taranan 4,5 bloğu aşabiliyor.
+    // En iyi yönleri gerçek çarpışma ve otomatik sıçramayla ayrı bir gövdede dene.
+    headings.sort((a,b)=>b.score-a.score);
+    const probe=Object.assign(Object.create(Object.getPrototypeOf(this)),{
+      wb:this.wb,keys:new Set(),cam:{},joy:{x:0,y:-1,run:true}
+    });
+    const distance=(yaw,run)=>{
+      // 60 Hz'deki iki fizik adımını bir saniye boyunca tekrarla.
+      const ticks=120;
+      probe.me={...p,ground:true};
+      probe.cam.yaw=yaw;
+      probe.joy.run=run;
+      for (let n=0;n<ticks;n++) {
+        if (!probe.stepMe(1/ticks,true)) return 0;
+      }
+      return Math.hypot(probe.me.x-p.x,probe.me.z-p.z);
+    };
+    let shortRoute;
+    for (const {yaw} of headings) {
+      const moved=distance(yaw,true);
+      if (moved<2) continue;
+      // Dar kıyıda veya magma üstünde koşarak geçilen boşluğa yürüyerek düşülebilir.
+      if ((this.map===3 || this.map===4) && !distance(yaw,false)) continue;
+      if (moved>=3) return yaw;
+      shortRoute??=yaw;
+    }
+    return shortRoute??headings[0].yaw;
   }
   onEvents(v) {
     let reward=0, remoteGem=false;
@@ -2594,7 +2620,7 @@ class Game {
     for (let yy = y0; yy <= y1; yy++) for (let zz = z0; zz <= z1; zz++) for (let xx = x0; xx <= x1; xx++) if (isSolid(this.blk(xx, yy, zz))) return true;
     return false;
   }
-  stepMe(dt) {
+  stepMe(dt,probe=false) {
     const p = this.me;
     if (!p) return;
     const k = this.keys;
@@ -2610,6 +2636,8 @@ class Game {
     const wx = sy * fz - cy * fx, wz = cy * fz + sy * fx;
     const bx = Math.floor(p.x), bz = Math.floor(p.z);
     const inW = this.blk(bx, Math.floor(p.y + 0.15), bz) === 10 || this.blk(bx, Math.floor(p.y + 0.95), bz) === 10;
+    // Yön denemesinde su ve magma etkilerini tetiklemeden dur.
+    if (probe && inW) return false;
     if (inW && !p.water && p.vy < -4) this.snd.play('splash', 'dirt', 0.8);
     if (inW && !p.water && !this.swimHint && this.view && this.view.phase === 'play') { this.swimHint = true; this.hint('↑ ile yüksel. Dalmak için aşağı bakıp ilerle.', 5200); }
     p.water = inW;
@@ -2708,7 +2736,9 @@ class Game {
     p.x = clamp(p.x, PW + 0.01, W - PW - 0.01);
     p.z = clamp(p.z, PW + 0.01, D - PW - 0.01);
     // magma: basınca yakar ve havaya fırlatır
-    if (p.ground && this.blk(Math.floor(p.x), Math.floor(p.y - 0.5), Math.floor(p.z)) === 38) {
+    const hot=p.ground && this.blk(Math.floor(p.x), Math.floor(p.y - 0.5), Math.floor(p.z)) === 38;
+    if (probe) return !hot;
+    if (hot) {
       p.vy = 9.8; p.ground = false;
       const a = Math.random() * TAU;
       p.vx += Math.cos(a) * 3; p.vz += Math.sin(a) * 3;

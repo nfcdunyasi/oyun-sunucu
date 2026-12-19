@@ -254,24 +254,27 @@ const Walker=Function('clamp','damp','Math',shared+section('const PW =','const i
   section('  blk(x, y, z) {','  stepCam(dt) {')+'}')(
   (x,a,b)=>Math.min(b,Math.max(a,x)),(a,b,k,t)=>a+(b-a)*(1-Math.exp(-k*t)),
   Object.assign(Object.create(Math),{random:()=>.5})); // Same magma impulse in both versions.
-function walkStart(v,w,sites,me,hit,stats){
+function moveStart(v,w,sites,me,hit,stats,run=false,fps=60){
   let wet=false,hot=false;
   const g=Object.assign(new Walker(),{
     map:v.map,wb:w.b,hgt:w.hgt,sites,view:v,R:[],cam:{fp:true},keys:new Set(),
     time:1,stepT:0,parts:[],snd:{play(sound){if(sound==="hot")hot=true;}},burst(){},hint(){},pulse(){}
   });
   g.syncPlayers({...v,me});
+  assert.deepEqual([g.me.x,g.me.y,g.me.z],v.ps[me].slice(0,3));
+  assert(!g.me.water && !hot && !g.parts.length,'heading search changed live state');
   const {x,z}=g.me;
   assert(Number.isFinite(g.cam.yaw));
   if(!hit.aligned){
     stats.offset++;
     if(Math.abs(bearing(hit.dx,hit.dz,g.cam.yaw))>Math.PI/2)stats.behind++;
   }
-  g.stepMe(1/120);
-  g.joy={x:0,y:-1};
-  for(let tick=0;tick<120;tick++){
-    g.time+=1/120;
-    g.stepMe(1/120);
+  const ticks=fps*Math.ceil(90/fps);
+  g.stepMe(1/ticks);
+  g.joy={x:0,y:-1,run};
+  for(let tick=0;tick<ticks;tick++){
+    g.time+=1/ticks;
+    g.stepMe(1/ticks);
     wet ||= g.me.water;
   }
   if(wet)stats.wet++;
@@ -286,6 +289,7 @@ const totals={starts:0,signals:0,ore:0,sharedTargets:0,scored:0};
 const worlds=process.env.WIDE_STARTS ? 80 : 20;
 for(let m=0;m<5;m++){
   const walk={offset:0,behind:0,wet:0,magma:0,short:0,stuck:0,closer:0};
+  const sprint={...walk},sprint30={...walk};
   let coverage=0, duplicates=0, sharedColumns=0, flooded=0, spread=0;
   const distances=[], digTimes=[], oreCounts={};
   for(let i=0;i<worlds;i++){
@@ -308,7 +312,9 @@ for(let m=0;m<5;m++){
         const hit=findSignal(w.b,sites,{x,y,z},null,m===3);
         totals.starts++;
         if (hit) {
-          walkStart(v,w,sites,me,hit,walk);
+          moveStart(v,w,sites,me,hit,walk);
+          moveStart(v,w,sites,me,hit,sprint,true);
+          moveStart(v,w,sites,me,hit,sprint30,true,30);
           assert.equal(w.b[hit.i],hit.type);
           assert(hit.distance<=15);
           if(targets.has(hit.i)) duplicates++;
@@ -360,13 +366,21 @@ for(let m=0;m<5;m++){
   const meanGap=spread/worlds;
   digTimes.sort((a,b)=>a-b);
   const digP90=digTimes[Math.ceil(digTimes.length*.9)-1];
-  console.log(JSON.stringify({map:m,coverage,walk,oreCounts,duplicates,sharedColumns,flooded,far,
+  console.log(JSON.stringify({map:m,coverage,walk,sprint,sprint30,oreCounts,duplicates,sharedColumns,flooded,far,
     meanGap:+meanGap.toFixed(2),digP90:+digP90.toFixed(2)}));
   // Regression limits for this fixed sample, not rules imposed on individual worlds.
   assert(walk.behind<walk.offset*.27 && walk.closer>coverage*.34,'poor starting heading on map '+m);
   assert(walk.wet<coverage*(m===4 ? .18 : .035),'wet approach on map '+m);
   assert(walk.magma<coverage*.02 && walk.stuck<coverage*.02 && walk.short<coverage*.065,
     'unsafe or blocked start on map '+m);
+  // Pushing the mobile stick all the way reaches the coast sooner than walking.
+  assert.equal(sprint.wet+sprint.magma,0,'unsafe full-stick start on map '+m);
+  assert(sprint30.wet<coverage*(m===4 ? .04 : .02) && sprint30.magma<coverage*.01,
+    'unsafe full-stick start at 30 FPS on map '+m);
+  for(const run of [sprint,sprint30]){
+    assert(run.short<coverage*.03 && run.closer>coverage*.27,
+      'blocked or misdirected full-stick start on map '+m);
+  }
   assert.equal(sharedColumns,0,'shared first dig column on map '+m);
   assert.equal(flooded,0,'underwater first target on map '+m);
   assert.equal(far,0,'distant first target on map '+m);
