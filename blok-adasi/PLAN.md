@@ -12,8 +12,8 @@ V2 öncesindeki son sürüm `4d98ea1`. V1 kayıtları aşağıda geçmiş testle
 6. **Tamamlandı.** Mağaralar ve madenlerin görsel kalitesi. Karanlıkta yön ve tür okunabilirliği, parıltı ve kontrast.
 7. **Tamamlandı.** Beş haritanın çevresel detayları. Kimliği ve rotaları güçlendir, kazılabilir alanı koru.
 8. **Tamamlandı.** Mobil arayüz ve oyun menüsü. Küçük ekranlarda görüş alanı, düğmeler, envanter, pusula, harita seçimi, ayarlar ve oyun sonu ekranı.
-9. **Sırada.** Kamera, hareket ve dokunma hissi. Çoklu dokunma, gecikme, ekran kayması ve istemsiz yakınlaştırma.
-10. Ses efektleri ve ortam sesleri. Malzeme, darbe, yankı, ortam dengesi.
+9. **Tamamlandı.** Kamera, hareket ve dokunma hissi. Çoklu dokunma, gecikme, ekran kayması ve istemsiz yakınlaştırma.
+10. **Sırada.** Ses efektleri ve ortam sesleri. Malzeme, darbe, yankı, ortam dengesi.
 11. Performans, pil ve bellek. Otomatik kalite, uzun tur testleri, orta ve üst cihazlarda 60 FPS, düşük donanımda kararlı 30 FPS hedefi.
 12. Çok oyunculu stres ve bağlantı testleri. 12 oyuncu, gecikme, kopma, yeniden katılma, tutarlı dünya ve puanlar.
 13. Son kalite kontrolü ve karşılaştırma. V2 öncesi 4d98ea1 ile aynı koşullarda görsel, oynanış ve performans karşılaştırması, kalan riskler. Canlıya yayınlama.
@@ -107,7 +107,16 @@ Tur sonunda kişisel sıra ve puan üstte, oda sahibinin eylemleri altta sabit k
 - `841537f` ile aynı uzun isimler ve 12 örnek sonuçta 320×568 ekranın tablo taşması 61 → 0 piksel. “Yeni ada” düğmesinin alt kenarı 746 → 551 piksel. 480×270 ekranda Takımadalar seçimindeki taşma 11 → 0 piksel. 320×568 ve 568×320 ekranlarda envanter yuvası genişliği sırasıyla 38,4 → 44 ve 32 → 42 piksel. Ayar sürgülerinin yüksekliği 30 → 40 piksel.
 - Mobil Chromium (WebGL açık ve kapalı) ve WebKit testlerinde beş harita, dokuz oyun ekranı boyutu, en büyük düğme ayarı, dört haneli puan, uzun pusula metni, dolu envanter, bildirim, ayarlar ve yeniden başlatma kontrol edildi. Beş boyutta 12 kişilik örnek tabloda son satır erişilebilir, puan ve eylemler görünür. Chromium'da kaydırma ve yakınlaştırma kontrolleri geçti. Liste hareket ederken ilk dokunuş kaydırmayı durdurabiliyor. Test kaydırma durduktan sonra yeniden başlatıyor. Kamera açısı, sağ parmağın son konumu tarayıcıya ulaştıktan sonra aynı toleransla doğrulanıyor.
 - Beş haritada 6.000/6.000 ilk sinyal, ortak hedef yok. Ek tohumlarla 1.040/1.040 bot puan aldı. Standart ilk puan medyanları yine 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye. Hareket, kazma, doku, su, ışık, ses, kısa performans ve 12 istemcili oda testleri geçti.
-- Fiziksel telefon, gerçek çentik alanları ve dokunma gecikmesi ölçülmedi. Sırada V2 aşama 9 için kamera, hareket, çoklu dokunma ve istemsiz yakınlaştırma var.
+- Fiziksel telefon, gerçek çentik alanları ve dokunma gecikmesi ölçülmedi.
+
+### V2 aşama 9 — Kamera, hareket ve çoklu dokunma
+
+Kamera kısa kaydırmanın parmak kaldırıldığında gelen son konumunu da işliyor. İptal edilen dokunuşlar ve iki piksellik küçük titreşimler açıya eklenmiyor. Bakış alanında iki parmakla yapılan yakınlaştırma hareketi kamerayı döndürmüyor. Yürüme kolu ve kazma düğmesi ayrı çalışıyor. Ctrl ile tekerlek hareketi envanterdeki seçimi değiştirmiyor.
+
+- `0cf7ef6` ve güncel istemciyle aynı mobil Chromium girdileri karşılaştırıldı. İlk 5 pikseli hareket, kalan 40 pikseli bırakma olayında iletilen 20 yapay kaydırmada bir sonraki karedeki kamera dönüşü 5 → 45 piksel eşdeğerine çıktı. İki parmak da bakış alanındayken yakınlaştırma denemesinde istemsiz dönüş 17,58° → 0° oldu. Sayfa ölçeği 1, yatay ve dikey kaydırma 0 kaldı.
+- 844×390 → 844×352 boyut değişiminde koşma, bakış ve kazmanın üçü de kesiliyordu. Üçü de artık sürüyor. 390×844 boyutuna dönünce üçü de sıfırlanıyor. Chromium dokunma sürücüsüyle üç parmak, dönüş, iptal ve çift dokunma denendi. Chromium WebGL açık ve kapalı, WebKit WebGL açık mobil testleri geçti. İki tarayıcıda da farklı bırakma sıraları, eksik son hareket, iptal ve sonrasında tek parmakla devam sınandı.
+- 20/30/60/90/120 Hz hareket ve kamera testleri, kazma, doku, su, ışık, ses, kısa performans ve 12 istemcili oda testleri geçti. Beş haritada 6.000/6.000 sinyal, ortak ilk hedef yok. Ek tohumlarla 1.040/1.040 bot puan aldı. Standart ilk puan medyanları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniyede kaldı.
+- Ölçüm emülasyondaki ilk kamera karesine ait. Fiziksel telefonda parmağın hareketi ile ekranda görülmesi arasındaki süre ve tarayıcı çubuğunun gerçek davranışı doğrulanmadı. Sırada V2 aşama 10 için kazma, yankı ve ortam seslerinin dengesi var.
 
 ## V1 arşivi
 

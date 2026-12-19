@@ -240,6 +240,59 @@ async function run(){
       if(width===320 || width===568 || width===844) await snap('game'+width);
       assert.deepEqual(collisions,[],String(width)+' '+JSON.stringify(collisions));
     }
+    // Replay pointer packets, including an up event with no matching last move.
+    const input=await page.evaluate(async()=>{
+      const g=window.__BA._dbg().G, cv=g.el.cv, c=g.cam;
+      const send=(type,pointerId,clientX,clientY=180)=>cv.dispatchEvent(new PointerEvent(type,{
+        pointerType:'touch',pointerId,clientX,clientY,bubbles:true,cancelable:true
+      }));
+      const yaw=c.yaw, pitch=c.pitch, k=.0062*g.opts.sense/100;
+      send('pointerdown',71,500);
+      send('pointermove',71,505);
+      send('pointerup',71,545,170);
+      const dx=(yaw-c.yaw)/k, dy=(pitch-c.pitch)/(.85*k);
+      await new Promise(requestAnimationFrame);
+      const bearing=Math.atan2(c.tx-c.ex,c.tz-c.ez);
+      const firstFrame=Math.atan2(Math.sin(yaw-bearing),Math.cos(yaw-bearing))/k;
+      const fixed=[c.yaw,c.pitch];
+      // Simultaneous contacts in the look zone must neither rotate nor transfer control.
+      for(const ownerFirst of [true,false]){
+        send('pointerdown',71,500);
+        send('pointerdown',72,600);
+        send('pointermove',71,455,156);
+        send('pointermove',72,660,210);
+        send('pointerup',ownerFirst?71:72,655);
+        send('pointerup',ownerFirst?72:71,450);
+      }
+      for(const cancel of ['pointercancel','lostpointercapture']){
+        send('pointerdown',71,500);
+        send(cancel,71,630);
+      }
+      send('pointerdown',71,500);
+      send('pointerup',71,501,181);
+      const stable=c.yaw===fixed[0] && c.pitch===fixed[1] && !g.look;
+      send('pointerdown',71,500);
+      send('pointerdown',72,600);
+      send('pointermove',71,455);
+      send('pointercancel',72,600);
+      send('pointermove',71,465);
+      send('pointerup',71,465);
+      const resumed=(fixed[0]-c.yaw)/k;
+      const wheel=(deltaY,ctrlKey=false)=>{
+        const e=new WheelEvent('wheel',{ctrlKey,deltaY,deltaX:10,bubbles:true,cancelable:true});
+        cv.dispatchEvent(e);
+        return [e.defaultPrevented,g.sel];
+      };
+      const slots=[wheel(14,true),wheel(0),wheel(14),wheel(-14)];
+      c.yaw=yaw; c.pitch=pitch;
+      return {dx,dy,firstFrame,stable,resumed,slots};
+    });
+    assert(Math.abs(input.dx-45)<1e-6 && Math.abs(input.dy+10)<1e-6);
+    assert(Math.abs(input.firstFrame-45)<1e-6,'camera did not apply the full swipe on the next frame');
+    assert(input.stable && Math.abs(input.resumed-10)<1e-6);
+    assert.deepEqual(input.slots,[[true,0],[true,0],[true,1],[true,0]]);
+    console.log('touch release, competing fingers, cancellation and wheel',input.dx,input.dy);
+
     // Device-like multi-touch through Chromium's test driver.
     if(!safari){
       const cdp=await page.context().newCDPSession(page);
@@ -273,14 +326,30 @@ async function run(){
       await touch('touchMove',[a,b]);
       await touch('touchStart',[a,b,dig]);
       await page.waitForFunction(()=>{const g=window.__BA._dbg().G;return g.joy?.y<-.8 && g.look && g.digging;});
+      // Browser chrome can change the height mid-drag without rotating the phone.
+      await page.setViewportSize({width:844,height:352});
+      await page.waitForFunction(()=>window.__BA._dbg().G.vh===352);
+      assert(await page.evaluate(()=>{
+        const g=window.__BA._dbg().G;
+        return g.joy?.run && !!g.look && g.digging;
+      }),'height change dropped an active finger');
+      const afterResize=await yaw();
+      b.x+=25;
+      await touch('touchMove',[a,b,dig]);
+      await page.waitForFunction(x=>window.__BA._dbg().G.look?.x===x,b.x,{timeout:2500});
+      assert(Math.abs((await yaw())-afterResize+25*.0062*1.04)<1e-5);
       await touch('touchCancel',[]);
+      await page.setViewportSize({width:844,height:390});
+      await page.waitForFunction(()=>window.__BA._dbg().G.vh===390);
       await page.waitForFunction(()=>{const g=window.__BA._dbg().G;return !g.joy && !g.look && !g.digging;});
       assert.deepEqual(await page.evaluate(()=>[scrollY,scrollX,visualViewport.scale]),[0,0,1]);
+      const beforePinch=await yaw();
       await touch('touchStart',[{id:1,x:425,y:166},{id:2,x:500,y:155}]);
       await touch('touchMove',[{id:1,x:370,y:166},{id:2,x:720,y:155}]);
       await touch('touchEnd',[]);
       await page.touchscreen.tap(515,175);
       await page.touchscreen.tap(515,175);
+      assert.equal(await yaw(),beforePinch,'pinch or double-tap rotated camera');
       assert.deepEqual(await page.evaluate(()=>[scrollY,scrollX,visualViewport.scale]),[0,0,1]);
       const put=await center('[data-b="put"]');
       await touch('touchStart',[put]);
@@ -288,7 +357,19 @@ async function run(){
       await touch('touchMove',[{...put,x:put.x-140}]);
       await touch('touchEnd',[]);
       assert.equal(await page.evaluate(()=>window.__BA._dbg().G.placing),false);
-      console.log('touch, scroll and zoom ok');
+      // Unlike a toolbar resize, rotation changes the layout under every finger.
+      await touch('touchStart',[a,b,dig]);
+      await page.waitForFunction(()=>{const g=window.__BA._dbg().G;return g.joy && g.look && g.digging;});
+      await page.setViewportSize({width:390,height:844});
+      await page.waitForFunction(()=>window.__BA._dbg().G.vw===390);
+      assert(await page.evaluate(()=>{
+        const g=window.__BA._dbg().G;
+        return !g.joy && !g.look && !g.digging && !g.el.btns.querySelector('[data-pointer]');
+      }),'stale controls after rotation');
+      await touch('touchCancel',[]);
+      await page.setViewportSize({width:844,height:390});
+      await page.waitForFunction(()=>window.__BA._dbg().G.vw===844);
+      console.log('touch, resize, rotation, scroll and zoom ok');
     }
     if(renderer && !safari){
       await page.evaluate(()=>window.__BA._dbg().G.X.gl.getExtension('WEBGL_lose_context').loseContext());

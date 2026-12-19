@@ -1998,6 +1998,7 @@ class Game {
     this.el.bar.addEventListener('click',e=>{if (!e.detail) selectSlot(e);});
     // dokunma: sol alt yarım = yürüme kolu, gerisi = bakış
     const cv = this.el.cv;
+    const lookTouches = new Set();
     cv.addEventListener('contextmenu', (e) => e.preventDefault());
     cv.addEventListener('pointerdown', (e) => {
       if (!this.playing()) return;
@@ -2017,11 +2018,35 @@ class Game {
         return;
       }
       if (e.pointerType === 'mouse' && e.button === 2) { this.tryPut(); return; }
+      // Yalnız bakış alanında başlayan temasları say. Kol ve kazma ayrı çalışır.
+      if (e.pointerType==='touch') {
+        lookTouches.add(e.pointerId);
+        if (lookTouches.size>1) {
+          if (this.look) this.look.multi=true;
+          return;
+        }
+      }
       if (!this.look) {
-        this.look = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, mouse: e.pointerType === 'mouse', t: performance.now() };
+        this.look = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, mouse: e.pointerType === 'mouse' };
         if (e.pointerType === 'mouse' && e.button === 0) { this.mouseDig = true; }
       }
     });
+    const turn = (L,e) => {
+      const dx=e.clientX-L.x, dy=e.clientY-L.y;
+      if (lookTouches.size>1 && !L.mouse) {
+        // Sıkıştırma hareketini bakışa ekleme. Tek parmağa dönünce buradan devam et.
+        L.x=e.clientX; L.y=e.clientY; L.moved=false;
+        return;
+      }
+      L.multi=false;
+      if (!L.mouse && !L.moved && dx*dx+dy*dy<=4) return;
+      L.moved=true;
+      L.x=e.clientX; L.y=e.clientY;
+      if (L.mouse && Math.hypot(L.x-L.sx,L.y-L.sy)>7) this.mouseDig=false;
+      const k=(L.mouse ? .0055 : .0062)*this.opts.sense/100;
+      this.cam.yaw-=dx*k;
+      this.cam.pitch=clamp(this.cam.pitch-dy*k*.85,-1.569,1.569);
+    };
     cv.addEventListener('pointermove', (e) => {
       const j = this.joy;
       if (j && j.id === e.pointerId) {
@@ -2030,27 +2055,16 @@ class Game {
         this.el.knob.style.transform = `translate(${j.knobX}px, ${j.knobY}px)`;
         return;
       }
-      const L = this.look;
-      if (L && L.id === e.pointerId) {
-        if (!L.mouse && !L.moved) {
-          if (Math.hypot(e.clientX-L.sx,e.clientY-L.sy)<=2) return;
-          L.moved=true;
-        }
-        const dx = e.clientX - L.x, dy = e.clientY - L.y;
-        L.x = e.clientX; L.y = e.clientY;
-        if (Math.hypot(e.clientX - L.sx, e.clientY - L.sy) > 7) this.mouseDig = false;
-        const k = (L.mouse ? 0.0055 : 0.0062)*this.opts.sense/100;
-        this.cam.yaw -= dx * k;
-        this.cam.pitch = clamp(this.cam.pitch - dy * k * 0.85, -1.569, 1.569);
-      }
+      if (this.look?.id===e.pointerId) turn(this.look,e);
     });
-    const end = (e) => {
-      if (this.joy && this.joy.id === e.pointerId) { this.joy = null; this.el.joy.style.display = 'none'; }
-      if (this.look && this.look.id === e.pointerId) {
-        const L = this.look;
-        this.look = null;
-        // ekrana dokunmak yalnızca bakış içindir: blok yalnızca 🧱 düğmesiyle konur
-        this.mouseDig = false;
+    const end = e => {
+      lookTouches.delete(e.pointerId);
+      if (this.joy?.id===e.pointerId) { this.joy=null; this.el.joy.style.display='none'; }
+      if (this.look?.id===e.pointerId) {
+        // Hızlı kaydırmada son konum yalnızca pointerup ile gelebilir.
+        if (e.type==='pointerup' && e.pointerType==='touch' && !this.look.multi) turn(this.look,e);
+        this.look=null;
+        this.mouseDig=false;
       }
     };
     cv.addEventListener('pointerup', end);
@@ -2083,6 +2097,7 @@ class Game {
       this.digI=-1; this.stroke=0;
       this.digT = this.jumpBuffer = 0;
       this.joy = this.look = null;
+      lookTouches.clear();
       this.el.joy.style.display = 'none';
       for (const b of this.el.btns.children) { b.classList.remove('on'); delete b.dataset.pointer; }
     };
@@ -2100,7 +2115,14 @@ class Game {
       if (!document.hidden && this.view?.phase === 'play') this.signal('sync');
     };
     document.addEventListener('visibilitychange', this.visibility);
-    window.addEventListener('resize', this.onBlur);
+    // Mobil adres çubuğunun açılıp kapanması basılı kontrolleri bırakmasın.
+    let width=window.innerWidth, landscape=width>window.innerHeight;
+    this.onResize=()=>{
+      const next=window.innerWidth, wide=next>window.innerHeight;
+      if (next!==width || wide!==landscape) this.onBlur();
+      width=next; landscape=wide;
+    };
+    window.addEventListener('resize', this.onResize);
     this.onOffline=()=>{this.onBlur(); this.offline=true;};
     this.onOnline=()=>{this.ackAt=0; if(this.view?.phase==='play') this.signal('sync');};
     window.addEventListener('offline', this.onOffline);
@@ -2110,7 +2132,7 @@ class Game {
     this.net.setAttribute('role','status');
     w.append(this.net);
     window.addEventListener('blur', this.onBlur);
-    this.onWheel = (e) => { if (!this.playing()) return; this.sel = (this.sel + (e.deltaY > 0 ? 1 : 5)) % 6; this.renderBar(true); };
+    this.onWheel = (e) => { if (e.ctrlKey || !e.deltaY || !this.playing()) return; this.sel = (this.sel + (e.deltaY > 0 ? 1 : 5)) % 6; this.renderBar(true); };
     cv.addEventListener('wheel', this.onWheel, { passive: true });
   }
   playing() {
@@ -3518,7 +3540,7 @@ class Game {
     this.el.wrap.remove();
     document.documentElement.classList.remove('ba-active');
     document.removeEventListener('visibilitychange', this.visibility);
-    window.removeEventListener('resize', this.onBlur);
+    window.removeEventListener('resize', this.onResize);
     window.removeEventListener('offline', this.onOffline);
     window.removeEventListener('online', this.onOnline);
     clearTimeout(this.hintT);
