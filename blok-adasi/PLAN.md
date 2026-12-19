@@ -367,6 +367,17 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` aynı sonuçları verdi. 6.000 başlangıçta ortak hedef yok. 1.040/1.040 bot puan aldı. Standart 80'er botun ilk puan ortancaları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye ve toplamları 3.152 / 3.342 / 2.769 / 3.010 / 2.561 puan. Hareket, kazma, doku, su, ışık, ses, kısa performans, üç mobil tarayıcı yapılandırması ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti.
 - **Durum** V2 tamamlandı. Fiziksel telefon, hücresel ağ ve pil tüketimi doğrulanmadı. Yalnızca regresyonları ve doğrulanmış eksikleri izle. Sıradaki kontrolde zincirleme patlamadan sonra aynı konuma yeni dinamit yerleştirilirse eski zamanlayıcının yeni fitili etkileyip etkilemediğini denetle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Aynı hücrede yenilenen fitil ve zincir puanı
+
+`235d7f8` sürümünde bir dinamit patladığında aynı hücre için bekleyen ikinci zamanlayıcı çalışmaya devam ediyordu. Hücreye yeni dinamit konursa eski zamanlayıcı bu dinamiti erken patlatabiliyor ve sonraki zincirin puanını önceki oyuncuya verebiliyordu.
+
+- Sunucuda her aktif dinamit için tek zamanlayıcı tutuluyor. Daha erken bir zincir patlaması varsa zamanlayıcı değişiyor. Eşitlikte önce kurulan fitil korunuyor. Eski çağrı beklemede kalmış olsa bile yeni dinamiti ateşleyemiyor. İlk ateşleme zamanı geç katılanlara iletilmeye devam ediyor. Normal süre 1.700 ms, zincir gecikmesi 220 ms ve maden değerleri aynı kaldı.
+- Aynı beş harita × 20 tohum (194814 + k × 17891231, k=0…19) × iki yerleştirme sırasıyla denetimli saat kullanıldı. Önceden 100 yeni dinamit 70 ms'de, 100 tanesi 500 ms'de patladı. Düzeltme sonrasında 200/200 tam 1.700 ms sürdü. Sonraki elmasa ulaşan 100 zincirde önceden yanlış oyuncuya giden toplam 2.162 puan doğru oyuncuya yazıldı. Harita sırasıyla 433 / 425 / 416 / 446 / 442 puan. İki oyuncunun toplam puanı değişmedi.
+- `mining.test.cjs` her haritada normal fitilin önce, aynı anda veya zincirden sonra bittiği üç durumu denetliyor. Yeniden yerleştirme, kuyrukta kalmış çağrı, geç katılım verisi, tek elmas ödemesi ve zamanlayıcı temizliği doğrulandı. Ayrı bir kontrolde beş haritada aynı tohum, hücre ve saatle yeni tur açıldığında eski çağrı etkisiz kaldı.
+- Yerel iki oyunculu Yeşil Ada odalarında konum ve nişan sabitlenerek mobil ekrandaki dinamit düğmesine dokunuldu. Önceki sürümde Chromium WebGL (415050474) 755 ms'de patladı ve 36 puan rakibe gitti. Yeni sürümde Chromium WebGL (823313095), Chromium CPU (428508312) ve WebKit (1765551415) sırasıyla 1.700 / 1.701 / 1.702 ms ölçtü. Yeni zinciri başlatan oyuncu sırasıyla 24 / 24 / 16 puan aldı. Rakibin artışı sıfırdı, iki istemcinin puanları eşleşti.
+- `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` sonuçları değişmedi. 6.000 başlangıçta ortak hedef yok, 1.040/1.040 bot puan aldı. Standart 80'er botun ilk puan ortancaları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye ve toplamları 3.152 / 3.342 / 2.769 / 3.010 / 2.561 puan. Hareket, kazma, doku, su, ışık, ses, kısa performans, üç mobil tarayıcı yapılandırması, 12 oyuncu ve 15 yeniden bağlantı testleri geçti.
+- **Durum** V2 tamamlandı. Fiziksel telefon, gerçek hücresel ağ ve pil tüketimi doğrulanmadı. Yalnızca regresyonları ve doğrulanmış eksikleri izle. Sıradaki kontrolde aynı madene kazma darbesi ve patlama birlikte ulaştığında tek ödeme yapıldığını ve iki oyuncunun pusulasının güncellendiğini denetle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

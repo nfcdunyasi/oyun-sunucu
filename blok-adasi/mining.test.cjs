@@ -149,6 +149,82 @@ checkDeadline(-1,'replace');
 checkDeadline(-1,'stale');
 console.log('PASS deadline, delayed fuse, prior round packets and replaced ore');
 
+// The earlier of the original fuse and the 220 ms chain wins. Neither callback
+// may ignite a replacement in the same cell or claim the next diamond.
+function checkFuseReplacement(map,lag){
+  let now=10000;
+  const timers=new Set();
+  function schedule(fn,delay){
+    const timer={fn,due:now+delay};
+    timers.add(timer);
+    return timer;
+  }
+  function advance(until){
+    while(timers.size){
+      const timer=[...timers].sort((a,b)=>a.due-b.due)[0];
+      if(timer.due>until)break;
+      timers.delete(timer);
+      now=timer.due;
+      timer.fn();
+    }
+    now=until;
+  }
+  const rng=Object.assign(Object.create(Math),{random:()=>(194813+map*17891231)/2e9});
+  const sim=build(loadModule,stubShared,rng,{now:()=>now},()=>1,()=>{},schedule,t=>timers.delete(t));
+  const g=sim.create({...api,players:()=>players.slice(0,2)});
+  try {
+    g.start();
+    g.handle(1,'map',{m:map},{isHost:true});
+    const {seed}=g.view(1),{b}=baGen(seed,map);
+    const send=(id,action,p={})=>g.handle(id,action,{seed,...p},{isHost:id===1});
+    send(1,'loaded');send(2,'loaded');send(1,'go');
+    // Three cells above bedrock. Only the last blast can reach the diamond.
+    const ore=b.findIndex((t,i)=>t===8 && i<8192 && i%64>=6 && i%64<60 &&
+      [i-4,i-3,i-2].every(j=>b[j]===3 && [1,-1,64,-64,4096].every(d=>b[j+d]!==10)));
+    assert(ore>=4096);
+    const cell=ore-3;
+    function place(id,i,dig=false){
+      send(id,'pos',{x:i%64+.5,y:2,z:Math.floor(i/64)%64+.5});
+      if(dig)send(id,'dig',{i,expected:3});
+      send(id,'tnt',{i});
+    }
+    place(1,cell-1,true);
+    advance(10000+lag);
+    place(2,cell,true);
+    const original=[...timers].at(-1);
+    advance(11700);
+    send(1,'sync');
+    assert.deepEqual(g.view(1).lit,[[cell,10000+lag]]);
+    const first=11700+Math.min(220,lag);
+    advance(first);
+    const v=g.view(1),winner=lag<=220?2:1;
+    assert.deepEqual(v.ev.filter(e=>e[1]==='x').map(e=>e.slice(2)),
+      [[0,cell-1,11700],[winner-1,cell,first]]);
+    const next=first+50;
+    advance(next);
+    place(winner,cell);
+    original.fn(); // even if a previously queued callback reaches the game
+    advance(next+350);
+    place(3-winner,cell+1);
+    advance(next+1699);
+    send(1,'sync');
+    assert.deepEqual(g.view(1).lit,[[cell,next],[cell+1,next+350]]);
+    advance(next+2200);
+    const out=g.view(1);
+    assert.deepEqual(out.ev.filter(e=>e[1]==='x').slice(2).map(e=>e.slice(2)),
+      [[winner-1,cell,next+1700],[winner-1,cell+1,next+1920]]);
+    assert(out.es.some((n,k)=>k%2===0 && n===ore && out.es[k+1]===0));
+    for(const [k,p] of out.players.entries()){
+      const gain=p.s-v.players[k].s;
+      if(p.id===winner)assert(gain>=PTS[8]);
+      else assert.equal(gain,0);
+    }
+    assert.equal(timers.size,0);
+  } finally {g.dispose()}
+}
+for(let m=0;m<5;m++)for(const lag of [100,220,1000])checkFuseReplacement(m,lag);
+console.log('PASS original, tied and chained fuses, replacement timing and diamond credit');
+
 // Estimate only the work of breaking solid blocks from above with the starter
 // pickaxe. This is not a player's or bot's elapsed time to their first score.
 function firstDigSeconds(w,hit){
