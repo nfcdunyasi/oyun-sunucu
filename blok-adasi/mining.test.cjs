@@ -245,7 +245,7 @@ const section=(a,b)=>client.slice(client.indexOf(a),client.indexOf(b,client.inde
 // Detonate twelve separated charges between two packets. Early rewards fall
 // out of the shared log, sometimes halfway through one player's blast.
 const Rewards=Function('pcol','esc','clamp','damp',shared+section('const PW =','const icons =')+
-  'return class {'+section('  onEvents(v)','  onPhase(prev, v)')+
+  'return class {'+section('  onEvents(','  onPhase(prev, v)')+
   section('  volAt(x, y, z)','  tryTnt() {')+section('  blk(x, y, z) {','  stepCam(dt) {')+'}')(
     String,String,(x,a,b)=>Math.min(b,Math.max(a,x)),(a,b,k,t)=>a+(b-a)*(1-Math.exp(-k*t)));
 function checkBlastRewards(map,k,replace){
@@ -383,7 +383,7 @@ function checkEditRecovery(){
   const Replica=Function('performance','clamp','Compass','pcol','esc',shared+';return class extends Compass {'+
     section('  signal(action) {','  showProgress() {')+
     section('  playing() {','  newWorld(v) {')+
-    section('  onEvents(v)','  onPhase(prev, v)')+
+    section('  onEvents(','  onPhase(prev, v)')+
     section('  volAt(x, y, z)','  tryTnt() {')+
     section('  stepPending(','  /* ---------- parçacıklar')+
     section('  setLocal(i, t)','  syncPlayers(v)')+'}')(
@@ -407,6 +407,27 @@ function checkEditRecovery(){
       return r;
     }
     const active=replica(1),returned=replica(12);
+    // Two equally distant blasts should cancel horizontally even if processing
+    // the first one crosses the expiry threshold. Replay must not apply either twice.
+    for(const gap of [false,true])for(const offset of [-2,2])for(const age of [50,449,450]){
+      const r=replica(11),center=9*4096+30*64+32;
+      let clock=now;
+      r.ctx.serverNow=()=>clock;
+      r.me={x:32.5,y:10,z:30.5,vx:0,vy:0,vz:0};
+      r.evFirst=false;
+      r.evSeen=1;
+      r.snd.play=name=>{if(name==='boom')clock++};
+      const first=[2,'x',0,center-offset,now-age];
+      const last=[gap?33:3,'x',1,center+offset,now-age];
+      const packet=gap?{impacts:[[2,center-offset,now-age]],ev:[last]}:{ev:[first,last]};
+      const receive=()=>r.update(null,{...r.ctx,view:{...r.view,...packet}});
+      receive();
+      assert.equal(r.me.vx,0,`unbalanced blasts at ${age} ms, gap=${gap}`);
+      assert.equal(r.me.vy>0,age<450);
+      receive();
+      assert.equal(r.booms.length,age<450?2:0);
+      assert.equal(r.me.vx,0);
+    }
     // A dropped event packet can leave only a block replay. Keep one fuse
     // when the ignition survived, then retire it on a removal without "x".
     {
@@ -608,7 +629,7 @@ checkEditRecovery();
 // Replay the real first-person start and one second of forward stick input.
 // No steering, manual jumps, mining, or moving opponents in this measurement.
 const {Walker,moveStick}=Function('clamp','damp','Math',shared+section('const PW =','const icons =')+
-  'return {moveStick, Walker:class Walker {'+section('  syncPlayers(v) {','  onEvents(v) {')+
+  'return {moveStick, Walker:class Walker {'+section('  syncPlayers(v) {','  onEvents(')+
   section('  blk(x, y, z) {','  stepCam(dt) {')+'}}')(
   (x,a,b)=>Math.min(b,Math.max(a,x)),(a,b,k,t)=>a+(b-a)*(1-Math.exp(-k*t)),
   Object.assign(Object.create(Math),{random:()=>.5})); // Same magma impulse in both versions.

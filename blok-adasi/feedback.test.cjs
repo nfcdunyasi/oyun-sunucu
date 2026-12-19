@@ -6,7 +6,7 @@ const pulses=[],device={vibrate:pattern=>pulses.push(pattern)};
 let now=10000;
 const Miner=Function('navigator','vibrate','clamp','performance',
   section('// ==GEN==','/* ============================ stil')+
-  'return class Miner {static crackStage=crackStage;static hardness=HARD;'+section('  onEvents(v)','  onPhase(prev, v)')+
+  'return class Miner {static crackStage=crackStage;static hardness=HARD;'+section('  onEvents(','  onPhase(prev, v)')+
   section('  sparkle(x, y, z, t)','  explode(')+section('  setLocal(i, t)','  syncPlayers(v)')+
   section('  pulse(pattern)','  placement(h)')+section('  tryPut()','  burst(x, y, z, t, n, nrm)')+
   section('  burst(x, y, z, t, n, nrm)','  ambient(dt)')+'}')(device,device.vibrate,(x,a,b)=>Math.min(b,Math.max(a,x)),{now:()=>now});
@@ -18,7 +18,7 @@ function fixture(tool=0){
     ray:()=>({x:5,y:18,z:7,b:3,n:[1,0,0]}),digging:true,dugOnce:true,
     wb:new Uint8Array(64*64*40),sites:new Set(),markDirty(){},
     view:{tool},opts:{haptics:100},X:true,level:1,parts:[],pend:new Map(),
-    snd:{play:s=>sounds.push(s)},ctx:{send:s=>sent.push(s)}
+    snd:{play:s=>sounds.push(s)},ctx:{send:s=>sent.push(s),serverNow:()=>now}
   });
   return {g,sounds,sent};
 }

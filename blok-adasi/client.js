@@ -2245,8 +2245,10 @@ class Game {
     this.view = v;
     if (prev?.phase !== v?.phase) { this.page = ''; this.onBlur(); }
     if (v?.phase === 'ready' && prev?.loaded && !v.loaded) this.ackAt = 0;
-    if (v && this.emo) this.emo.sync(v.emo, ctx.serverNow());
     if (!v) return;
+    // Aynı paketteki eşzamanlı patlamalar, efektler işlenirken ayrı ayrı eskimesin.
+    const receivedAt = ctx.serverNow();
+    if (this.emo) this.emo.sync(v.emo, receivedAt);
     this.el.ex.style.display = ctx.isHost ? '' : 'none';
     this.el.wrap.classList.toggle('play', v.phase === 'play');
     const changedWorld = v.seed && v.phase !== 'final' && (v.seed !== this.seed || (v.map | 0) !== this.map);
@@ -2263,7 +2265,7 @@ class Game {
       this.pick=pickaxeMB(v.tool).build(this.X);
     }
     if (v.players) this.syncPlayers(v);
-    if (v.ev) this.onEvents(v);
+    if (v.ev) this.onEvents(v, receivedAt);
     // Önce kesinti sırasında biriken olayları işle. Önbellekteki görünüm bağlantıyı açmaz.
     if (v!==prev) {
       this.lastPacket=performance.now();
@@ -2534,7 +2536,7 @@ class Game {
     }
     return heading;
   }
-  onEvents(v) {
+  onEvents(v, receivedAt = this.ctx.serverNow()) {
     let reward=0, remoteGem=false, upgrade=0;
     const prev=this.rewardSnapshot;
     const eventGap=!this.evFirst && v.ev[0]?.[0]>this.evSeen+1;
@@ -2565,9 +2567,8 @@ class Game {
     }
     // Yalnız son 30 olayın öncesindeki yeni patlamaları, sırayı ilerletmeden işle.
     if (eventGap && v.impacts) {
-      const now=this.ctx.serverNow();
       for (const [seq,i,time] of v.impacts) {
-        if (seq>this.evSeen && seq<v.ev[0][0] && now-time<BLAST_WINDOW_MS) this.explode(i,true);
+        if (seq>this.evSeen && seq<v.ev[0][0] && receivedAt-time<BLAST_WINDOW_MS) this.explode(i,true);
       }
     }
     for (const e of v.ev) {
@@ -2593,7 +2594,7 @@ class Game {
         else if (who) this.feed(`<b style="color:${pcol(who.c)}">${esc(who.n)}<\/b> ${e[3] === 2 ? 'elmas' : 'demir'} kazmaya geçti`);
       } else if (e[1] === 'f' || e[1] === 'x') {
         // Olay geçmişi bağlantı dönünce tekrar gelir. Sönmüş dinamit oyuncuyu savurmasın.
-        const i = e[3], age = e[4] == null ? 0 : Math.max(0, this.ctx.serverNow() - e[4]);
+        const i = e[3], age = e[4] == null ? 0 : Math.max(0, receivedAt - e[4]);
         if (e[1] === 'x') {
           this.fuses = this.fuses.filter(f => f.i !== i);
           if (age < BLAST_WINDOW_MS) this.explode(i);
@@ -2625,10 +2626,9 @@ class Game {
     // İlk görünüm ve telafi paketlerinde güncel fitilleri sessizce eşitle.
     // Eski bir paket daha sonra doğrulanan patlamanın fitilini geri getirmesin.
     if (v.lit && v.ev[v.ev.length-1]?.[0]===this.evSeen) {
-      const now = this.ctx.serverNow();
       this.fuses = [];
       for (const [i, start] of v.lit) {
-        const age = Math.max(0, now - start);
+        const age = Math.max(0, receivedAt - start);
         if (age < 1700) this.addFuse(i, age);
       }
     }

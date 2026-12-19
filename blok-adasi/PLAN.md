@@ -419,6 +419,16 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` ile önceki sürümdeki 22 ölçüm satırı aynen korundu. 6.000 başlangıçta ortak hedef yoktu. 1.040/1.040 bot puan aldı. Standart 80'er botun ilk puan ortancaları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye. Hareket, kazma, doku, su, ses, ışık, kısa performans, üç mobil yapılandırma ve 12 oyunculu 15 yeniden bağlantı testi geçti.
 - **Durum** V2 tamamlandı. Fiziksel telefon, gerçek hücresel ağ ve pil tüketimi ölçülmedi. Sıradaki kontrolde bir oyuncuya iki yönden etki eden yakın patlamaları tek pakette ve tekrarlanan paketlerde karşılaştır. Yalnız doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Karşılıklı patlamalarda aynı paketin zamanı
+
+`74309dc` sürümünde aynı paketteki iki eşzamanlı patlamanın yaşı ayrı hesaplanıyordu. Paket 449 ms gecikmeyle geldiğinde ilk efektin işlenmesi 1 ms sürerse ikinci patlama 450 ms sınırına takılıyordu. Oyuncunun iki yanında eşit mesafedeki dinamitler, olay sırasına göre onu sola veya sağa itiyordu.
+
+- İstemci paketi işlerken sunucu saatini bir kez okuyor. Normal ve geçmişten düşmüş patlamaların yanı sıra fitillerin yaşı da aynı zamana göre hesaplanıyor. 450 ms sınırı, kuvvet, sunucu ve puanlama değişmedi.
+- `mining.test.cjs` artık karşılıklı patlamaları iki sırada, normal ve eksik olay geçmişiyle, tekrar teslimde ve 50 / 449 / 450 ms gecikmeyle deniyor. Yeni test önce eski sürümde 449 ms'de başarısız oldu. 320×568 mobil Chromium WebGL, Chromium CPU ve WebKit'te 30 / 60 / 120 Hz adımlarıyla ölçüldü. 449 ms gecikme ve ilk efektte 1 ms işlem süresiyle her yapılandırmada 24 denemenin tamamında yarım saniye sonraki yatay kayma 0,9803 bloktan sıfıra indi. Yükselme 0,3598 blokta kaldı. 450 ms'de iki etki de uygulanmadı.
+- Aynı sınır koşulunda beş haritanın her birinde 20 tohum (194814 + k × 17891231, k=0…19) ve 12 ayrı dinamit kullanıldı. Sabit saatle üretilen paketlerde yakındaki patlamanın etkisini kaçıran istemci sayısı harita sırasıyla 110 / 111 / 104 / 106 / 129 iken 1.200 kontrolün tamamı düzeldi. Puan toplamları 5.427 / 5.233 / 5.435 / 6.076 / 4.599 olarak korundu. Bu gecikme deney için seçildi, gerçek ağdaki hata sıklığı ölçülmedi.
+- `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` önceki sürümle aynı 22 ölçüm satırını verdi. 6.000 başlangıçta ortak hedef yoktu ve 1.040/1.040 bot puan aldı. Standart 80'er botun ilk puan ortancaları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye. Hareket, kazma, doku, su, ışık, ses, kısa performans, üç mobil yapılandırma ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti.
+- **Durum** V2 tamamlandı. Fiziksel telefon, hücresel ağ ve pil tüketimi doğrulanmadı. Sıradaki kontrolde pusulanın gösterdiği madeni rakip kazdığında, paket kaybı ve yeniden eşitleme sonrasında okun yeni ve geçerli hedefe dönüşünü karşılaştır. Yalnız doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.
