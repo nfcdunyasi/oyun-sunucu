@@ -14736,7 +14736,7 @@ var require_halisaha = __commonJS({
         }
 
         /* ---------- görünüm ---------- */
-        let shareT = 0, shareV = null;
+        let shareT = 0, shareV = null, syncAt = -1e9;
         function segView() {
           if (!seg) return null;
           const o = { id: seg.id, t0: seg.t0, own: seg.own, by: seg.by, k: seg.k };
@@ -14810,6 +14810,21 @@ var require_halisaha = __commonJS({
             if (action === "emote") { emote(pid, p); return; }
             const now = Date.now();
             const e = byId.get(pid);
+            // Son durum veya maç sonucu ulaşmadıysa aynı durumu tekrar gönder.
+            // Skoru yeniden hesaplama. Tüm oda için en fazla saniyede bir yayınla.
+            if (action === "sync") {
+              if (!humanCtl(e) || !api.isConnected(pid)) return;
+              e.ack = 0;
+              if (now - syncAt >= 1000) {
+                syncAt = now; shareV = null;
+                upd(true);
+              }
+              return;
+            }
+            // seen, telefonun son gördüğü sunucu saatidir. Eski istemcilerde bulunmaz.
+            if (p?.seen != null && (s.phase !== "play" || !humanCtl(e) || !api.isConnected(pid) ||
+                p.rv !== rosterRev || p.rs !== s.rs || !Number.isFinite(p.seen) ||
+                p.seen > now || now - p.seen > 1500 || p.seen < (e.seen ?? 0))) return;
             if (action === "train") {
               if (!isHost || !humanCtl(e) || !api.isConnected(pid) || E.some(o => o !== e && o.human)) return;
               if (s.drill && p?.kind === "exit") { toReady(); return; }
@@ -14848,7 +14863,9 @@ var require_halisaha = __commonJS({
               // kick-off sonrası eski yerden gelen iletileri yok say
               if (now < e.lock && hyp(x - e.lx, z - e.lz) > 3) return;
               e.lock = 0;
-              if (e.rcv === 0 || now - e.rcv > 4e3) { /* yeniden bağlandı / döndü: yapay zekâdan devral */ }
+              // Kontrol geri alındıktan sonra botun hazırladığı vuruş devam etmesin.
+              if (driven(e)) e.wind = null;
+              if (p.seen != null) e.seen = p.seen;
               F[0] = x; F[2] = z; HS.clampP(F);
               e.x = F[0]; e.z = F[2]; e.f = f; e.vx = clamp(vx, -12, 12); e.vz = clamp(vz, -12, 12);
               const fl = Number(d[5]) | 0;
@@ -15038,7 +15055,9 @@ var require_halisaha = __commonJS({
             }
             upd(true);
           },
-          playerLeft() {
+          playerLeft(id) {
+            const e = byId.get(id);
+            if (e) { e.rcv = 0; e.ack = 0; e.hw = null; }
             if (s.drill) { toReady(); return; }
             if (s.phase === "ready") buildTeams(); else rosterChanged();
             upd(true);

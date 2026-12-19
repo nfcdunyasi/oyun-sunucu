@@ -30,7 +30,7 @@ function match(size = 3, diff = 1, weather = 1, kickoff = false, setup = {}) {
   const room = game.create({
     players: () => (setup.ids || []).map(id => ({ id })), nickname: id => id,
     isConnected: id => setup.ids?.includes(id) || false, setTimer: f => { ready = f; },
-    clearTimer() {}, update() {}
+    clearTimer() {}, update() { setup.onUpdate?.(); }
   });
   room.start();
   for (const [k, v] of Object.entries({ size, diff, wx: weather, dur: 2 })) {
@@ -557,4 +557,63 @@ test("Antrenman sırasında katılan oyuncu normal lobiye döner", () => {
   assert.equal(room.view("guest").phase,"ready");
   assert.equal(room.view("guest").canTrain,false);
   assert.ok(room.view("guest").me>=0);
+});
+
+test("Yeniden bağlanınca eski hareket ve eski vuruş botun aldığı konumu değiştirmez", () => {
+  const {room, E, read, tick} = match(3,1,1,false,{ids:["host","guest"]});
+  const view = () => room.view("guest");
+  const send = (action,payload) => room.handle("guest",action,payload,{isHost:false});
+  const e = E[view().me];
+  const move = (v,x) => send("p",{rv:v.rv,rs:v.rs,seen:v.srv,d:[x,e.z,0,0,0,0]});
+  e.lock = 0;
+  move(view(),-3);
+  const old = view();
+  room.playerLeft("guest");
+  tick();
+  room.playerJoined("guest");
+  tick();
+  const live = view(), x = e.x;
+  assert.ok(live.T);
+  assert.equal(live.ctl,0);
+  assert.notEqual(live.rv,old.rv);
+  move(old,12);
+  assert.equal(e.x,x);
+  read().ownBy(e.i,live.srv);
+  send("k",{rv:old.rv,rs:old.rs,seen:old.srv,kd:"shot",g:old.B.id,s:[x,0.17,e.z,17,0,0,0]});
+  assert.equal(read().seg.own,e.i);
+  move(live,x+0.1);
+  assert.equal(view().ctl,1);
+  assert.equal(e.x,x+0.1);
+});
+
+test("Gecikmiş hareket yeni santrayı veya daha yeni bir konumu geri alamaz", () => {
+  const {room,E,tick} = match(3,1,1,false,{ids:["host"]});
+  const view = () => room.view("host");
+  const e = E[view().me];
+  const move = (v,x) => room.handle("host","p",{d:[x,0,0,0,0,0],rv:v.rv,rs:v.rs,seen:v.srv},{isHost:true});
+  e.lock = 0;
+  const first = view();
+  tick();
+  move(view(),3);
+  move(first,2);
+  move({...view(),rs:first.rs-1},8);
+  assert.equal(e.x,3);
+  const delayed = view();
+  for(let i=0;i<50;i++)tick();
+  move(delayed,6);
+  assert.equal(e.x,3);
+});
+
+test("Kaybolan maç sonucu tekrar istenince skor sabit kalır ve istekler sınırlanır", () => {
+  let updates = 0;
+  const {room,s,tick} = match(3,1,1,false,{ids:["host"],onUpdate(){ updates++; }});
+  s.sc = [3,1];
+  room.handle("host","end",{},{isHost:true});
+  const first = room.view("host");
+  assert.equal(first.phase,"final");
+  const count = updates;
+  for (let i=0;i<20;i++)room.handle("host","sync",{},{isHost:true});
+  assert.equal(updates,count+1);
+  assert.deepEqual(room.view("host").scoreboard,first.scoreboard);
+  assert.deepEqual(room.view("host").sc,[3,1]);
 });
