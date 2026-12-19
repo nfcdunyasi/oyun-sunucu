@@ -169,16 +169,19 @@ const section=(a,b)=>client.slice(client.indexOf(a),client.indexOf(b,client.inde
 // Keep one replica at the page boundary, drop its next packet, and resume a
 // second replica from scratch. Use the real game loop with a controlled clock.
 function checkEditRecovery(){
-  let now=8000,tick,pushes=0;
+  let now=8000,tick,fuse,pushes=0;
   const math=Object.assign(Object.create(Math),{random:()=>194813/2e9});
-  const sim=build(loadModule,stubShared,math,{now:()=>now},fn=>{tick=fn;return 1},()=>{});
+  const sim=build(loadModule,stubShared,math,{now:()=>now},fn=>{tick=fn;return 1},()=>{},
+    fn=>{fuse=fn;return 2},()=>{});
   const game=sim.create({...api,update(){pushes++}});
-  const Replica=Function('performance','clamp','Compass',shared+';return class extends Compass {'+
+  const Replica=Function('performance','clamp','Compass','pcol','esc',shared+';return class extends Compass {'+
     section('  signal(action) {','  showProgress() {')+
     section('  playing() {','  newWorld(v) {')+
+    section('  onEvents(v)','  onPhase(prev, v)')+
+    section('  volAt(x, y, z)','  tryTnt() {')+
     section('  stepPending(','  /* ---------- parçacıklar')+
     section('  setLocal(i, t)','  syncPlayers(v)')+'}')(
-    {now:()=>now},(v,lo,hi)=>Math.min(hi,Math.max(lo,v)),Compass);
+    {now:()=>now},(v,lo,hi)=>Math.min(hi,Math.max(lo,v)),Compass,String,String);
   try {
     game.start();
     const {seed,map}=game.view(1);
@@ -189,9 +192,11 @@ function checkEditRecovery(){
     function replica(id){
       const r=Object.assign(new Replica(),{seed,map,view:game.view(id),applied:0,prepared:true,requests:0,me:{x:0,y:20,z:0},
         wb:blocks.slice(),sites:oreIndex(blocks),pend:new Map(),evFirstEdits:true,
-        el:{ex:{style:{}},wrap:{classList:{toggle(){}}}},panel(){},renderBar(){},syncPlayers(){},onEvents(){},
+        el:{ex:{style:{}},wrap:{classList:{toggle(){}}},det:{style:{setProperty(){}}},ore:{},depth:{},bearing:{style:{}}},
+        time:10,evFirst:true,evSeen:0,cam:{yaw:0},fuses:[],booms:[],parts:[],sounds:[],
+        panel(){},renderBar(){},syncPlayers(){},feed(){},pulse(){},
         ctx:{serverNow:()=>now,sendQuiet(action,data){r.requests++;send(id,action,data)}},
-        snd:{play(){}},failure:{hidden:true},burst(){},markDirty(){},onBlur(){}});
+        snd:{play(name){r.sounds.push(name)}},failure:{hidden:true},burst(){},markDirty(){},onBlur(){}});
       r.receive=()=>{r.ctx.view=game.view(id);r.update(null,r.ctx);return r.view.es.length/2};
       return r;
     }
@@ -200,9 +205,7 @@ function checkEditRecovery(){
     // distant diamond just because the restored block is last in the set.
     {
       const r=replica(11),i=18*4096+7*64+5,other=i+2*4096+2*64;
-      Object.assign(r.el,{det:{style:{setProperty(){}}},ore:{},depth:{},bearing:{style:{}}});
       r.me={x:5.5,y:19,z:7.5};
-      r.cam={yaw:0};
       r.wb[i]=r.wb[other]=8;
       r.sites=new Set([i,other]);
       r.stepCompass(.25);
@@ -280,6 +283,75 @@ function checkEditRecovery(){
       assert.equal(game.view(1).e0,0,'missing or invalid offset requires full replay');
       assert.equal(game.view(1).e0,3000);
     }
+
+    // The rival replaces a contested diamond while the local dig is in flight.
+    const i=active.wb.findIndex((t,j)=>t===8 && active.wb[j+4096]===3);
+    assert(i>0);
+    const pos={x:i%64+.5,y:Math.floor(i/4096)+1,z:Math.floor(i/64)%64+.5};
+    const b=20+active.view.players[1].c;
+    for(const r of [active,returned])r.me={...pos,vy:0,ground:true};
+    returned.signalTarget={i};
+    returned.predictBlock(i,0);
+    returned.offline=true;
+    game.playerLeft(12);
+    dig(2,i);
+    send(2,'put',{i,b});
+    game.playerJoined(12);
+    send(12,'pos',pos);
+    send(12,'dig',{i,expected:8});
+    returned.receive();
+    returned.receive();
+    returned.stepCompass(.01);
+    assert.equal(returned.wb[i],b);
+    assert.notEqual(returned.signalTarget?.i,i);
+    assert.equal(returned.pend.size,0);
+    assert.equal(returned.view.players[1].s,2*PTS[8]);
+    assert.equal(returned.view.players[11].s,0);
+    active.receive();
+    const paused=replica(10);
+    game.playerJoined(10);
+    paused.receive();
+    paused.receive();
+
+    // One client returns during the fuse, the other gets both events in a
+    // single delta five seconds after the blast. Both must see the same world.
+    active.offline=returned.offline=true;
+    returned.sounds=[];
+    send(2,'dig',{i,expected:b});
+    send(2,'tnt',{i});
+    now+=800;
+    active.receive();
+    paused.receive();
+    assert.equal(paused.fuses.length,1);
+    paused.offline=true;
+    assert.equal(active.wb[i],33);
+    assert.equal(active.fuses.length,1);
+    assert.equal(active.fuses[0].t,active.time-.8);
+    now+=900;
+    fuse();
+    active.receive();
+    assert.equal(active.fuses.length,0);
+    assert.equal(active.booms.length,1);
+    assert(active.me.vy>0 && active.sounds.includes('boom'));
+    now+=5000;
+    returned.receive();
+    assert(returned.playing());
+    assert.deepEqual(returned.wb,active.wb);
+    assert.deepEqual(returned.view.players,active.view.players);
+    assert.equal(returned.me.vy,0);
+    assert.equal(returned.parts.length+returned.fuses.length+returned.booms.length,0);
+    assert(!returned.sounds.some(s=>['fuse','boom','place','break'].includes(s)));
+
+    // A hidden tab does not advance its animation clock. Evict the explosion
+    // from the 30-event log before it receives the updated world.
+    const coalBlocks=[...active.sites].filter(j=>active.wb[j]===17).slice(0,31);
+    for(const j of coalBlocks)dig(2,j);
+    paused.receive();
+    assert.equal(paused.view.ev.length,30);
+    assert(!paused.view.ev.some(e=>e[1]==='x'));
+    assert.equal(paused.wb[i],0);
+    assert.equal(paused.fuses.length,0);
+    console.log('PASS replacement, live fuse and expired blast on reconnect');
   } finally {game.dispose()}
 }
 checkEditRecovery();

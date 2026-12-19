@@ -332,6 +332,19 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - Hareket, kazma, doku, su, ışık, ses, kısa performans, 12 istemci ve 15 yeniden bağlantı testleri geçti. Mobil testlerde bazı ilk denemeler oda açılırken zaman aşımına uğradı. Tekrarda Chromium WebGL, Chromium CPU ve WebKit geçti. Fiziksel telefon ve hücresel ağ doğrulanmadı.
 - **Durum** V2 tamamlandı. Yalnızca regresyonları ve doğrulanmış eksikleri izle. Sonraki kontrolde bağlantı kesikken rakibin aynı madeni kazıp yerine blok koyduğu durumda geri dönen oyuncunun blok, pusula ve puanını sınamaya öncelik ver. Yayınlama yapma.
 
+### V2 sonrası kontrol — Kesintiden sonra eski dinamit patlaması
+
+`892e657` sürümünde rakip elması kazıp boşluğa dinamit koyduğunda, patlamadan beş saniye sonra bağlanan oyuncu o anda savruluyordu. Aynı konuma normal blok konduğunda blok, pusula ve puanlar doğruydu.
+
+- Sunucu fitil ve patlama zamanını bildiriyor. İstemci bağlantı geri gelirken 450 ms'lik görsel süresi dolmuş patlamanın sesini, parçacıklarını ve savurma etkisini atlıyor. Devam eden fitil kaldığı yerden yanıyor. Aynı pakette patlamış fitil yeniden başlamıyor. Tüm bloklar geldikten sonra son 30 olaydan düşmüş patlamaların ekranda kalan fitilleri de temizleniyor. Kesintisiz oyunda savurma ve puan kuralları korundu.
+- İki sürümde beş harita × 20 tohum (194813 + k × 17891231, k=0…19) ve aynı kazı konumları kullanıldı. Denetimli saatte geçmiş patlamadan savrulma 100/100'den 0/100'e, patlama parçacıkları 4.600'den sıfıra indi. 100/100 aktif fitil ve 100/100 anlık patlama çalıştı. İki sürümde de 100/100 normal blok korundu, pusula eski elması bıraktı ve elması çıkaran oyuncu 12, dönen oyuncu 0 puan aldı.
+- `mining.test.cjs` artık rakibin koyduğu bloğu, geciken kazıyı, fitilin 800. milisaniyesinde dönüşü, patlamadan beş saniye sonra gelen tek paketi ve arka planda 31 kömür kazısından sonra geçmişten düşen patlamayı denetliyor. 0, 220, 449, 450 ve 5.000 ms gecikmeli zincirleme ve yinelenen olaylar için 10 ek kontrol geçti.
+- Yerel iki oyunculu odada mobil tarayıcı emülasyonunda konum sabitlendi ve WebSocket kapatıldı. Önceki sürümle Chromium denemesinde (tohum 410088701, blok 4393) dönüşte dikey hız 9,04 oldu ve fitil ile patlama sesi çaldı. Düzeltmeden sonra Chromium (833436572, 4632) ve WebKit (1559655868, 4445) denemelerinde hız 0 kaldı, eski dinamit sessizdi. İki tarayıcıda da normal blokla tekrarlanan denemede skor 0–12, tur bitiş anı değişmedi.
+- Chromium WebGL testi iki kez oda kurulmadan zaman aşımına uğradı. Altışar denemede ilk HTML yüklenince adı giren test 2/6, başlangıç isteklerinin durmasını bekleyen test 6/6 oda açtı. Dört başarısız denemede ad kutusu boştu. Yalnız Blok Adası mobil testinin başlangıç beklemesi değişti. Ortak lobideki davranış ayrıca düzeltilmedi.
+- `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` ölçümleri iki sürümde aynıydı. 6.000 başlangıçta ortak hedef yok. 1.040/1.040 bot puan aldı. Harita sırasıyla standart 80'er botun ilk puan ortancaları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye ve toplamları 3.152 / 3.342 / 2.769 / 3.010 / 2.561 puan.
+- Hareket, darbe, doku, su, ses, ışık, kısa performans, 12 oyuncu ve 15 yeniden bağlantı testleri geçti. Mobil Chromium WebGL, Chromium CPU ve WebKit testleri geçti. Fiziksel telefon, gerçek hücresel ağ ve uzun süreli pil tüketimi doğrulanmadı.
+- **Durum** V2 tamamlandı. Yalnızca regresyonları ve doğrulanmış eksikleri izle. Sıradaki kontrolde tur değişimi sırasında bağlantısı kopan oyuncunun önceki adadan kalan etkilerini ve yeni turdaki ilk puanını denetle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

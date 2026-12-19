@@ -2220,15 +2220,6 @@ class Game {
       // Eksik dünyada hareket etme veya bağlantı dönünce eski vuruşu tamamlama.
       if (this.syncing()) this.onBlur();
     }
-    // Aynı görünümün yeniden çizilmesi bağlantının döndüğünü göstermez.
-    if (v!==prev) {
-      this.lastPacket=performance.now();
-      if (this.offline && !this.syncing()) {
-        // Tüm sayfalar geldi. applyEdits onaylananları zaten bekleyenlerden çıkardı.
-        this.offline=false;
-        if (v.phase==='play') this.stepPending(true);
-      }
-    }
     if (v.inv) this.inv = v.inv;
     if (this.X && v.tool!=null && this.pickLevel!==v.tool) {
       freeMesh(this.X,this.pick);
@@ -2237,6 +2228,17 @@ class Game {
     }
     if (v.players) this.syncPlayers(v);
     if (v.ev) this.onEvents(v);
+    // Önce kesinti sırasında biriken olayları işle. Önbellekteki görünüm bağlantıyı açmaz.
+    if (v!==prev) {
+      this.lastPacket=performance.now();
+      if (this.offline && !this.syncing()) {
+        // Tüm sayfalar geldi. applyEdits onaylananları zaten bekleyenlerden çıkardı.
+        // Patlama son 30 olaydan düşmüşse arka planda donan fitili de temizle.
+        if (this.fuses.length) this.fuses = this.fuses.filter(f => this.wb[f.i] === 33);
+        this.offline=false;
+        if (v.phase==='play') this.stepPending(true);
+      }
+    }
     if (!prev || prev.phase !== v.phase) this.onPhase(prev, v);
     this.panel();
     this.renderBar();
@@ -2344,7 +2346,7 @@ class Game {
       if (old !== t) {
         this.setLocal(i, t);
         // başkasının kazdığı/koyduğu blok: parçacık + ses (uzaklığa göre)
-        if (!pd && !this.evFirstEdits && n<=130) {
+        if (!pd && !this.offline && !this.evFirstEdits && n<=130) {
           const x = i % W, z = Math.floor(i / W) % D, y = Math.floor(i / (W * D));
           const dist = this.me ? Math.hypot(x + 0.5 - this.me.x, y + 0.5 - this.me.y, z + 0.5 - this.me.z) : 99;
           const vol = clamp(1 - dist / 22, 0, 1) * 0.7;
@@ -2504,11 +2506,20 @@ class Game {
         const who = v.players[e[2]];
         if (e[2] === v.me) { this.pop(e[3] === 2 ? '💎 Elmas kazma!' : '⚒️ Demir kazma!', e[3] === 2 ? 'gem' : ''); this.hint('Kazman gelişti: artık daha hızlı kazıyorsun', 3600); this.snd.play('chest'); }
         else if (who) this.feed(`<b style="color:${pcol(who.c)}">${esc(who.n)}<\/b> ${e[3] === 2 ? 'elmas' : 'demir'} kazmaya geçti`);
-      } else if (e[1] === 'f') {
-        const i = e[3], x = i % W, z = Math.floor(i / W) % D, y = Math.floor(i / (W * D));
-        this.fuses.push({ x, y, z, t: this.time });
+      } else if (e[1] === 'f' || e[1] === 'x') {
+        // Olay geçmişi bağlantı dönünce tekrar gelir. Sönmüş dinamit oyuncuyu savurmasın.
+        const i = e[3], age = e[4] == null ? 0 : Math.max(0, this.ctx.serverNow() - e[4]);
+        if (e[1] === 'x') {
+          this.fuses = this.fuses.filter(f => f.i !== i);
+          if (!this.offline || age < 450) this.explode(i);
+          continue;
+        }
+        // Zincirleme patlama 1,7 saniyelik fitil süresinden önce de gerçekleşebilir.
+        if (age >= 1700 || v.ev.some(a => a[0] > e[0] && a[1] === 'x' && a[3] === i)) continue;
+        const x = i % W, z = Math.floor(i / W) % D, y = Math.floor(i / (W * D));
+        this.fuses.push({ i, x, y, z, t: this.time - age / 1000 });
         this.snd.play('fuse', 'stone', this.volAt(x, y, z));
-      } else if (e[1] === 'x') this.explode(e[3]);
+      }
     }
     // Tüm puanları göster, aynı anda yalnız en değerli buluntuyu seslendir.
     if (reward) {
@@ -2543,7 +2554,6 @@ class Game {
   }
   explode(i) {
     const x = i % W, z = Math.floor(i / W) % D, y = Math.floor(i / (W * D));
-    this.fuses = this.fuses.filter((f) => !(f.x === x && f.y === y && f.z === z));
     const vol = this.volAt(x, y, z);
     this.snd.play('boom', 'stone', vol);
     for (let k = 0; k < 46 && this.parts.length < 300; k++) {

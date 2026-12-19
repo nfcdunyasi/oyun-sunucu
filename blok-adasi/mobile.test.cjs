@@ -28,7 +28,8 @@ async function run(){
   const waitLoaded=()=>page.waitForFunction(()=>window.__BA._dbg().G?.view?.loaded);
   const close=()=>tap('[aria-label="Kapat"]');
   try {
-    await page.goto(url,{waitUntil:'domcontentloaded'});
+    // The lobby can replace the nickname input during its initial connection.
+    await page.goto(url,{waitUntil:'networkidle'});
     await page.fill('#nick','Kaya');
     await page.locator('[data-act="create"]').waitFor({state:"visible"});
     await page.locator('[data-act="create"]').click({force:true});

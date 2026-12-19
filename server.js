@@ -10495,7 +10495,7 @@ var require_blokAdasi = __commonJS({
           for (const [, q] of P) if (Math.abs(q.x - (x + 0.5)) < 0.8 && Math.abs(q.z - (z + 0.5)) < 0.8 && q.y < y + 0.98 && q.y + 1.75 > y) return false;
           setB(i, 33);
           p.tnt -= 1;
-          ev("f", idxOf.get(pid), i);
+          ev("f", idxOf.get(pid), i, Date.now());
           const w0 = world;
           const h = setTimeout(() => { fuses.delete(h); try { if (world === w0 && s.phase === "play") boom(pid, i); } catch (e) { console.error("[blok]", e); } }, 1700);
           fuses.add(h);
@@ -10524,7 +10524,7 @@ var require_blokAdasi = __commonJS({
             if (x < 0 || z < 0 || x >= W || z >= D || y < 1 || y > SEA) continue;
             if (world.b[I(x, y, z)] === 0 && [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]].some(([a, b, c]) => at(x + a, y + b, z + c) === 10)) setB(I(x, y, z), 10);
           }
-          ev("x", idxOf.get(pid), i);
+          ev("x", idxOf.get(pid), i, Date.now());
           lastPush = 0;
         }
         function dig(pid, i, bot) {
