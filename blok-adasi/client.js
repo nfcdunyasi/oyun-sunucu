@@ -2170,6 +2170,20 @@ class Game {
     this.onOnline=()=>{this.ackAt=0; if(this.view?.phase==='play') this.signal('sync');};
     window.addEventListener('offline', this.onOffline);
     window.addEventListener('online', this.onOnline);
+    // Oda bağlantısı tek başına koparsa tarayıcı offline olayı göndermiyor.
+    // Oyun bağlamı soketi paylaşmadığı için yalnız yeni kopma bildirimlerini izle.
+    const notices=document.getElementById('toasts');
+    if (notices) {
+      this.disconnectObserver=new MutationObserver(records=>{
+        for (const record of records) for (const node of record.addedNodes) {
+          if (node.textContent==='Bağlantı koptu, tekrar bağlanıyor…') {
+            this.onOffline();
+            return;
+          }
+        }
+      });
+      this.disconnectObserver.observe(notices,{childList:true});
+    }
     this.net=document.createElement('div');
     this.net.className='ba-net';
     this.net.setAttribute('role','status');
@@ -2199,8 +2213,11 @@ class Game {
     if (!v) return;
     this.el.ex.style.display = ctx.isHost ? '' : 'none';
     this.el.wrap.classList.toggle('play', v.phase === 'play');
-    this.lastPacket=performance.now();
-    this.offline=false;
+    // Aynı görünümün yeniden çizilmesi bağlantının döndüğünü göstermez.
+    if (v!==prev) {
+      this.lastPacket=performance.now();
+      this.offline=false;
+    }
     if (v.seed && (v.seed !== this.seed || (v.map | 0) !== (this.map | 0)) && v.phase !== 'final') this.newWorld(v);
     if (v.es && this.wb) {
       this.applyEdits(v);
@@ -3753,6 +3770,7 @@ class Game {
     window.removeEventListener('resize', this.onResize);
     window.removeEventListener('offline', this.onOffline);
     window.removeEventListener('online', this.onOnline);
+    this.disconnectObserver?.disconnect();
     clearTimeout(this.hintT);
   }
 }

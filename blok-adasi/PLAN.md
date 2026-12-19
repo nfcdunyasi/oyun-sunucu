@@ -310,6 +310,17 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - Hareket, kazma, doku, ışık, su, ses, kısa performans, 12 istemci, 15 yeniden bağlantı ve mobil testler geçti. Chromium'da WebGL ve CPU, WebKit'te WebGL denendi. Ağ süreleri simüle edildi. Fiziksel telefon ve hücresel ağ doğrulanmadı.
 - **Durum** V2 tamamlandı. Sonraki kontrolde yalnızca regresyonları ve doğrulanmış eksikleri izle. Bağlantı kesildiğinde basılı kalan kazının, yeniden bağlantıda parmak kaldırılmadan ilerleyip ilerlemediğini kontrol et. Yayınlama yapma.
 
+### V2 sonrası kontrol — Kısa bağlantı kesintisinde basılı kalan kazma
+
+`8105f2d` sürümünde tarayıcı çevrimiçi kalırken yalnızca oda bağlantısı koparsa basılı kazma, 5,5 saniyelik bekleme eşiğine ulaşmadan geri dönen bağlantıda çalışmayı sürdürüyordu. Ekranın aynı verilerle yeniden çizilmesi de son paket zamanını yeniliyordu.
+
+- Oyun artık odanın bağlantı kesildi uyarısı geldiğinde basılı kontrolleri bırakıyor, kazı ilerlemesini sıfırlıyor ve yeni oyun verisini bekliyor. Eski görünüm tekrar çizilirse bekleme sürüyor. Yeni dokunuşla tekrar kazılabiliyor. Sunucu ve puan kuralları değişmedi.
+- Mobil Chromium'da aynı odada her iki sürümle aynı açık cevherin üstüne yerleşildi. Kazı %10'u geçince WebSocket kapatıldı. Parmak basılıyken yeniden bağlantıdan 1,8 saniye sonrasına kadar gözlem yapıldı. Harita sırasıyla tohumlar 272867054 / 1726444093 / 745421716 / 560314095 / 875434865, blok numaraları 7195 / 5217 / 6383 / 13736 / 6581. Basılı kalan kazma 5/5 → 0/5, sunucudaki blok değişikliği 5 → 0. Yeni basış olmadan kazanılan puanlar 12 / 12 / 0 / 12 / 7 iken hepsi sıfıra indi. Kopma süreleri gerçek yerel yeniden bağlanma süresine göre değişti.
+- Beş ayrı tohumda bağlantı döndükten sonra yeni dokunuşla 12 / 12 / 7 / 12 / 12 puan alındı. Tur bitiş zamanı değişmedi. `mobile.test.cjs` eski sürümde kopmanın algılanmadığını yakaladı. Yeni kontrol mobil Chromium'da WebGL ve CPU, WebKit'te WebGL ile geçti. Aynı görünümü yeniden çizme, önceki parmağı kaldırma ve yeni basış da sınandı.
+- `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` sonuçları önceki sürümle aynı. 6.000 başlangıçta ortak ilk hedef yok. 1.040/1.040 bot puan aldı. Standart 80'er botun ilk puan ortancaları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye, toplam puanları 3.152 / 3.342 / 2.769 / 3.010 / 2.561. Hareket, kazma, doku, su, ışık, ses, kısa performans, 12 istemci ve 15 yeniden bağlantı testleri geçti.
+- **Sınır** Oyun doğrudan soket olayı almıyor. Kısa kopmayı algılamak için yalnızca odanın mevcut bildirimini okuyor. Bildirim metni veya konumu değişirse bu kontrol yeniden sınanmalı. Tarayıcının çevrimdışı olayı ve paket zaman aşımı korunuyor. Fiziksel telefon ve hücresel ağ denenmedi.
+- **Durum** V2 tamamlandı. Sonraki kontrolde yalnızca regresyonları ve doğrulanmış eksikleri izle. Kazı isteği gönderildikten sonra sunucu yanıtı gelmeden bağlantı kesilirse blok, pusula ve puanın yeniden bağlantıda tutarlı kaldığını denetle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

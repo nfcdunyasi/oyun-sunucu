@@ -11,6 +11,10 @@ async function run(){
     args:cpu?['--disable-webgl']:['--enable-unsafe-swiftshader','--use-angle=swiftshader']
   });
   const page=await browser.newPage({viewport:{width:844,height:390},isMobile:true,hasTouch:true});
+  let transport;
+  await page.routeWebSocket(/\/socket\.io\//,socket=>{
+    transport={socket,peer:socket.connectToServer()};
+  });
   const errors=[];
   page.setDefaultTimeout(18000);
   page.on('pageerror',e=>errors.push(e.message));
@@ -437,6 +441,38 @@ async function run(){
     });
     assert.deepEqual(recovered,{gap:[false,8,false],offset:1,count:1,block:0,playing:true,points:13});
     console.log('PASS missing diamond delta, sync and resumed play');
+    // Lose only the game connection. The browser stays online and the finger stays down.
+    const before=await page.evaluate(()=>{
+      const g=window.__BA._dbg().G;
+      g.cam.pitch=-1.56;
+      const button=g.el.btns.querySelector('[data-b="dig"]');
+      button.dispatchEvent(new PointerEvent('pointerdown',{pointerId:92,pointerType:'touch'}));
+      return [g.seed,g.view.endsAt,g.view.players[g.view.me].s];
+    });
+    await page.waitForFunction(()=>window.__BA._dbg().G.digT>0);
+    const {socket,peer}=transport;
+    await socket.close({code:1001});
+    await peer.close();
+    await page.waitForFunction(()=>window.__BA._dbg().G.offline,null,{timeout:4000});
+    assert.deepEqual(await page.evaluate(()=>{
+      const g=window.__BA._dbg().G;
+      g.update(null,g.ctx); // Repainting the cached view is not a new packet.
+      return [navigator.onLine,g.playing(),g.digging,g.digT,!!g.el.btns.querySelector('[data-pointer]')];
+    }),[true,false,false,0,false]);
+    await page.waitForFunction(()=>window.__BA._dbg().G?.playing());
+    assert.notEqual(transport.socket,socket);
+    const resumed=await page.evaluate(()=>{
+      const g=window.__BA._dbg().G,button=g.el.btns.querySelector('[data-b="dig"]');
+      const press=(type,id)=>button.dispatchEvent(new PointerEvent(type,{pointerId:id,pointerType:'touch'}));
+      const state=[g.seed,g.view.endsAt,g.view.players[g.view.me].s,g.digging,g.digT];
+      press('pointerup',92);
+      press('pointerdown',93);
+      state.push(g.digging);
+      press('pointercancel',93);
+      return state;
+    });
+    assert.deepEqual(resumed,[...before,false,0,true]);
+    console.log('PASS socket loss cancels mining until a fresh press');
     if(renderer && !safari){
       await page.evaluate(()=>window.__BA._dbg().G.X.gl.getExtension('WEBGL_lose_context').loseContext());
       await page.waitForFunction(()=>!!window.__BA._dbg().G.cpu && window.__BA._dbg().G.playing());
