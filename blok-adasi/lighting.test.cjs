@@ -20,7 +20,7 @@ async function run(){
         visible:[],hit:null,fov:1,time:0,shake:0});
       const gl=g.X?.gl;
       const index=(y,z)=>(y*64+z)*64+4;
-      const clips=[],tones=[];
+      const clips=[],tones=[],canopy=[];
       function render(type,covered,distance=4.5,side){
         g.me.z=g.cam.ez=7-distance;
         if(side==='x') Object.assign(g.cam,{ex:5+distance,ez:7.5,tz:7.5});
@@ -42,6 +42,7 @@ async function run(){
           for(let c=0;c<3;c++)sum[c]+=pixels[i+c];
           values.push(Math.max(pixels[i],pixels[i+1],pixels[i+2]));
         }
+        if(type===6)canopy.push(sum.map(v=>Math.round(v/values.length)));
         if(covered && distance===4.5 && type!==3){
           clips.push(+((values.filter(v=>v===255).length/values.length).toFixed(3)));
           tones.push(sum.map(v=>Math.round(v/values.length)));
@@ -49,6 +50,8 @@ async function run(){
         values.sort((a,b)=>a-b);
         return [values[0],values[values.length>>1],values.at(-1)];
       }
+      for(g.map=0;g.map<5;g.map++)render(6,false);
+      g.map=0;
       const surface=render(3,false);
       // Same stone, same camera. A floor touches the bottom of the exposed face.
       g.wb[index(17,6)]=3;
@@ -131,11 +134,14 @@ async function run(){
       for(let i=0;i<30;i++)g.ambient(1/60);
       const sparks=g.amb.length;
       g.reduced=true;g.ambient(.05);
-      return {clips,tones,reflection,gl:!!gl,surface,contact,restored,sunX,sunZ,cave,near,far,adaptation,open,pools,snow,reduced,underground,
+      return {canopy,clips,tones,reflection,gl:!!gl,surface,contact,restored,sunX,sunZ,cave,near,far,adaptation,open,pools,snow,reduced,underground,
         reopened,sparks,reducedSparks:g.amb.length};
     },Number(process.env.LIGHT_LEVEL||1));
     console.log(JSON.stringify(result));
     assert.equal(result.gl,!cpu);
+    const [grove,palm,pine,ash,tropical]=result.canopy;
+    assert(palm[0]>grove[0]+15 && pine[2]>grove[2]+15);
+    assert(ash[0]>ash[1] && tropical[2]>grove[2]+10);
     assert(result.clips.every(r=>r<.01),'clipped ore highlights');
     const [coal,iron,gold,emerald,diamond]=result.tones;
     assert(coal[2]>coal[0] && iron[0]>iron[1] && gold[1]>iron[1]);

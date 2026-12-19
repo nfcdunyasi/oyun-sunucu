@@ -432,6 +432,12 @@ function findSignal(blocks,sites,p,previous,surface=true) {
   return best;
 }
 
+function compassTarget(game,previous) {
+  const {me,map,hgt,wb,sites}=game;
+  const column=Math.floor(me.z)*W+Math.floor(me.x);
+  return findSignal(wb,sites,me,previous,map===3 && me.y>=hgt[column]+1);
+}
+
 function bearing(dx,dz,yaw) {
   // Sağ vektörü (-cos(yaw), sin(yaw)). Ok yukarı baktığında ileri yürü.
   return Math.atan2(-dx*Math.cos(yaw)+dz*Math.sin(yaw),
@@ -707,8 +713,9 @@ function styleBA() {
 }
 
 /* ============================ doku atlası (16 piksellik karolar, 8×8) ============================ */
-const T = { grassTop: 0, grassSide: 1, dirt: 2, stone: 3, sand: 4, logSide: 5, logTop: 6, leaves: 7, gold: 8, gem: 9, bedrock: 10, water: 11, rose: 12, daisy: 13, tall: 14, chestSide: 15, chestTop: 16, chestFront: 17, brick: 18, planks: 19, color0: 20, crack0: 32, white: 42, coal: 43, iron: 44, emer: 45, tnt: 46, tntTop: 47, snowTop: 48, snowSide: 49, ice: 50, sandstone: 51, sandstoneTop: 52, cactus: 53, cactusTop: 54, magma: 55, obsidian: 56, basalt: 57, basaltTop: 58 };
-const FACE_T = (t, f) => {
+const T = { grassTop: 0, grassSide: 1, dirt: 2, stone: 3, sand: 4, logSide: 5, logTop: 6, leaves: 7, gold: 8, gem: 9, bedrock: 10, water: 11, rose: 12, daisy: 13, tall: 14, chestSide: 15, chestTop: 16, chestFront: 17, brick: 18, planks: 19, color0: 20, crack0: 32, white: 42, coal: 43, iron: 44, emer: 45, tnt: 46, tntTop: 47, snowTop: 48, snowSide: 49, ice: 50, sandstone: 51, sandstoneTop: 52, cactus: 53, cactusTop: 54, magma: 55, obsidian: 56, basalt: 57, basaltTop: 58, palm: 59, pine: 60, ashLeaves: 61, tropical: 62 };
+const CANOPY = [T.leaves, T.palm, T.pine, T.ashLeaves, T.tropical];
+const FACE_T = (t, f, map = 0) => {
   // yüz sırası: 0 +x, 1 -x, 2 +y, 3 -y, 4 +z, 5 -z
   switch (t) {
     case 1: return f === 2 ? T.grassTop : f === 3 ? T.dirt : T.grassSide;
@@ -716,7 +723,7 @@ const FACE_T = (t, f) => {
     case 3: return T.stone;
     case 4: return T.sand;
     case 5: return f === 2 || f === 3 ? T.logTop : T.logSide;
-    case 6: return T.leaves;
+    case 6: return CANOPY[map] ?? T.leaves;
     case 7: return T.gold;
     case 8: return T.gem;
     case 9: return T.bedrock;
@@ -785,7 +792,31 @@ function drawAtlas() {
   tile(T.sand, (x, y, r) => { let c = vary([222, 208, 160], r, 18); if (r < 0.08) c = [200, 186, 140]; if (r > 0.95) c = [238, 228, 190]; return c; });
   tile(T.logSide, (x, y, r) => { const s = (x % 4 === 0 || (x + (y >> 2)) % 7 === 0); let c = s ? [80, 58, 36] : [112, 84, 52]; return vary(c, r, 16); });
   tile(T.logTop, (x, y, r) => { const dd = Math.hypot(x - 7.5, y - 7.5); if (dd > 6.6) return vary([96, 70, 42], r, 14); return vary(Math.floor(dd) % 2 ? [186, 146, 96] : [166, 126, 80], r, 10); });
-  tile(T.leaves, (x, y, r, r2) => { if (r < 0.065) return [0, 0, 0, 0]; let c = vary([52, 145, 68], r, 40); if (r2 < 0.25) c = mul(c, 0.78); return c; });
+  // Aynı boşluk maskesiyle her haritanın bitki örtüsünü tek atlasta tut.
+  for (const kind of CANOPY) tile(kind, (x,y,r,r2) => {
+    if (hsh(x,y,T.leaves*7+3)<.065) return [0,0,0,0];
+    const u=(x+4*((y>>3)&1))%8, v=y%8;
+    const edge=Math.min(u,7-u);
+    let c;
+    if (kind===T.palm) {
+      // Ortadaki açık damardan ayrılan eğik palmiye yaprakları.
+      const rib=(y+edge)%4;
+      c=edge===3 ? [182,181,73] : rib===0 ? [68,103,39] : rib===1 ? [154,178,56] : [112,148,43];
+    } else if (kind===T.pine) {
+      const tip=(v+edge)%8;
+      c=tip<2 ? (tip===0 ? [213,240,250] : [143,196,210]) : tip<5 ? [33,87,91] : [55,128,119];
+    } else if (kind===T.ashLeaves) {
+      const rim=(v+Math.floor(u/2))%4;
+      c=rim===0 ? [71,53,51] : rim===1 && r2>.42 ? [201,113,46] : [128,75,49];
+    } else if (kind===T.tropical) {
+      const vein=(v+Math.abs(x-7))%8;
+      c=vein===0 ? [93,191,102] : vein<4 ? [19,142,100] : [16,99,78];
+    } else {
+      const tuft=(v+Math.floor(edge/2))%4;
+      c=tuft===0 ? [112,183,69] : tuft===3 ? [37,104,51] : [65,150,55];
+    }
+    return vary(c,r,24+20*r2);
+  });
   // Her cevherin ayrı silueti var. Geniş yüzey ve açık üst kenar uzak örneklerde de kalır.
   const ore = (base, light, clusters) => (x,y,r,r2) => {
     for (const [cx,cy,w,h] of clusters) {
@@ -818,9 +849,18 @@ function drawAtlas() {
   tile(T.daisy, flower([255, 214, 52], [228, 120, 30]));
   tile(T.tall, (x, y, r) => { const bl = [[2, 6, -1], [5, 3, 0], [8, 1, 1], [11, 4, 0], [13, 7, 1]]; for (const [bx, top, lean] of bl) { const xx = bx + Math.round(((15 - y) / 15) * lean * 1.5); if (y >= top && x === xx) return vary([70, 160, 54], r, 36); } return [0, 0, 0, 0]; });
   const plank = (x, y, r) => { const row = y >> 2; const edge = y % 4 === 3 || (x + row * 5) % 16 === 0; return vary(edge ? [112, 76, 40] : [168, 118, 64], r, 18); };
-  tile(T.chestSide, (x, y, r) => (x === 0 || x === 15 || y === 0 || y === 15 ? [84, 54, 26] : plank(x, y, r)));
-  tile(T.chestTop, (x, y, r) => (x === 0 || x === 15 || y === 0 || y === 15 || y === 7 ? [84, 54, 26] : plank(x, y, r)));
-  tile(T.chestFront, (x, y, r) => { if (x >= 6 && x <= 9 && y >= 5 && y <= 10) return x === 6 || x === 9 || y === 5 || y === 10 ? [150, 110, 20] : [252, 210, 70]; return x === 0 || x === 15 || y === 0 || y === 15 || y === 6 ? [84, 54, 26] : plank(x, y, r); });
+  // Batıktaki düz tahtalar arasından yan ve üst yüzleri de seçilebilsin.
+  for (const side of [T.chestSide,T.chestTop,T.chestFront]) tile(side,(x,y,r)=>{
+    const edge=Math.min(x,15-x);
+    if (side===T.chestFront && edge>=6 && y>=5 && y<=10)
+      return edge===6 || y===5 || y===10 ? [116,72,23] : [252,210,70];
+    if (!edge || !y || y===15 || (side!==T.chestTop && y===6)) return [74,44,28];
+    if (edge===2 || edge===3) {
+      if (y===2 || y===13) return [255,230,138];
+      return vary(edge===2 ? [226,170,68] : [123,79,32],r,12);
+    }
+    return plank(x,y,r);
+  });
   tile(T.brick, (x, y, r) => { const row = y >> 2, off = row % 2 ? 4 : 0; return y % 4 === 3 || (x + off) % 8 === 7 ? vary([206, 196, 182], r, 10) : vary([176, 76, 58], r, 26); });
   tile(T.planks, plank);
   for (let c = 0; c < 12; c++) {
@@ -1070,7 +1110,7 @@ function magLight(wb) {
   }
   return L;
 }
-function meshChunk(wb, cx, cz) {
+function meshChunk(wb, cx, cz, map = 0) {
   const op = [], wa = [], pl = [];
   const get = (x, y, z) => (x < 0 || z < 0 || x >= W || z >= D || y >= H ? 0 : y < 0 ? 9 : wb[I(x, y, z)]);
   const occ = (x, y, z) => (isCube(get(x, y, z)) ? 1 : 0);
@@ -1093,7 +1133,7 @@ function meshChunk(wb, cx, cz) {
         const nt = get(nx, ny, nz);
         if (hides(nt) || (t === 6 && nt === 6)) continue;
         if (f === 3 && y === 0) continue;
-        const uv = UV(FACE_T(t, f));
+        const uv = UV(FACE_T(t, f, map));
         const ao = [0, 0, 0, 0];
         for (let k = 0; k < 4; k++) {
           const q = F.c[k];
@@ -1642,7 +1682,7 @@ class Game {
           const block = x>=0 && z>=0 && x<W && z<D && y<H ? this.wb[I(x,y,z)] : y<=SEA ? 10 : 0;
           if (block === 10) water = Math.min(water,t);
           else if (block) {
-            const tile = FACE_T(block,face);
+            const tile = FACE_T(block,face,this.map);
             const U = ((Math.floor(16*(face<2?c.ez+d*t:c.ex+a*t)))&15);
             const V = ((Math.floor(16*(face===2||face===3?c.ez+d*t:-c.ey-b*t)))&15);
             const k = 4*((tile&7)*16+U+((tile>>3)*16+V)*128);
@@ -1775,8 +1815,9 @@ class Game {
     if (this.wb) this.remeshAll();
   }
   cube(t) {
-    if (!this.cubes[t]) this.cubes[t] = voxBuf(this.X, cubeArr((f) => FACE_T(t, f), 1));
-    return this.cubes[t];
+    const key = t === 6 ? 'leaves' + this.map : t;
+    if (!this.cubes[key]) this.cubes[key] = voxBuf(this.X, cubeArr((f) => FACE_T(t, f, this.map), 1));
+    return this.cubes[key];
   }
   char(ci) {
     if (!this.chars[ci]) {
@@ -2102,7 +2143,7 @@ class Game {
       this.dirty.delete(k);
       const cx = k % NCX, cz = Math.floor(k / NCX);
       this.shadowDirty=true;
-      const m = meshChunk(this.wb, cx, cz);
+      const m = meshChunk(this.wb, cx, cz, this.map);
       const old = this.chunks[k];
       if (old) ['op', 'wa', 'pl'].forEach((q) => voxFree(this.X, old[q]));
       this.chunks[k] = { x:(cx+.5)*CH,z:(cz+.5)*CH, op: voxBuf(this.X, m.op), wa: voxBuf(this.X, m.wa), pl: voxBuf(this.X, m.pl) };
@@ -2169,22 +2210,39 @@ class Game {
     if (v.me >= 0 && !this.me && this.wb && ps[v.me]) {
       const s = ps[v.me];
       this.me = { x: s[0], y: s[1], z: s[2], vx: 0, vy: 0, vz: 0, ground: false, water: false, ph: 0, sw: 0, placeT: 0 };
-      this.cam.cur=null; this.cam.yaw = s[3];
-      // Doğuş noktasında bir ağacın gövdesine bakmak yerine açık bir yön seç.
-      let best=-Infinity;
-      for (let n=0;n<16;n++) {
-        const yaw=s[3]+n*Math.PI/8, dx=Math.sin(yaw),dz=Math.cos(yaw);
-        let score=0;
-        for(let d=1;d<=7;d++){
-          const x=Math.floor(s[0]+dx*d),z=Math.floor(s[2]+dz*d);
-          if (isSolid(this.blk(x,Math.floor(s[1]+1),z))) break;
-          score+=1;
-          if(this.blk(x,Math.floor(s[1])-1,z)===1) score+=.2;
-        }
-        if(score>best) {best=score;this.cam.yaw=yaw;}
-      }
+      this.cam.cur=null;
+      this.cam.yaw=this.spawnYaw(s[3]);
       this.cam.pitch = -0.42;
     }
+  }
+  // Yalnız doğuşta, ilk pusula yönüne yakın bir saniyelik yürüyüş alanı ara.
+  spawnYaw(fallback) {
+    const p=this.me, target=compassTarget(this,null);
+    const aim=target && !target.aligned;
+    const start=aim ? Math.atan2(target.dx,target.dz) : fallback;
+    let best=-Infinity, heading=start;
+    for (let n=0;n<32;n++) {
+      const yaw=start+n*Math.PI/16, dx=Math.sin(yaw), dz=Math.cos(yaw);
+      let score=aim ? 2.5*Math.cos(yaw-start) : 0;
+      let feet=Math.floor(p.y);
+      for(let d=.5;d<=4.5;d+=.5){
+        const px=p.x+dx*d, pz=p.z+dz*d, x=Math.floor(px), z=Math.floor(pz);
+        const level=feet;
+        if (this.hitsAt(px,feet,pz)) {
+          // Art arda iki sıçrama isteyen yamaçta ilk adım yavaşlar.
+          if (this.hitsAt(px,feet+1,pz) || (d<=2.5 && feet>=p.y+1)) break;
+          feet++;
+        } else if (!this.hitsAt(px,feet-1,pz)) feet--;
+        // Kenarda gövde hâlâ yukarıdaki bloğa basabilir.
+        const floor=isSolid(this.blk(x,feet-1,z)) ? feet-1 : feet-2;
+        const base=this.blk(x,floor,z);
+        if (!isSolid(base) || base===38 || this.blk(x,floor+1,z)===10) break;
+        if (feet>level) score--;
+        score+=d<=2 ? 2 : 1;
+      }
+      if (score>best) { best=score; heading=yaw; }
+    }
+    return heading;
   }
   onEvents(v) {
     for (const e of v.ev) {
@@ -2285,9 +2343,7 @@ class Game {
       el.className='ba-det';
       return;
     }
-    const column=Math.floor(this.me.z)*W+Math.floor(this.me.x);
-    const surface=this.map===3 && this.me.y>=this.hgt[column]+1;
-    const target=findSignal(this.wb,this.sites,this.me,this.signalTarget?.i,surface);
+    const target=compassTarget(this,this.signalTarget?.i);
     this.signalTarget=target;
     if (!target) {
       el.className='ba-det on quiet';
@@ -2362,7 +2418,7 @@ class Game {
     this.barKey = key;
     if (!this.atlasUrl) { try { this.atlasUrl = (this.atlasCv || (this.atlasCv = drawAtlas())).toDataURL(); } catch { this.atlasUrl = ''; } }
     this.el.bar.innerHTML = HOT.map((_, k) => {
-      const t = this.slotT(k), n = inv[t] || 0, tl = FACE_T(t, 4);
+      const t = this.slotT(k), n = inv[t] || 0, tl = FACE_T(t, 4, this.map);
       const px = (tl % 8) * (100 / 7), py = Math.floor(tl / 8) * (100 / 7);
       return `<div class="ba-slot ${k === this.sel ? 'on' : ''} ${n ? '' : 'no'}" data-k="${k}" title="${esc(t >= 20 && t<=31 ? 'Renkli blok' : NAME[t] || '')}"><div class="ic" style="background-image:url(${this.atlasUrl});background-position:${px}% ${py}%"><\/div><b>${n}<\/b><\/div>`;
     }).join('');

@@ -10,8 +10,8 @@ V2 öncesindeki son sürüm `4d98ea1`. V1 kayıtları aşağıda geçmiş testle
 4. **Tamamlandı.** Gelişmiş ışık ve gölgeler. Doğal güneş, blok birleşimlerinde derinlik, mobilde akıcı, yüksek kaliteli aydınlatma.
 5. **Tamamlandı.** Su, gökyüzü, bulutlar ve atmosfer. Performans bütçesi içinde yansıma ve derinlik.
 6. **Tamamlandı.** Mağaralar ve madenlerin görsel kalitesi. Karanlıkta yön ve tür okunabilirliği, parıltı ve kontrast.
-7. **Sırada.** Beş haritanın çevresel detayları. Kimliği ve rotaları güçlendir, kazılabilir alanı koru.
-8. Mobil arayüz ve oyun menüsü. Küçük ekranlarda görüş alanı, düğmeler, envanter, pusula, harita seçimi, ayarlar ve oyun sonu ekranı.
+7. **Tamamlandı.** Beş haritanın çevresel detayları. Kimliği ve rotaları güçlendir, kazılabilir alanı koru.
+8. **Sırada.** Mobil arayüz ve oyun menüsü. Küçük ekranlarda görüş alanı, düğmeler, envanter, pusula, harita seçimi, ayarlar ve oyun sonu ekranı.
 9. Kamera, hareket ve dokunma hissi. Çoklu dokunma, gecikme, ekran kayması ve istemsiz yakınlaştırma.
 10. Ses efektleri ve ortam sesleri. Malzeme, darbe, yankı, ortam dengesi.
 11. Performans, pil ve bellek. Otomatik kalite, uzun tur testleri, orta ve üst cihazlarda 60 FPS, düşük donanımda kararlı 30 FPS hedefi.
@@ -89,7 +89,16 @@ Parlama artık cevher pikselinin parlaklığına göre ayarlanıyor. Yüksek ve 
 - `2eb77cd` ile aynı 4,5 blok mesafeli mağara sahnesinde Chromium düşük WebGL ayarında bir renk kanalı 255'e ulaşan piksel oranı demir, altın, zümrüt ve elmasta sırasıyla %12,3 / %24,6 / %8 / %28,7 iken hepsinde sıfıra indi. Kömürün en parlak kanalı 165 → 179, taş 84 → 84 oldu. Bu ölçüm yalnızca test sahnesine ait.
 - `lighting.test.cjs` Chromium'da WebGL kapalı ve açık, ayrıca `LIGHT_LEVEL=3` ve `LIGHT_LEVEL=4` ile geçti. WebKit düşük ve ultra ayarlarda geçti. Aynı sütunda bir kat inişte ilk karede eski “Altında · 2 blok” yerine “Altında · 1 blok” görüldü.
 - Chromium mobil tur, kısa performans, doku, kazma ve hareket kontrolleri geçti. Beş haritada 100 dünyada 1.200 sinyal ve ek tohumlarla 1.040/1.040 puan alan bot. İlk puan medyanları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniyede kaldı.
-- Fiziksel telefon ekranında renk algısı ve pil tüketimi ölçülmedi. Sırada V2 aşama 7 için beş haritada çevre ayrıntıları, rota okunabilirliği ve kazılabilir alan kontrolü var.
+- Fiziksel telefon ekranında renk algısı ve pil tüketimi ölçülmedi.
+
+### V2 aşama 7 — Harita kimliği ve ilk maden rotası
+
+Kamera doğuşta pusulanın ilk hedefini ve 32 yönde oyuncu genişliğini, basamakları, suyu ve magmayı hesaba katıyor. Bu tarama bir kez yapılıyor. Yeşil Ada, Çöl Vahası, Karlı Dağ, Volkan ve Takımadalar için aynı 128×128 atlasta farklı yaprak dokuları var. Yapraklardaki boşluklar korunuyor. Sandıkların yanındaki ve üstündeki pirinç şeritler batıkta tahtalardan ayrılmasını kolaylaştırıyor. Yeni blok veya çizim çağrısı eklenmedi.
+
+- `95285e6` ile aynı beş harita × (20 + 80) tohum × 12 doğuşta istemci fiziğiyle bir saniye düz yürüyüş karşılaştırıldı. Elle dönüş ve zıplama yok. Hedefin doğrudan altta olmadığı 5.723 başlangıçta arkada kalma sayısı 3.044 → 704. Toplam 6.000 başlangıçta hedefe yatayda yaklaşma 1.263 → 2.944, suya girme 498 → 168, magmaya basma 29 → 10, bir bloktan az ilerleme 24 → 11 oldu. Takımadalar'da 158 suya giriş kaldı. Bu deneme gerçek oyuncunun izleyeceği rotayı ölçmüyor.
+- 500 dünyanın blok ve yükseklik dizileri eski sürümle birebir aynı. İlk sinyal 6.000/6.000, ortak ilk hedef yok. `mining.test.cjs` ek tohumlarla 1.040/1.040 puan alan bot, standart örnekte ilk puan medyanları yine 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye. Botlar açılış kamerasını kullanmıyor.
+- Doku ve ışık testleri beş ayrı yaprak rengini doğruladı. Chromium mobilde WebGL açık ve kapalı, WebKit mobilde WebGL açık tur ve görüntü testleri, ayrıca Chromium ultra ışık testi geçti. Su, hareket, kazma, ses, kısa performans ve 12 istemcili oda testleri de geçti.
+- Fiziksel telefon, uzun süreli pil tüketimi ve gerçek oyuncunun yön bulma süresi ölçülmedi. Sırada V2 aşama 8 için küçük ekranlarda mobil arayüz ve oyun menüsü var.
 
 ## V1 arşivi
 
