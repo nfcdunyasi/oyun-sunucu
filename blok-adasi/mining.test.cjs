@@ -313,9 +313,13 @@ function moveStart(start,hit,stats,run,fps){
   return position;
 }
 
-// Same stick, same spawn. Previously a change in render cadence alone
-// could turn a dry landing into a fall into the sea.
-for(const [m,worldSeed,me] of [[3,58746557,6],[2,1031053017,3],[4,739361079,11]]){
+const startRegressions=[
+  // A change in render cadence alone used to turn a dry landing into a fall into the sea.
+  [3,58746557,6],[2,1031053017,3],[4,739361079,11],
+  // Low branches, high steps and narrow beaches left the full stick under two blocks.
+  [2,815940466,10],[3,240107530,6],[4,72156257,4],[4,264100568,5],[4,1223822129,11]
+];
+for(const [m,worldSeed,me] of startRegressions){
   seed=worldSeed-1;
   const sim=game.create(api);
   try{
@@ -325,14 +329,17 @@ for(const [m,worldSeed,me] of [[3,58746557,6],[2,1031053017,3],[4,739361079,11]]
     assert.equal(v.seed,worldSeed);
     const w=baGen(v.seed,m),sites=oreIndex(w.b),pose=startPose(v,w,sites,me);
     const hit=findSignal(w.b,sites,pose.me,null,m===3);
-    const run=fps=>moveStart(pose,hit,{offset:0,behind:0,wet:0,magma:0,short:0,stuck:0,closer:0},true,fps);
-    const expected=run(60);
+    const move=(fps,run)=>moveStart(pose,hit,{offset:0,behind:0,wet:0,magma:0,short:0,stuck:0,closer:0},run,fps);
+    const expected=move(60,true);
+    for(const [x,,z] of [expected,move(60,false)]){
+      assert(Math.hypot(x-pose.me.x,z-pose.me.z)>=2,`blocked start on ${worldSeed} player ${me}`);
+    }
     for(const fps of [20,25,30,45,72,90,120,144,'mixed']){
-      assert.deepEqual(run(fps),expected,`different landing at ${fps} FPS on ${worldSeed}`);
+      assert.deepEqual(move(fps,true),expected,`different landing at ${fps} FPS on ${worldSeed}`);
     }
   } finally {sim.dispose();}
 }
-console.log('PASS identical landings on three shoreline spawns');
+console.log('PASS open paths and identical landings on',startRegressions.length,'spawns');
 
 const totals={starts:0,signals:0,ore:0,sharedTargets:0,scored:0};
 const worlds=process.env.WIDE_STARTS ? 80 : 20;
@@ -424,13 +431,14 @@ for(let m=0;m<5;m++){
   assert(walk.behind<walk.offset*.27 && walk.closer>coverage*.34,'poor starting heading on map '+m);
   for(const pace of [walk,walk30]){
     assert.equal(pace.wet+pace.magma,0,'unsafe walk on map '+m);
-    assert(pace.stuck<coverage*.02 && pace.short<coverage*.065,'blocked start on map '+m);
+    assert.equal(pace.stuck,0,'blocked walk on map '+m);
+    assert(pace.short<coverage*.065,'short walk on map '+m);
   }
   // Pushing the mobile stick all the way reaches the coast sooner than walking.
   for(const run of [sprint,sprint30,mixed]){
     assert.equal(run.wet+run.magma,0,'unsafe full-stick start on map '+m);
-    assert(run.short<coverage*.03 && run.closer>coverage*.27,
-      'blocked or misdirected full-stick start on map '+m);
+    assert.equal(run.short,0,'blocked full-stick start on map '+m);
+    assert(run.closer>coverage*.27,'misdirected full-stick start on map '+m);
   }
   assert.equal(sharedColumns,0,'shared first dig column on map '+m);
   assert.equal(flooded,0,'underwater first target on map '+m);

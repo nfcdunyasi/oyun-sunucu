@@ -10254,7 +10254,40 @@ var require_blokAdasi = __commonJS({
           }
           return gap;
         }
-        function spawnPenalty(target) {
+        // Doğuş sütunu açık olsa bile alçak dallar ilk sıçramayı engelleyebilir.
+        // Bir basamak çıkış veya inişten sonra kuru zeminin yüksekliğini döndür.
+        function stepFloor(x, h, z, dx, dz) {
+          const xx = x + dx, zz = z + dz;
+          const feet = at(xx, h + 1, zz);
+          if (feet === 10 || solid(at(xx, h + 2, zz))) return -1;
+          if (solid(feet)) {
+            if (feet === 38 || solid(at(x, h + 3, z)) || solid(at(xx, h + 3, zz))) return -1;
+            return h + 1;
+          }
+          const base = at(xx, h, zz);
+          if (base === 10 || base === 38) return -1;
+          if (solid(base)) return h;
+          const lower = at(xx, h - 1, zz);
+          return solid(lower) && lower !== 38 ? h - 1 : -1;
+        }
+        // İki blok öteye düz veya bir blok yana kayarak ulaşılabilsin.
+        // Kesin yönü istemci kendi fiziğiyle seçer.
+        function hasSpawnExit(x, h, z) {
+          for (const [dx, dy, dz] of NB6) {
+            if (dy) continue;
+            const first = stepFloor(x, h, z, dx, dz);
+            if (first < 0) continue;
+            const xx = x + dx, zz = z + dz;
+            if (stepFloor(xx, first, zz, dx, dz) >= 0) return true;
+            for (const sign of [-1, 1]) {
+              const sx = -dz * sign, sz = dx * sign;
+              const side = stepFloor(xx, first, zz, sx, sz);
+              if (side >= 0 && stepFloor(xx + sx, side, zz + sz, dx, dz) >= 0) return true;
+            }
+          }
+          return false;
+        }
+        function spawnPenalty(target, x, h, z) {
           // İki farklı derinlikteki maden de oyuncuları aynı kazı noktasına çekebilir.
           const column = target.index % (W * D);
           const wet = world.b[SEA * W * D + column] === 10;
@@ -10269,7 +10302,8 @@ var require_blokAdasi = __commonJS({
             if (PTS[t]) break;
           }
           const bias = Math.max(0, 5 - target.distance, target.distance - 8);
-          return bias + Math.max(0, seconds - 7) + (initialColumns.has(column) ? 6 : 0) + (wet ? 3 : 0);
+          const blocked = hasSpawnExit(x, h, z) ? 0 : 2;
+          return bias + Math.max(0, seconds - 7) + (initialColumns.has(column) ? 6 : 0) + (wet ? 3 : 0) + blocked;
         }
         function spawnAt(k, n) {
           const minGap2 = 6 * 6;
@@ -10299,7 +10333,7 @@ var require_blokAdasi = __commonJS({
             const target = spawnTarget(x, h, z);
             if (!target) continue;
             // İkinci geçişteki ağaçlı veya dik araziye ek maliyet ver.
-            const score = spawnPenalty(target) + pass;
+            const score = spawnPenalty(target, x, h, z) + pass;
             if (score < penalty) {
               penalty = score;
               choice = { x: x + 0.5, y: h + 1, z: z + 0.5, r: a + Math.PI, target };
@@ -10327,7 +10361,7 @@ var require_blokAdasi = __commonJS({
             if (gap >= minGap2 && !seen.has(z * W + x) && (penalty > 1 || d < bd)) {
               const target = spawnTarget(x, h, z);
               if (!target) continue;
-              const score = spawnPenalty(target) + 1;
+              const score = spawnPenalty(target, x, h, z) + 1;
               if (score > penalty || (score === penalty && d >= bd)) continue;
               penalty = score;
               bd = d;

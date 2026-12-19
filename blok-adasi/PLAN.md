@@ -234,7 +234,25 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` geçti. Ek tohumlarla 1.040/1.040 bot puan kazandı. Harita sırasıyla standart ilk puan medyanları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye ve toplam puanlar 3.152 / 3.342 / 2.769 / 3.010 / 2.580 olarak kaldı.
 - Yerel Node karşılaştırmasında 6.000 örneğin ilk 100'ü çıkarıldı. Doğuş yönü dahil oyuncu eşitlemenin ortancası 0,261 → 0,232 ms oldu. 30 FPS'de hareket ve test kontrollerinin kare başına ortanca süresi 2,3 → 4,2 mikrosaniye oldu. Bu ölçüm çizimi içermiyor. Düşük kare hızında daha fazla fizik adımı çalışıyor.
 - Hareket, kamera, sudan çıkış, kazma, doku, su, ışık, ses, kısa performans, 12 istemcili oda ve mobil tarayıcı testleri geçti. Chromium'da WebGL açık ve kapalı, WebKit'te açık denendi. Fiziksel telefon, gerçek dokunma gecikmesi, pil, sıcaklık ve hücresel ağ doğrulanmadı.
-- **Durum** V2 tamamlandı. Sonraki çalışmalarda yalnızca regresyonları ve doğrulanmış eksikleri izle. İki bloktan kısa kalan beş rotada engel veya puana erişim sorunu olup olmadığını kontrol et. Yayınlama yapma.
+- Beş kısa koşunun incelemesi aşağıda tamamlandı.
+
+### V2 sonrası kontrol — Başlangıçta dallar ve dar kıyılar
+
+`11d8562` sürümünde Karlı Dağ'da 815940466 tohumunda 11. oyuncu alçak yapraklar ile basamak arasına sıkışıyordu. Birer derece arayla 360 yönde en iyi kuru koşu ilk saniyede 0,28 bloktu. Volkan Adası'nda bir ve Takımadalar'da üç kısa çıkış daha vardı. Sunucu artık ilk maden hedefini değerlendirirken dört yönde iki blok öteye düz veya bir blok yana kayarak çıkan kuru yolları tercih ediyor. Basamağın iki tarafında baş boşluğunu da kontrol ediyor. Arama dar adalarda çıkışı sınırlı bir noktaya dönebilir. Harita üretimi, istemci, hareket ve puan kuralları aynı.
+
+| Harita ve tohum | Oyuncu (1–12) | İlk saniyede koşu (blok) | Yürüyüş (blok) |
+| --- | ---: | ---: | ---: |
+| Karlı Dağ 815940466 | 11 | 0,28 → 3,79 | 0,28 → 3,03 |
+| Volkan Adası 240107530 | 7 | 1,70 → 2,50 | 1,66 → 2,50 |
+| Takımadalar 72156257 | 5 | 0,81 → 3,81 | 0,62 → 2,89 |
+| Takımadalar 264100568 | 6 | 1,95 → 3,74 | 1,41 → 2,84 |
+| Takımadalar 1223822129 | 12 | 1,69 → 3,53 | 1,28 → 2,83 |
+
+- Mobil Chromium ve WebKit emülasyonunda aynı beş sunucu başlangıcı ve tam ileri girdisiyle 30, 60 ve 120 FPS adımlarında mesafeler eşleşti. İlk hedefin sütununa test oyuncusu yerleştirilip yukarıdan kazıldığında her iki sürümde de 5/5 puan kazandı. Bu işlem madene yürüyüşü ölçmüyor. Yeni kalıcı test eski sürümde 815940466'da durdu, yeni sürümde sekiz rota geçti.
+- Beş harita × 100 tohum × 12 oyuncuda 112 başlangıç konumu değişti. İlk saniyede iki bloktan kısa koşu 5 → 0, yürüyüş 14 → 6, bir bloktan kısa yürüyüş 2 → 0 oldu. Koşuda ilk hedefe yatayda yaklaşanlar 2.398 → 2.402. 30.000 hareket denemesinde ilk 1,1 saniyede su veya magma teması yok. 6.000 ilk hedefin tamamı 10 blok içinde, kuru ve aynı odadaki diğer hedeflerden ayrı sütunlarda. Ayrıca 32 farklı tohumla 1.920 başlangıçta da kısa koşu yok, kısa yürüyüş 3 → 2.
+- `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` geçti. 1.040/1.040 bot puan kazandı. Standart üç dakikalık turlarda ilk puan ortancaları harita sırasıyla 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye olarak kaldı. İlk dört haritada toplamlar 3.152 / 3.342 / 2.769 / 3.010 olarak kaldı. Takımadalar'da 2.580 → 2.561. Ek 320'şer botta Yeşil Ada 12.196, Volkan Adası 11.212 → 11.202. Başlangıç noktası değişince ilk cevher de değişebiliyor.
+- Yerel Node ölçümünde 500 dünya dönüşümlü karşılaştırıldı. İlk 20 hariç harita seçiminin ortancası 3,34 → 3,07 ms, yüzde 95 değeri 6,12 → 6,22 ms. İstemciye ek iş gelmedi. Hareket, kazma, su, doku, ışık, ses, kısa performans, 12 istemci ve 15 yeniden bağlantı testleri geçti. Chromium'da WebGL açık ve kapalı, WebKit'te açık mobil testler geçti. Fiziksel telefon, pil, sıcaklık ve gerçek mobil ağ doğrulanmadı.
+- **Durum** V2 tamamlandı. Sonraki çalışmalarda yalnızca regresyonları ve doğrulanmış eksikleri izle. Altı kısa yürüyüşte kontrol veya ilk madene erişim sorunu olup olmadığını incele. Yayınlama yapma.
 
 ## V1 arşivi
 
