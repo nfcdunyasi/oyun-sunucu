@@ -1362,6 +1362,11 @@ function cloudMB(mb, x, y, z, w, d, k) {
 }
 
 /* ============================ sesler ============================ */
+// İlk yansımanın başlangıç ve bitiş frekansı (Hz), göreli şiddeti.
+const CAVE_ECHO = {
+  ore:[1750,900,1], stone:[1150,520,.95], wood:[760,360,.8], block:[940,420,.85],
+  dirt:[500,225,.55], sand:[1250,480,.45], snow:[700,300,.4], leaf:[1400,650,.5]
+};
 class BaSnd extends Snd {
   constructor() { super(); this.musVol = 2.4; }
   // Bekleyen yankılar ve fitil sesleri sekmeye dönünce yeniden duyulmasın.
@@ -1398,9 +1403,9 @@ class BaSnd extends Snd {
   landscape(game) {
     if (!this.fx || document.hidden || sfx.isMuted()) return;
     const p=game.me, water=p?.water, cave=game.dark>(this.cave ? .42 : .58);
-    const coast=water || (p && p.y<=SEA+2) || game.view?.phase==='ready';
-    const kind=cave?'cave':game.map===3?'wind+fire':coast?'wind+sea':'wind';
-    this.amb(kind,(water?.58:cave?.29:.42)*this.fx);
+    const coast=(p && p.y<=SEA+2) || game.view?.phase==='ready';
+    const kind=cave?'cave':water?'wind+sea':game.map===3?'wind+fire':coast?'wind+sea':'wind';
+    this.amb(kind,(cave?.29:water?.58:.42)*this.fx);
     this.cave=cave;
     // Mağarada gece böcekleri yerine alçak frekanslı hava akımı.
     if (cave && this.ab?.kind==='cave' && !this.ab.srcs.length) {
@@ -1465,14 +1470,20 @@ class BaSnd extends Snd {
         else if (m === 'block') { this.tone(520, t, 0.05, 'square', 0.04 * k * v, 380, 0.002, pan); this.noise(t, 0.04, 0.1 * k * v, { type: 'bandpass', freq: 1600, q: 1 }, pan); }
         else { this.noise(t, 0.07, 0.22 * k * v, { type: 'lowpass', freq: 700, q: 0.7 }, pan); this.tone(130, t, 0.06, 'sine', 0.1 * k * v, 80, 0.002, pan); }
       };
-      if (this.cave && ['hit','step','break','place'].includes(name)) {
-        for(let i=1;i<=2;i++) this.noise(t+i*.105,.16,.045*v/i,{type:'bandpass',freq:920,to:440},-pan);
-      }
+      const impact = k => {
+        if (this.cave) {
+          const [freq,to,gain]=CAVE_ECHO[m] || CAVE_ECHO.dirt;
+          const level=.045*v*k*gain;
+          this.noise(t+.105,.16,level,{type:'bandpass',freq,to},-pan);
+          this.noise(t+.210,.16,level*.5,{type:'bandpass',freq:freq*.75,to:to*.75},-pan);
+        }
+        hit(k);
+      };
       switch (name) {
-        case 'hit': hit(0.8); break;
-        case 'break': hit(1.4); this.noise(t + 0.02, 0.16, 0.12 * v, { type: 'lowpass', freq: (m === 'stone' || m === 'ore') ? 1800 : 900, to: 300 }, pan); break;
-        case 'place': this.tone(140, t, 0.08, 'sine', 0.3 * v, 90, 0.002, pan); hit(0.9); break;
-        case 'step': hit(0.32); break;
+        case 'hit': impact(0.8); break;
+        case 'break': impact(1.4); this.noise(t + 0.02, 0.16, 0.12 * v, { type: 'lowpass', freq: (m === 'stone' || m === 'ore') ? 1800 : 900, to: 300 }, pan); break;
+        case 'place': this.tone(140, t, 0.08, 'sine', 0.3 * v, 90, 0.002, pan); impact(0.9); break;
+        case 'step': impact(0.32); break;
         case 'jump': this.tone(300, t, 0.12, 'sine', 0.07 * v, 480, 0.01, pan); break;
         case 'land': this.tone(120, t, 0.08, 'sine', 0.14 * v, 70, 0.003, pan); hit(0.45); break;
         case 'splash': this.noise(t, 0.4, 0.25 * v, { type: 'lowpass', freq: 2400, to: 400, attack: 0.01 }, pan); this.noise(t + 0.05, 0.25, 0.12 * v, { type: 'highpass', freq: 3500 }, pan); break;
@@ -2255,6 +2266,8 @@ class Game {
       return;
     }
     const n = es.length / 2;
+    // Dinamitte aynı pakette onlarca blok değişebilir. Her işlem için en yakını duyulsun.
+    let broken=0, breakVol=0, placed=0, placeVol=0;
     for (let k = this.applied - e0; k < n; k++) {
       const i = es[k * 2], t = es[k * 2 + 1];
       const old = this.wb[i];
@@ -2267,12 +2280,17 @@ class Game {
           const x = i % W, z = Math.floor(i / W) % D, y = Math.floor(i / (W * D));
           const dist = this.me ? Math.hypot(x + 0.5 - this.me.x, y + 0.5 - this.me.y, z + 0.5 - this.me.z) : 99;
           const vol = clamp(1 - dist / 22, 0, 1) * 0.7;
-          if ((t === 0 || t === 10) && old) { this.burst(x, y, z, old, 8); this.snd.play('break', digMaterial(old), vol); }
+          if ((t === 0 || t === 10) && old) {
+            this.burst(x, y, z, old, 8);
+            if (vol>breakVol) { broken=old; breakVol=vol; }
+          }
           else if (t === 10 && !old && dist < 9 && performance.now() - (this.flowSnd || 0) > 650) { this.flowSnd = performance.now(); this.snd.play('splash', 'dirt', 0.25 + vol * 0.3); }
-          else if (t && t !== 10) this.snd.play('place', mat(t), vol);
+          else if (t && t !== 10 && vol>placeVol) { placed=t; placeVol=vol; }
         }
       }
     }
+    if (breakVol) this.snd.play('break', digMaterial(broken), breakVol);
+    if (placeVol) this.snd.play('place', mat(placed), placeVol);
     this.applied = Math.max(this.applied, e0 + n);
     this.evFirstEdits = false;
   }
@@ -2326,6 +2344,7 @@ class Game {
     return heading;
   }
   onEvents(v) {
+    let reward=0, remoteGem=false;
     for (const e of v.ev) {
       if (e[0] <= this.evSeen) continue;
       this.evSeen = e[0];
@@ -2335,14 +2354,14 @@ class Game {
         const x = e[4] % W, z = Math.floor(e[4] / W) % D, y = Math.floor(e[4] / (W * D));
         if (e[2] === v.me) {
           this.pop(`+${PTS[t]} ${L[0]} ${L[1]}!`, t === 8 ? 'gem' : t === 19 ? 'emer' : t === 17 || t === 18 ? 'sm' : '');
-          this.snd.play(t === 8 || t === 19 ? 'gem' : t === 14 ? 'chest' : 'gold', 'stone', t === 17 ? 0.45 : t === 18 ? 0.7 : 1);
+          if (!reward || PTS[t]>PTS[reward]) reward=t;
           this.pulse(t === 8 ? [20, 40, 30] : 18);
           this.sparkle(x, y, z, t);
           if (t === 8 && !this.reduced) this.flash = 0.25;
           if (t === 14) this.hint('Sandıktan 2 dinamit çıktı 🧨', 2600);
         } else if (who) {
           if (PTS[t] >= 4) this.feed(`<b style="color:${pcol(who.c)}">${esc(who.n)}<\/b> ${L[0]} ${L[1].toLowerCase()} buldu (+${PTS[t]})`);
-          if (t === 8) this.snd.play('gem', 'stone', 0.3);
+          if (t === 8) remoteGem=true;
         }
       } else if (e[1] === 't') {
         const who = v.players[e[2]];
@@ -2354,6 +2373,10 @@ class Game {
         this.snd.play('fuse', 'stone', this.volAt(x, y, z));
       } else if (e[1] === 'x') this.explode(e[3]);
     }
+    // Tüm puanları göster, aynı anda yalnız en değerli buluntuyu seslendir.
+    if (reward) {
+      this.snd.play(reward === 8 || reward === 19 ? 'gem' : reward === 14 ? 'chest' : 'gold', 'stone', reward === 17 ? 0.45 : reward === 18 ? 0.7 : 1);
+    } else if (remoteGem) this.snd.play('gem', 'stone', 0.3);
     this.evFirst = false;
   }
   onPhase(prev, v) {

@@ -3,12 +3,12 @@ const assert=require('node:assert/strict');
 const src=require('node:fs').readFileSync(require('node:path').join(__dirname,'client.js'),'utf8');
 const section=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)));
 const pulses=[],device={vibrate:pattern=>pulses.push(pattern)};
-const Miner=Function('navigator','vibrate',
+const Miner=Function('navigator','vibrate','clamp',
   section('// ==GEN==','/* ============================ stil')+
   'return class Miner {static crackStage=crackStage;'+section('  onEvents(v)','  onPhase(prev, v)')+
   section('  sparkle(x, y, z, t)','  explode(i)')+section('  setLocal(i, t)','  syncPlayers(v)')+
   section('  pulse(pattern)','  placement(h)')+section('  tryPut()','  burst(x, y, z, t, n, nrm)')+
-  section('  burst(x, y, z, t, n, nrm)','  ambient(dt)')+'}')(device,device.vibrate);
+  section('  burst(x, y, z, t, n, nrm)','  ambient(dt)')+'}')(device,device.vibrate,(x,a,b)=>Math.min(b,Math.max(a,x)));
 const el={style:{setProperty(){}},classList:{toggle(){}}};
 function fixture(tool=0){
   const sounds=[],sent=[];
@@ -100,6 +100,31 @@ for(const edits of [[],[0],[0,20]]){
   assert.equal(g.pend.size,0);
 }
 console.log('PASS overlapping dig and placement rollback, partial and full confirmation');
+
+// Keep both kinds of sounds, selecting the nearest change independently of packet order.
+for(const reverse of [false,true]){
+  const {g}=fixture(),audio=[],labels=[],bursts=[];
+  Object.assign(g,{
+    me:{x:5.5,y:18.5,z:7.5},applied:0,evSeen:0,reduced:true,
+    pop:text=>labels.push(text),burst:x=>bursts.push(x),pulse(){},
+    snd:{play:(name,material)=>audio.push([name,material])}
+  });
+  const i=(18*64+7)*64+5;
+  const ores=[[i+3,17],[i+1,8],[i+5,7]];
+  for(const [index,t] of ores)g.wb[index]=t;
+  g.wb[i+7]=2;
+  const edits=[...ores.map(([index])=>[index,0]),[i+7,0],[i+9,3],[i+2,5]];
+  if(reverse){edits.reverse();ores.reverse()}
+  const packet={e0:0,es:edits.flat(),players:[{}],me:0,ev:ores.map(([index,t],k)=>[k+1,'o',0,t,index])};
+  for(let pass=0;pass<2;pass++){
+    g.applyEdits(packet);
+    g.onEvents(packet);
+  }
+  assert.deepEqual(bursts.sort((a,b)=>a-b),[6,8,10,12]);
+  assert.deepEqual(audio,[['break','ore'],['place','wood'],['gem','stone']]);
+  assert.deepEqual(labels.map(text=>parseInt(text,10)),reverse?[4,12,1]:[1,12,4]);
+}
+console.log('PASS nearest break and placement, highest reward, no repeats on replay');
 
 // A confirmed diamond keeps its score, sound and optional vibration even
 // when the player has disabled motion or the renderer has no particle pass.

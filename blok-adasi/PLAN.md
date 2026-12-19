@@ -13,8 +13,8 @@ V2 öncesindeki son sürüm `4d98ea1`. V1 kayıtları aşağıda geçmiş testle
 7. **Tamamlandı.** Beş haritanın çevresel detayları. Kimliği ve rotaları güçlendir, kazılabilir alanı koru.
 8. **Tamamlandı.** Mobil arayüz ve oyun menüsü. Küçük ekranlarda görüş alanı, düğmeler, envanter, pusula, harita seçimi, ayarlar ve oyun sonu ekranı.
 9. **Tamamlandı.** Kamera, hareket ve dokunma hissi. Çoklu dokunma, gecikme, ekran kayması ve istemsiz yakınlaştırma.
-10. **Sırada.** Ses efektleri ve ortam sesleri. Malzeme, darbe, yankı, ortam dengesi.
-11. Performans, pil ve bellek. Otomatik kalite, uzun tur testleri, orta ve üst cihazlarda 60 FPS, düşük donanımda kararlı 30 FPS hedefi.
+10. **Tamamlandı.** Ses efektleri ve ortam sesleri. Malzeme, darbe, yankı, ortam dengesi.
+11. **Sırada.** Performans, pil ve bellek. Otomatik kalite, uzun tur testleri, orta ve üst cihazlarda 60 FPS, düşük donanımda kararlı 30 FPS hedefi.
 12. Çok oyunculu stres ve bağlantı testleri. 12 oyuncu, gecikme, kopma, yeniden katılma, tutarlı dünya ve puanlar.
 13. Son kalite kontrolü ve karşılaştırma. V2 öncesi 4d98ea1 ile aynı koşullarda görsel, oynanış ve performans karşılaştırması, kalan riskler. Canlıya yayınlama.
 
@@ -116,7 +116,18 @@ Kamera kısa kaydırmanın parmak kaldırıldığında gelen son konumunu da iş
 - `0cf7ef6` ve güncel istemciyle aynı mobil Chromium girdileri karşılaştırıldı. İlk 5 pikseli hareket, kalan 40 pikseli bırakma olayında iletilen 20 yapay kaydırmada bir sonraki karedeki kamera dönüşü 5 → 45 piksel eşdeğerine çıktı. İki parmak da bakış alanındayken yakınlaştırma denemesinde istemsiz dönüş 17,58° → 0° oldu. Sayfa ölçeği 1, yatay ve dikey kaydırma 0 kaldı.
 - 844×390 → 844×352 boyut değişiminde koşma, bakış ve kazmanın üçü de kesiliyordu. Üçü de artık sürüyor. 390×844 boyutuna dönünce üçü de sıfırlanıyor. Chromium dokunma sürücüsüyle üç parmak, dönüş, iptal ve çift dokunma denendi. Chromium WebGL açık ve kapalı, WebKit WebGL açık mobil testleri geçti. İki tarayıcıda da farklı bırakma sıraları, eksik son hareket, iptal ve sonrasında tek parmakla devam sınandı.
 - 20/30/60/90/120 Hz hareket ve kamera testleri, kazma, doku, su, ışık, ses, kısa performans ve 12 istemcili oda testleri geçti. Beş haritada 6.000/6.000 sinyal, ortak ilk hedef yok. Ek tohumlarla 1.040/1.040 bot puan aldı. Standart ilk puan medyanları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniyede kaldı.
-- Ölçüm emülasyondaki ilk kamera karesine ait. Fiziksel telefonda parmağın hareketi ile ekranda görülmesi arasındaki süre ve tarayıcı çubuğunun gerçek davranışı doğrulanmadı. Sırada V2 aşama 10 için kazma, yankı ve ortam seslerinin dengesi var.
+- Ölçüm emülasyondaki ilk kamera karesine ait. Fiziksel telefonda parmağın hareketi ile ekranda görülmesi arasındaki süre ve tarayıcı çubuğunun gerçek davranışı doğrulanmadı.
+
+### V2 aşama 10 — Kazma, mağara yankısı ve ortam sesleri
+
+Dinamit patladığında aynı sunucu paketindeki her blok için ayrı bir kırılma sesi başlıyordu. İstemci artık en yakın kırılmayı ve yerleştirmeyi ayrı ayrı seslendiriyor. Aynı anda birden çok maden kazanıldığında en değerlisinin sesi çalıyor. Her bloğun değişikliği, parçacıkları ve her puan bildirimi korunuyor. Sunucudaki puanlama değişmedi.
+
+- `1dbd2f7` ile aynı girdiler mobil Chromium'da karşılaştırıldı. Mağarada 81 blokluk taş patlamasında ses kaynağı sayısı 408 → 8, tepe genliği 3,4983 → 0,4944 oldu. Beş farklı madenle 437 → 15 kaynak, 3,4037 → 0,5004 tepe ve her iki sürümde beş bildirim ölçüldü. Toprakta tepe 5,3396 → 0,4797 oldu. Tek taşta beş kaynak ve 0,0636 tepe korundu.
+- `audio.test.cjs` sabit tohumla 44,1 kHz'de bir saniyeyi, efekt düzeyi %85 iken ana ses denetiminden önce hesaplıyor. Üç patlamada da 81/81 blok silindi, mutlak genliği 1'i aşan örnek kalmadı. Chromium ve WebKit sonuçları eşleşti. Bu ölçüm fiziksel telefonda hoparlör kalitesini veya algılanan ses yüksekliğini doğrulamıyor.
+- Sekiz malzemenin 105 ve 210 ms gecikmeli yansımaları ayrı frekanslarda sönüyor. Adım, darbe ve kırılma sırasıyla güçleniyor. Mağarada suya girince ortam sesinin iki katına çıkması giderildi. Volkan haritasında açık suda dalga sesi seçiliyor. Sessize alma, sekme geçişi, olayları farklı sırada ve iki kez iletme testleri geçti.
+- Mobil Chromium (WebGL açık ve kapalı), mobil WebKit (WebGL açık), hareket, kazma, su, doku, ışık, kısa performans ve 12 istemcili oda testleri geçti. Beş haritada 6.000/6.000 başlangıç sinyali alındı, ortak ilk hedef yok. Ek tohumlarla 1.040/1.040 bot puan aldı. Standart ilk puan medyanları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniyede kaldı.
+
+Sırada V2 aşama 11 var. Uzun turlarda otomatik kaliteyi, kare sürelerini, bellek kullanımını ve ölçülebilen pil tüketimi göstergelerini incele.
 
 ## V1 arşivi
 
