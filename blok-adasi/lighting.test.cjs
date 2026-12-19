@@ -12,14 +12,15 @@ async function run(){
     await page.locator('[data-act="create"]').click({force:true});
     await page.getByRole('button',{name:/Blok Adası/}).click();
     await page.waitForFunction(()=>window.__BA._dbg().G?.view?.loaded);
-    const result=await page.evaluate(()=>{
+    const result=await page.evaluate(level=>{
       const base=window.__BA._dbg().G, g=Object.create(base);
       Object.assign(g,{view:{...base.view,phase:'play'},wb:new Uint8Array(base.wb.length),
         me:{x:4.5,y:17,z:2.5,f:0},cam:{ex:4.5,ey:18.5,ez:2.5,tx:4.5,ty:18.5,tz:7,fp:true},
-        hgt:new Uint8Array(4096),level:1,cpuPixels:34000,dirty:new Set(),chunks:[],R:[],inv:{},
+        hgt:new Uint8Array(4096),level,cpuPixels:34000,dirty:new Set(),chunks:[],R:[],inv:{},
         visible:[],hit:null,fov:1,time:0,shake:0});
       const gl=g.X?.gl;
       const index=(y,z)=>(y*64+z)*64+4;
+      const clips=[],tones=[];
       function render(type,covered,distance=4.5,side){
         g.me.z=g.cam.ez=7-distance;
         if(side==='x') Object.assign(g.cam,{ex:5+distance,ez:7.5,tz:7.5});
@@ -34,11 +35,16 @@ async function run(){
         const {width,height}=gl?g.el.cv:g.cpu.canvas;
         const pixels=gl?new Uint8Array(width*height*4):g.image.data;
         if(gl)gl.readPixels(0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
-        const values=[];
+        const values=[],sum=[0,0,0];
         const radius=Math.floor(height*.48/(2*Math.tan(.5)*distance));
         for(let y=-radius;y<radius;y++)for(let x=-radius;x<radius;x++){
           const i=((Math.floor(height/2)+y)*width+Math.floor(width/2)+x)*4;
+          for(let c=0;c<3;c++)sum[c]+=pixels[i+c];
           values.push(Math.max(pixels[i],pixels[i+1],pixels[i+2]));
+        }
+        if(covered && distance===4.5 && type!==3){
+          clips.push(+((values.filter(v=>v===255).length/values.length).toFixed(3)));
+          tones.push(sum.map(v=>Math.round(v/values.length)));
         }
         values.sort((a,b)=>a-b);
         return [values[0],values[values.length>>1],values.at(-1)];
@@ -125,11 +131,15 @@ async function run(){
       for(let i=0;i<30;i++)g.ambient(1/60);
       const sparks=g.amb.length;
       g.reduced=true;g.ambient(.05);
-      return {reflection,gl:!!gl,surface,contact,restored,sunX,sunZ,cave,near,far,adaptation,open,pools,snow,reduced,underground,
+      return {clips,tones,reflection,gl:!!gl,surface,contact,restored,sunX,sunZ,cave,near,far,adaptation,open,pools,snow,reduced,underground,
         reopened,sparks,reducedSparks:g.amb.length};
-    });
+    },Number(process.env.LIGHT_LEVEL||1));
     console.log(JSON.stringify(result));
     assert.equal(result.gl,!cpu);
+    assert(result.clips.every(r=>r<.01),'clipped ore highlights');
+    const [coal,iron,gold,emerald,diamond]=result.tones;
+    assert(coal[2]>coal[0] && iron[0]>iron[1] && gold[1]>iron[1]);
+    assert(emerald[1]>emerald[2] && diamond[2]>diamond[1]);
     if(!cpu)assert(result.reflection>20,'cloud reflection visible on water');
     assert(result.contact[1]<result.surface[1]-2,'floor casts contact shade');
     assert.deepEqual(result.restored,result.surface,'mining clears contact shade');

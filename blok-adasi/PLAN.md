@@ -9,8 +9,8 @@ V2 öncesindeki son sürüm `4d98ea1`. V1 kayıtları aşağıda geçmiş testle
 3. **Tamamlandı.** Blok dokuları. Taş, toprak, çimen ve cevherleri özgün, net ve uzaktan ayırt edilebilir yap.
 4. **Tamamlandı.** Gelişmiş ışık ve gölgeler. Doğal güneş, blok birleşimlerinde derinlik, mobilde akıcı, yüksek kaliteli aydınlatma.
 5. **Tamamlandı.** Su, gökyüzü, bulutlar ve atmosfer. Performans bütçesi içinde yansıma ve derinlik.
-6. **Sırada.** Mağaralar ve madenlerin görsel kalitesi. Karanlıkta yön ve tür okunabilirliği, parıltı ve kontrast.
-7. Beş haritanın çevresel detayları. Kimliği ve rotaları güçlendir, kazılabilir alanı koru.
+6. **Tamamlandı.** Mağaralar ve madenlerin görsel kalitesi. Karanlıkta yön ve tür okunabilirliği, parıltı ve kontrast.
+7. **Sırada.** Beş haritanın çevresel detayları. Kimliği ve rotaları güçlendir, kazılabilir alanı koru.
 8. Mobil arayüz ve oyun menüsü. Küçük ekranlarda görüş alanı, düğmeler, envanter, pusula, harita seçimi, ayarlar ve oyun sonu ekranı.
 9. Kamera, hareket ve dokunma hissi. Çoklu dokunma, gecikme, ekran kayması ve istemsiz yakınlaştırma.
 10. Ses efektleri ve ortam sesleri. Malzeme, darbe, yankı, ortam dengesi.
@@ -80,7 +80,16 @@ Yüz parlaklığı artık güneş vektörü ve yüz normalinden bir kez hesaplan
 - Bulutlar 150. saniyede yaklaşık 90 blok sıçrıyordu. Kesintisiz hareketle 149,99–150,00 saniye arasında fark 0,01 bloktan az. Azaltılmış harekette bulutlar sabit.
 - Yüksek ve ultra WebGL ayarları, dalga yönüne ve haritanın atmosferine göre bulutların yaklaşık yansımasını gösteriyor. Tek yükseklik düzlemi ve bir kez üretilen 64 KiB doku kullanılıyor. İkinci sahne çizimi yok. Aynı havuzda boş maskeye göre 64×64 örnekte Chromium'da 1.680, WebKit'te 1.677 pikselin kırmızı kanalı 4'ten fazla arttı.
 - Su, doku, ışık, kısa performans ve Chromium mobil tur testleri geçti. WebGL kapalı uyumluluk modu bulut yansıması çizmez. Beş haritada 100 dünyada 1.200 sinyal, ek tohumlarla 1.040/1.040 puan alan bot. İlk puan medyanları değişmedi.
-- Fiziksel telefonda GPU yükü ve pil tüketimi doğrulanmadı. Sırada aşama 6 için mağarada maden türü, yön ve kontrast kontrolü var.
+- Fiziksel telefonda GPU yükü ve pil tüketimi doğrulanmadı.
+
+### V2 aşama 6 — Mağarada maden kontrastı ve yön
+
+Parlama artık cevher pikselinin parlaklığına göre ayarlanıyor. Yüksek ve ultra ayarlarda son işleme için ek pay bırakılıyor. Hedef adı ve puanı pusuladaki maden türünün rengini kullanıyor. Dikey kazıda kat değiştiğinde pusula bir sonraki 200 ms taramasını beklemiyor.
+
+- `2eb77cd` ile aynı 4,5 blok mesafeli mağara sahnesinde Chromium düşük WebGL ayarında bir renk kanalı 255'e ulaşan piksel oranı demir, altın, zümrüt ve elmasta sırasıyla %12,3 / %24,6 / %8 / %28,7 iken hepsinde sıfıra indi. Kömürün en parlak kanalı 165 → 179, taş 84 → 84 oldu. Bu ölçüm yalnızca test sahnesine ait.
+- `lighting.test.cjs` Chromium'da WebGL kapalı ve açık, ayrıca `LIGHT_LEVEL=3` ve `LIGHT_LEVEL=4` ile geçti. WebKit düşük ve ultra ayarlarda geçti. Aynı sütunda bir kat inişte ilk karede eski “Altında · 2 blok” yerine “Altında · 1 blok” görüldü.
+- Chromium mobil tur, kısa performans, doku, kazma ve hareket kontrolleri geçti. Beş haritada 100 dünyada 1.200 sinyal ve ek tohumlarla 1.040/1.040 puan alan bot. İlk puan medyanları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniyede kaldı.
+- Fiziksel telefon ekranında renk algısı ve pil tüketimi ölçülmedi. Sırada V2 aşama 7 için beş haritada çevre ayrıntıları, rota okunabilirliği ve kazılabilir alan kontrolü var.
 
 ## V1 arşivi
 

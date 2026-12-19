@@ -378,7 +378,7 @@ const HARD = { 1: 0.5, 2: 0.45, 3: 0.9, 4: 0.4, 5: 0.75, 6: 0.15, 7: 1.15, 8: 1.
 const NAME = { 1: 'Çimen', 2: 'Toprak', 3: 'Taş', 4: 'Kum', 5: 'Kütük', 6: 'Yaprak', 7: 'Altın', 8: 'Elmas', 17: 'Kömür', 18: 'Demir', 19: 'Zümrüt', 33: 'Dinamit', 14: 'Sandık', 15: 'Tuğla', 16: 'Tahta', 34: 'Kar', 35: 'Buz', 36: 'Kumtaşı', 37: 'Kaktüs', 38: 'Magma 🔥', 39: 'Obsidyen', 40: 'Bazalt' };
 const PTS = { 17: 1, 18: 2, 7: 4, 19: 7, 8: 12, 14: 5 };
 const ORE_LBL = { 17: ['⚫', 'Kömür'], 18: ['🟠', 'Demir'], 7: ['🪙', 'Altın'], 19: ['🟢', 'Zümrüt'], 8: ['💎', 'Elmas'], 14: ['🎁', 'Sandık'] };
-const ORE_RGB = { 17: '#5b5b66', 18: '#e2a074', 7: '#ffd23f', 19: '#3fe07a', 8: '#7df9ff', 14: '#ffb347' };
+const ORE_RGB = { 17: '#d3dbe4', 18: '#e2a074', 7: '#ffd23f', 19: '#3fe07a', 8: '#7df9ff', 14: '#ffb347' };
 const isSolid = (t) => (t >= 1 && t <= 9) || (t >= 14 && t <= 19) || t >= 20;
 const isPlant = (t) => t >= 11 && t <= 13;
 const isCube = (t) => isSolid(t);                       // tam küp (yaprak dahil)
@@ -687,7 +687,7 @@ html.ba-active,html.ba-active body{overscroll-behavior:none;overflow:hidden!impo
 #ky.ba .ba-det span{padding-left:7px;border-left:1px solid #ffffff70}
 #ky.ba .ba-det.quiet{padding-left:11px;--ore:#e3edf9!important}
 #ky.ba .ba-det.quiet i{display:none}
-#ky.ba .ba-tgt.valuable{color:#ffe080;background:#061c30ed;box-shadow:0 0 0 1px #ffe080a6}
+#ky.ba .ba-tgt.valuable{color:var(--ore,#ffe080);background:#061c30ed;box-shadow:0 0 0 1px currentColor}
 #ky.ba .ba-lb .gap{font-size:11px;color:#fff;background:#081e30dd;padding:4px 8px;white-space:nowrap;border-radius:12px}
 #ky.ba .mine-score{margin:10px auto 0;font-size:14px;line-height:1.45;font-weight:750;text-align:center}
 #ky.ba .hero p{letter-spacing:.01em;font-size:clamp(12px,1.4vw,17px);max-width:21em}
@@ -936,7 +936,10 @@ void main(){
   if(vLight.y<0.) {
     float spread=max(tex.r,max(tex.g,tex.b))-min(tex.r,min(tex.g,tex.b));
     float vein=smoothstep(.032,.07,spread);
-    lit=mix(lit,max(lit,vec3(1.06)),vein);
+    // Lift dark seams while leaving headroom for bright crystal facets.
+    float peak=max(tex.r,max(tex.g,tex.b));
+    float glow=1.18-(.23+.105*uDetail)*smoothstep(.5,1.,peak);
+    lit=mix(lit,max(lit,vec3(glow)),vein);
   }
   vec3 c=tex.rgb*uTint*max(lit,vec3(vLight.y));
   vec3 ray=normalize(vP-uCam);
@@ -1661,11 +1664,14 @@ class Game {
                 gr=gr*shade+atlas[k+1]*lamp*.86;
                 bl=bl*shade+atlas[k+2]*lamp*.68;
                 if (PTS[block] && block!==14) {
-                  const spread=Math.max(atlas[k],atlas[k+1],atlas[k+2])-Math.min(atlas[k],atlas[k+1],atlas[k+2]);
+                  const peak=Math.max(atlas[k],atlas[k+1],atlas[k+2]);
+                  const spread=peak-Math.min(atlas[k],atlas[k+1],atlas[k+2]);
                   if (spread>8) {
-                    r=Math.max(r,atlas[k]*cave*1.06);
-                    gr=Math.max(gr,atlas[k+1]*cave*1.06);
-                    bl=Math.max(bl,atlas[k+2]*cave*1.06);
+                    const t=Math.max(0,peak*(2/255)-1);
+                    const glow=cave*(1.18-.23*t*t*(3-2*t));
+                    r=Math.max(r,atlas[k]*glow);
+                    gr=Math.max(gr,atlas[k+1]*glow);
+                    bl=Math.max(bl,atlas[k+2]*glow);
                   }
                 }
               }
@@ -2301,13 +2307,25 @@ class Game {
     const steps=Math.max(1,Math.round(Math.hypot(dx,dz)));
     const label=aligned ? (offset<0?'Altında':'Üstünde')+' · '+vertical+' blok' : steps+' blok · '+height;
     el.className='ba-det on l'+level+(aligned?' vertical':'');
-    el.style.setProperty('--ore',type===17?'#d3dbe4':ORE_RGB[type]);
+    el.style.setProperty('--ore',ORE_RGB[type]);
     if (this.el.ore.textContent!==name) this.el.ore.textContent=name;
     if (this.el.depth.textContent!==label) this.el.depth.textContent=label;
     this.el.bearing.textContent=aligned ? (offset<0?'↓':'↑') : '➤';
     if (level===3 && this.detLv!==3) this.snd.play('tick','stone',.6);
     this.detLv=level;
     this.turnSignal();
+  }
+  stepCompass(dt) {
+    // Dikey kazıda da yeni bloğa girilen karede derinliği güncelle.
+    const p=this.me;
+    const cell=p && this.view?.phase==='play'
+      ? I(Math.floor(p.x),Math.floor(p.y+.001),Math.floor(p.z)) : -1;
+    this.detT=(this.detT||0)+dt;
+    if (this.detT>.2 || cell!==this.detCell) {
+      this.detCell=cell;
+      this.detT=0;
+      this.detect();
+    } else if (cell>=0) this.turnSignal();
   }
   turnSignal() {
     const spot=this.signalTarget;
@@ -2607,6 +2625,7 @@ class Game {
       this.lastLab=lab;
       this.el.tgt.textContent=points ? lab+'  +'+points+' puan' : lab;
       this.el.tgt.classList.toggle('valuable',!!points);
+      if (points) this.el.tgt.style.setProperty('--ore',ORE_RGB[h.b]);
     }
     // kazma
     const can = this.playing();
@@ -3294,14 +3313,7 @@ class Game {
         const steps=Math.ceil(dt*90);
         for(let n=0;n<steps;n++) this.stepMe(dt/steps);
       }
-      // Koşarken bile hedefin sütununa girdiğimiz karede yönü güncelle.
-      const column=this.me && v?.phase==='play' ? Math.floor(this.me.z)*W+Math.floor(this.me.x) : -1;
-      this.detT=(this.detT||0)+dt;
-      if (this.detT>.2 || column!==this.detColumn) {
-        this.detColumn=column;
-        this.detT=0;
-        this.detect();
-      } else if (column>=0) this.turnSignal();
+      this.stepCompass(dt);
       this.stepCam(dt);
       this.stepLight(dt);
       this.stepTarget(dt);

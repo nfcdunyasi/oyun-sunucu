@@ -67,7 +67,17 @@ for(const y of [12,12.2,12.95]){
     compass.sites.clear();
   }
 }
-console.log('PASS compass depth during jumps');
+// Descend one layer without leaving the shaft, before the 200 ms refresh.
+const below=10*4096+3*64+2;
+compass.wb[below]=8;
+compass.sites.add(below);
+compass.stepCompass(1/60);
+assert.equal(compass.el.depth.textContent,'Altında · 2 blok');
+compass.me.y=11.95;
+compass.stepCompass(1/60);
+assert.equal(compass.el.depth.textContent,'Altında · 1 blok');
+assert.equal(compass.el.bearing.textContent,'↓');
+console.log('PASS compass depth during jumps and descent');
 
 function checkSpawns(v,w) {
   for(const [k,[x,y,z]] of v.ps.entries()){
