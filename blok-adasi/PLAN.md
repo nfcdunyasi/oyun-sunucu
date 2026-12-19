@@ -15,8 +15,8 @@ V2 öncesindeki son sürüm `4d98ea1`. V1 kayıtları aşağıda geçmiş testle
 9. **Tamamlandı.** Kamera, hareket ve dokunma hissi. Çoklu dokunma, gecikme, ekran kayması ve istemsiz yakınlaştırma.
 10. **Tamamlandı.** Ses efektleri ve ortam sesleri. Malzeme, darbe, yankı, ortam dengesi.
 11. **Tamamlandı.** Performans, pil ve bellek. Otomatik kalite, uzun tur testleri, orta ve üst cihazlarda 60 FPS, düşük donanımda kararlı 30 FPS hedefi.
-12. **Sırada.** Çok oyunculu stres ve bağlantı testleri. 12 oyuncu, gecikme, kopma, yeniden katılma, tutarlı dünya ve puanlar.
-13. Son kalite kontrolü ve karşılaştırma. V2 öncesi 4d98ea1 ile aynı koşullarda görsel, oynanış ve performans karşılaştırması, kalan riskler. Canlıya yayınlama.
+12. **Tamamlandı.** Çok oyunculu stres ve bağlantı testleri. 12 oyuncu, gecikme, kopma, yeniden katılma, tutarlı dünya ve puanlar.
+13. **Sırada.** Son kalite kontrolü ve karşılaştırma. V2 öncesi 4d98ea1 ile aynı koşullarda görsel, oynanış ve performans karşılaştırması, kalan riskler. Canlıya yayınlama.
 
 ### V2 aşama 1 — Maden bulma ve başlangıç adaleti
 
@@ -150,7 +150,17 @@ WebGL kapalıyken kamera ve dünya sabit olsa bile her karede bütün pikseller 
 - Mobil Chromium (WebGL açık ve kapalı), mobil WebKit, ışık, ses, hareket, kazma, doku, su ve 12 istemci testleri geçti. Beş haritada 6.000/6.000 başlangıç sinyali, ortak ilk hedef yok. Ek tohumlarla 1.040/1.040 bot puan aldı. Standart ilk puan medyanları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye.
 - Ölçümler emülasyonla sınırlı. Fiziksel cihazlarda kararlı 30/60 FPS, ısınma ve pil tüketimi doğrulanmadı. Çizim süresindeki azalma pil tasarrufu yüzdesi olarak yorumlanamaz.
 
-Sırada V2 aşama 12 var. 12 oyuncuyla gecikme, kopma, yeniden katılma, dünya ve puan tutarlılığı için stres testleri yap.
+### V2 aşama 12 — Gecikme ve yeniden katılma
+
+İstemci artık son uyguladığı değişiklik sayısını tur tohumuyla birlikte gönderiyor. Sunucu eksik kayıtları oradan itibaren aktarıyor. Eski turdan gelen istekler dikkate alınmıyor. Yeniden katılanlar ve geçersiz konum bildirenler tam kayıt alıyor. Oyuncu henüz bütün blokları almadığında hareket ve kazma bekliyor, basılı kontroller bırakılıyor ve “Ada güncelleniyor…” mesajı görünüyor. Tur süresi ve puanlama değişmedi.
+
+- `fc044ac` ile aynı kontrollü 3.002 değişikliklik testte, önceki istemci iki değişiklik eksikken ve ilk 3.000 kayıt yeni yüklenmişken oynamaya izin veriyordu. İki durumda da şimdi veriler tamamlanana kadar girişler duruyor. Daha önce 3.000 kaydı almış istemciye ilk yanıtta 3.000 eski kayıt yerine iki eksik kayıt geldi. Sıfırdan dönen istemcide sonraki pakete kadar geçen sunucu süresi 720 → 120 ms oldu. Bu süre denetimli oyun döngüsüne ait, ağ gecikmesini içermiyor. Tekrarlanan istek, eksik veya geçersiz kayıt sırası ve eski tur denemeleri geçti.
+- `room.test.cjs` ile 11. aşamadaki beş sabit tohumda önceki ve yeni sunucuya aynı kazı dizisi uygulandı. Harita başına 12 yerel Socket.IO istemcisi tek elmas için yarıştı ve tek ödül verildi. Kazı komutlarına 0–225 ms gecikme eklendi. Her turda üç bağlantı kapandı, dokuz altın kazıldı, aynı üç oyuncu yeniden katıldı. Dokuz değişikliği kaçıran ayrı bir bağlı istemciye her haritada 22 → 9 kayıt gönderildi.
+- Sabit tohumlarda 15/15 geri dönüş ve 60/60 dünya kopyası doğrulandı. Oyuncu kimlikleri, başlangıç ve bitiş zamanları, maden adetleri, canlı puanlar ve sonuçlar eşleşti. Her haritadaki 22 blok toplam 60 puan getirdi. Sunucunun rastgele seçtiği beş ek tohumla da test geçti.
+- Mobil Chromium (WebGL açık ve kapalı) ve mobil WebKit’te elmas güncellemesi atlandı. Basılı kazma iptal edildi, yalnız eksik kayıt geldi ve kömür ile elmas toplam 13 puan verdi. Ayrıca iki tarayıcıda sayfayı yenileyince tek elmaslı turda aynı oyuncu, bitiş zamanı, kazılmış blok ve 12 puan korundu. Hareket, kazma, doku, su, ışık, ses ve kısa performans testleri geçti.
+- Beş haritada 6.000/6.000 başlangıç sinyali alındı, ortak ilk hedef yok. Ek tohumlarla 1.040/1.040 bot puan aldı. Standart ilk puan medyanları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye. Fiziksel telefon, gerçek hücresel ağdaki paket kaybı ve uzak sunucu gecikmesi doğrulanmadı.
+
+Sırada V2 aşama 13 var. `4d98ea1` ile son sürümün görsellerini, oynanışını ve performansını aynı koşullarda karşılaştır. Kalan riskleri kaydet. Canlıya yayınlama.
 
 ## V1 arşivi
 

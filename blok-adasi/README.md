@@ -20,6 +20,8 @@ Pusula, 15 blok içinde yakındaki madenlere yönelir. Benzer uzaklıktaki maden
 
 İstemciyle sunucunun aynı sürümünü kullan. Sunucu, `pos`, `dig`, `put` ve `tnt` işlemlerinde turun `seed` değerini, kazıda ayrıca hedefteki blok türünü (`expected`) kontrol eder. Önceki sürümden kalan açık tarayıcı sekmelerini yenile. Süre, sunucunun komutu aldığı anda kontrol edilir. Bağlantı geri geldiğinde süre baştan başlamaz.
 
+Sunucu her pakette en fazla 3.000 blok değişikliği gönderir. `e0` paketin başladığı kayıt sırası, `en` dünyadaki toplam değişiklik sayısıdır. Bir paket eksikse istemci `sync` isteğinde turun `seed` değerini ve uyguladığı kayıt sayısını (`from`) gönderir. Bunlar blok değişikliği cinsindendir. Sunucu kalan kayıtları sırayla gönderir. Yeni katılımda veya kayıt sırası geçersizse aktarım baştan başlar. Dünya yetişene kadar hareket ve kazma bekler, tur saati işler.
+
 Yüksek ve Ultra seviyelerinde yönlü gölge haritası ve parlama kullanılır. Su gökyüzünün rengini ve ışık yönünü dalga eğimine göre yansıtır. Donanımsal ışın izleme gerekmez. Otomatik mod kare sürelerine göre çözünürlüğü ve efekt düzeyini ayarlar. WebGL kullanılamazsa aynı dünya daha düşük çözünürlükte Canvas 2D üzerinde ışınlarla çizilir. Bu modda kamera birinci kişiyle sınırlıdır.
 
 Sunucu dosyasında pek çok oyunun kodu tek satırda paketli. Başka bir dal da bu satırı değiştirdiyse birleştirmede güncel satırı koru. Yalnızca eski `window.__BA` betiğini yeni dosya okuma ifadesiyle değiştir. Sunucudaki Blok Adası modülü ve bot kuralı da aynı sürümden gelmeli. Diğer oyunların paketlerini değiştirmeye gerek yok.
@@ -59,6 +61,8 @@ Sistem Chromium tarayıcısını kullanmak için `CHROMIUM_PATH` tanımlanabilir
 Işık testi, oda sunucusundaki haritayı değiştirmeden tarayıcıda örnek bir tünel çizer. Aynı yüzeyin açıkta, tavan altında ve lambaya farklı uzaklıklardaki piksellerini karşılaştırır. Beş cevher türünün taş zeminden ayrılmasını, tavan açıldığında ortamın aydınlanmasını ve farklı kare sürelerinde geçişin tutarlılığını sınar.
 
 Tarayıcı testleri altı ekran boyutunda menü yerleşimini, beş boyutta oyun düğmelerini, tüm haritaları, turu ve lobiye dönüşü kontrol eder. Chromium ayrıca çoklu dokunmayı, yakınlaştırmayı ve WebGL bağlamı kaybını sınar. Oda testi gerçek Socket.IO istemcileri ile sunucu kurallarını kontrol eder.
+
+`room.test.cjs` beş haritada 12 bağlantıyla aynı elmas için yarışır. Her turda üç bağlantıyı kapatıp aynı oyuncularla yeniden katılır. Bir istemcide dokuz değişikliği atlar, ardından 12 ayrı dünya kopyasını, puanları ve bitiş zamanını karşılaştırır. Kazı komutlarına test içinde 0–225 ms bekleme eklenir. `mining.test.cjs` kontrollü saatle 3.002 değişikliklik aktarımı, `mobile.test.cjs` eksik elmas kaydının tamamlanmasını sınar.
 
 Ses testi Web Audio çağrılarını, yankıyı ve sessize almayı izler. Kısa performans testi otomatik kaliteyi denetimli kare aralıklarıyla sınar. WebGL kapalıyken sabit arazinin yeniden kullanılmasını, hareket eden oyuncuları ve blok yerleştirme önizlemesini tam çizimle piksel ve derinlik düzeyinde karşılaştırır.
 

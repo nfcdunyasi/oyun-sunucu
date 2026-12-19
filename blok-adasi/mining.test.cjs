@@ -164,9 +164,91 @@ function firstDigSeconds(w,hit){
   assert.fail('no scoring block in first column');
 }
 
+const section=(a,b)=>client.slice(client.indexOf(a),client.indexOf(b,client.indexOf(a)));
+
+// Keep one replica at the page boundary, drop its next packet, and resume a
+// second replica from scratch. Use the real game loop with a controlled clock.
+function checkEditRecovery(){
+  let now=8000,tick,pushes=0;
+  const math=Object.assign(Object.create(Math),{random:()=>194813/2e9});
+  const sim=build(loadModule,stubShared,math,{now:()=>now},fn=>{tick=fn;return 1},()=>{});
+  const game=sim.create({...api,update(){pushes++}});
+  const Replica=Function('performance','clamp',shared+';return class {'+
+    section('  signal(action) {','  showProgress() {')+
+    section('  playing() {','  /* ---------- sunucudan')+
+    section('  setLocal(i, t)','  syncPlayers(v)')+'}')(
+    {now:()=>now},(v,lo,hi)=>Math.min(hi,Math.max(lo,v)));
+  try {
+    game.start();
+    const {seed,map}=game.view(1);
+    const send=(id,action,data={})=>game.handle(id,action,{seed,...data},{isHost:id===1});
+    for(const {id} of players)send(id,'loaded');
+    send(1,'go');
+    const blocks=baGen(seed,map).b;
+    function replica(id){
+      const r=Object.assign(new Replica(),{seed,applied:0,prepared:true,requests:0,me:{x:0,y:20,z:0},
+        wb:blocks.slice(),sites:oreIndex(blocks),pend:new Map(),evFirstEdits:true,
+        ctx:{serverNow:()=>now,sendQuiet(action,data){r.requests++;send(id,action,data)}},
+        snd:{play(){}},failure:{hidden:true},burst(){},markDirty(){},onBlur(){}});
+      r.receive=()=>{r.view=game.view(id);r.applyEdits(r.view);return r.view.es.length/2};
+      return r;
+    }
+    const active=replica(1),returned=replica(12);
+    function dig(id,i){
+      send(id,'pos',{x:i%64+.5,y:Math.floor(i/4096)+1,z:Math.floor(i/64)%64+.5});
+      send(id,'dig',{i,expected:blocks[i]});
+    }
+    // Use buried stone so that each dig produces exactly one edit.
+    for(let i=4096,n=0;n<3000;i++){
+      assert(i<blocks.length);
+      if(blocks[i]===3 && blocks[i+4096]===3)dig(1+n++%12,i);
+    }
+    assert.equal(active.receive(),3000);
+    const diamond=blocks.indexOf(8),gold=blocks.indexOf(7);
+    dig(2,diamond);
+    game.view(1); // packet not delivered
+    dig(3,gold);
+    active.receive();
+    const gapPlayable=active.playing();
+    active.applyEdits(active.view);
+    assert.equal(active.requests,1,'duplicate gap should not generate a second request');
+    const replay=active.receive();
+    if(active.applied<active.view.en)active.receive();
+    game.playerJoined(12);
+    // Clear the normal update flag before observing the next page.
+    tick();
+    assert.equal(returned.receive(),3000);
+    const partialPlayable=returned.playing();
+    pushes=0;
+    const start=now;
+    while(!pushes && now-start<1200){now+=120;tick()}
+    returned.receive();
+    console.log({gapPlayable,partialPlayable,replay,continuationMs:now-start});
+    assert.equal(gapPlayable,false);
+    assert.equal(partialPlayable,false);
+    assert.equal(replay,2);
+    assert.equal(now-start,120);
+    for(const r of [active,returned]){
+      assert.equal(r.applied,3002);
+      assert(r.playing());
+      assert(!r.sites.has(diamond) && !r.sites.has(gold));
+      assert.equal(r.view.players[1].s,PTS[8]);
+      assert.equal(r.view.players[2].s,PTS[7]);
+    }
+    assert.deepEqual(active.wb,returned.wb);
+    send(1,'sync',{seed:seed-1,from:10});
+    assert.equal(game.view(1).e0,3002,'ignore a delayed request from a prior round');
+    for(const from of [undefined,-1,1.5,3003]){
+      send(1,'sync',{from});
+      assert.equal(game.view(1).e0,0,'missing or invalid offset requires full replay');
+      assert.equal(game.view(1).e0,3000);
+    }
+  } finally {game.dispose()}
+}
+checkEditRecovery();
+
 // Replay the real first-person start and one second of forward stick input.
 // No steering, manual jumps, mining, or moving opponents in this measurement.
-const section=(a,b)=>client.slice(client.indexOf(a),client.indexOf(b,client.indexOf(a)));
 const Walker=Function('clamp','damp','Math',shared+section('const PW =','const icons =')+
   'return class Walker {'+section('  syncPlayers(v) {','  onEvents(v) {')+
   section('  blk(x, y, z) {','  stepCam(dt) {')+'}')(

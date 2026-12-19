@@ -1668,7 +1668,9 @@ class Game {
 
   signal(action) {
     const send = this.ctx.sendQuiet || this.ctx.send;
-    send.call(this.ctx, action, { seed:this.seed });
+    const payload={seed:this.seed};
+    if (action==='sync') payload.from=this.applied;
+    send.call(this.ctx, action, payload);
   }
   showProgress() {
     const meter = this.el.panel.querySelector('progress');
@@ -2175,7 +2177,10 @@ class Game {
   }
   playing() {
     return !!(this.view?.phase==='play' && this.me && this.prepared && !this.offline &&
-      !this.page && this.failure.hidden && this.ctx.serverNow()<this.view.endsAt);
+      !this.syncing() && !this.page && this.failure.hidden && this.ctx.serverNow()<this.view.endsAt);
+  }
+  syncing() {
+    return this.view?.phase==='play' && this.applied<this.view.en;
   }
 
   /* ---------- sunucudan gelen görünüm ---------- */
@@ -2194,7 +2199,11 @@ class Game {
     this.lastPacket=performance.now();
     this.offline=false;
     if (v.seed && (v.seed !== this.seed || (v.map | 0) !== (this.map | 0)) && v.phase !== 'final') this.newWorld(v);
-    if (v.es && this.wb) this.applyEdits(v);
+    if (v.es && this.wb) {
+      this.applyEdits(v);
+      // Eksik dünyada hareket etme veya bağlantı dönünce eski vuruşu tamamlama.
+      if (this.syncing()) this.onBlur();
+    }
     if (v.inv) this.inv = v.inv;
     if (this.X && v.tool!=null && this.pickLevel!==v.tool) {
       freeMesh(this.X,this.pick);
@@ -2231,6 +2240,7 @@ class Game {
     this.detT=1;
     this.hgt = g.hgt;
     this.applied = 0;
+    this.syncAt = null;
     this.pend.clear();
     this.evSeen = 0;
     this.evFirst = true;
@@ -2291,7 +2301,10 @@ class Game {
     const e0 = v.e0 | 0, es = v.es;
     if (e0 > this.applied) {
       const now = performance.now();
-      if (now - (this.syncAt || 0) > 1500) { this.syncAt = now; try { this.ctx.sendQuiet ? this.ctx.sendQuiet('sync', {}) : this.ctx.send('sync', {}); } catch { /* yok */ } }
+      if (this.syncAt==null || now-this.syncAt>=1500) {
+        this.syncAt=now;
+        try { this.signal('sync'); } catch { /* sonraki pakette yeniden dene */ }
+      }
       return;
     }
     const n = es.length / 2;
@@ -2320,7 +2333,10 @@ class Game {
     }
     if (breakVol) this.snd.play('break', digMaterial(broken), breakVol);
     if (placeVol) this.snd.play('place', mat(placed), placeVol);
-    this.applied = Math.max(this.applied, e0 + n);
+    if (e0+n>this.applied) {
+      this.applied=e0+n;
+      this.syncAt=null;
+    }
     this.evFirstEdits = false;
   }
   syncPlayers(v) {
@@ -3323,7 +3339,7 @@ class Game {
     if (!v) return;
     const now = this.ctx.serverNow();
     if (v.phase==='play' && performance.now()-this.lastPacket>5500 && !this.offline) this.onOffline();
-    const status=this.offline?'Bağlantı bekleniyor…':'';
+    const status=this.offline?'Bağlantı bekleniyor…':this.syncing()?'Ada güncelleniyor…':'';
     if (this.net.textContent!==status) this.net.textContent=status;
     if (v.phase === 'play') {
       const s = Math.max(0, Math.ceil((v.endsAt - now) / 1000));

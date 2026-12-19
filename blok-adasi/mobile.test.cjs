@@ -371,6 +371,46 @@ async function run(){
       await page.waitForFunction(()=>window.__BA._dbg().G.vw===844);
       console.log('touch, resize, rotation, scroll and zoom ok');
     }
+    // Drop one update on this local client. The next heartbeat exposes the gap.
+    const recovered=await page.evaluate(async()=>{
+      const g=window.__BA._dbg().G;
+      const ore=t=>[...g.sites].find(i=>g.wb[i]===t && g.wb[i+4096]===3 &&
+        [1,-1,64,-64,4096,-4096].every(d=>g.wb[i+d]!==10));
+      const coal=ore(17),diamond=ore(8),seed=g.seed;
+      const start=g.applied,points=g.view.players[g.view.me].s;
+      const mine=i=>{
+        const x=i%64+.5,y=Math.floor(i/4096)+1,z=Math.floor(i/64)%64+.5;
+        g.ctx.sendQuiet('pos',{seed,x,y,z});
+        g.ctx.sendQuiet('dig',{seed,i,expected:g.wb[i]});
+      };
+      const update=g.update;
+      let stage=0,gap;
+      try {
+        return await new Promise((resolve,reject)=>{
+          const timeout=setTimeout(()=>reject(Error('sync timeout at stage '+stage)),8000);
+          g.update=function(root,ctx){
+            const v=ctx.view;
+            if(stage===1 && v.es?.[0]===diamond){stage=2;return}
+            if(stage===2 && v.e0>this.applied)this.digging=true; // held at the gap
+            update.call(this,root,ctx);
+            if(stage===0 && this.wb[coal]===0){
+              stage=1;
+              mine(diamond);
+            }else if(stage===2 && this.syncing()){
+              gap=[this.playing(),this.wb[diamond],this.digging];
+              stage=3;
+            }else if(stage===3 && !this.syncing()){
+              clearTimeout(timeout);
+              resolve({gap,offset:v.e0-start,count:v.es.length/2,block:this.wb[diamond],
+                playing:this.playing(),points:v.players[v.me].s-points});
+            }
+          };
+          mine(coal);
+        });
+      } finally {g.update=update}
+    });
+    assert.deepEqual(recovered,{gap:[false,8,false],offset:1,count:1,block:0,playing:true,points:13});
+    console.log('PASS missing diamond delta, sync and resumed play');
     if(renderer && !safari){
       await page.evaluate(()=>window.__BA._dbg().G.X.gl.getExtension('WEBGL_lose_context').loseContext());
       await page.waitForFunction(()=>!!window.__BA._dbg().G.cpu && window.__BA._dbg().G.playing());

@@ -13,6 +13,14 @@ function connect(){
   s.on('game:state',({view})=>{
     s.view=view;
     if(view?.es && !view.e0 && view.en) s.snapshot=view;
+    const r=s.replica;
+    if(!r || view.seed!==r.seed || !view.es?.length || r.skip)return;
+    r.last=view.es.length/2;
+    if(view.e0>r.n)return;
+    for(let k=(r.n-view.e0)*2;k<view.es.length;k+=2){
+      r.wb[view.es[k]]=view.es[k+1];
+      r.n++;
+    }
   });
   s.call=async(name,payload={})=>{
     const r=await s.timeout(5000).emitWithAck(name,payload);
@@ -28,6 +36,81 @@ async function until(fn){
     await sleep(40);
   }
   assert.fail('Timeout: '+fn.toString());
+}
+// Reconstruct each socket's world from its own stream, including new sockets
+// after room:resume. Delay actions in the harness, not in the game server.
+async function stressRound(party,code){
+  const host=party[0];
+  const {seed,map,startAt,endsAt,players}=host.view;
+  const blocks=baGen(seed,map).b,expected=blocks.slice();
+  const scores=Array(12).fill(0),missing=[3,7,11];
+  const watch=s=>{s.replica={seed,wb:blocks.slice(),n:0}};
+  party.forEach(watch);
+  const pick=type=>{
+    // Avoid a second edit from water or a plant above the ore.
+    const i=expected.findIndex((t,i)=>t===type && expected[i+4096]===3 &&
+      [1,-1,64,-64,4096,-4096].every(d=>expected[i+d]!==10));
+    assert(i>=0,'missing ore '+type+' in map '+map+' seed '+seed);
+    expected[i]=0;
+    return i;
+  };
+  const dig=async(s,i,delay)=>{
+    await s.act('pos',{x:i%64+.5,y:Math.floor(i/4096)+1,z:Math.floor(i/64)%64+.5});
+    await sleep(delay);
+    await s.act('dig',{i,expected:blocks[i]});
+  };
+  const diamond=pick(8);
+  await Promise.all(party.map(s=>dig(s,diamond,0)));
+  await until(()=>party.every(s=>s.replica.n===1));
+  const awards=host.view.ev.filter(e=>e[1]==='o' && e[4]===diamond);
+  assert.equal(awards.length,1);
+  scores[awards[0][2]]=PTS[8];
+  const wave=async(type,ids)=>Promise.all(ids.map(k=>{
+    scores[k]+=PTS[type];
+    return dig(party[k],pick(type),(k%6)*45);
+  }));
+  const ids=party.map((_,k)=>k);
+  await wave(17,ids);
+  await until(()=>party.every(s=>s.replica.n===13));
+  for(const k of missing)party[k].disconnect();
+  await until(()=>missing.every(k=>!host.view.players[k].on));
+  // One connected client also misses the nine changes while others reconnect.
+  const lag=party[1];
+  lag.replica.skip=true;
+  await wave(7,ids.filter(k=>!missing.includes(k)));
+  await until(()=>lag.view.en===22);
+  lag.replica.skip=false;
+  await lag.act('sync',{from:lag.replica.n});
+  await Promise.all(missing.map(async k=>{
+    const s=connect();
+    watch(s);
+    const token=party[k].token;
+    const session=await s.call('room:resume',{code,token});
+    s.token=session.token||token;
+    party[k]=s;
+  }));
+  await until(()=>party.every(s=>s.replica.n===22 && s.view.players.every(p=>p.on)));
+  for(const [k,s] of party.entries()){
+    const v=s.view;
+    assert.equal(v.me,k);
+    assert.equal(v.players[k].id,players[k].id);
+    assert.deepEqual([v.seed,v.map,v.startAt,v.endsAt],[seed,map,startAt,endsAt]);
+    assert.deepEqual(v.players.map(p=>p.s),scores);
+    assert.deepEqual(s.replica.wb,expected);
+    assert.equal(v.got[0],k===awards[0][2]?1:0);
+    assert.equal(v.got[4],1);
+    assert.equal(v.got[2],missing.includes(k)?0:1);
+  }
+  await host.act('end');
+  await until(()=>party.every(s=>s.view.phase==='final'));
+  for(const s of party)assert.deepEqual(s.view.results,host.view.results);
+  assert.equal(host.view.results.length,12);
+  for(const [k,p] of players.entries())assert.equal(host.view.results.find(r=>r.id===p.id).total,scores[k]);
+  console.log({map,seed,clients:12,resumed:missing.length,edits:22,replayed:lag.replica.last,
+    total:scores.reduce((a,b)=>a+b)});
+  const replayed=lag.replica.last;
+  for(const s of party)s.replica=null;
+  return replayed;
 }
 async function main(){
   const host=connect(), guest=connect();
@@ -143,7 +226,8 @@ async function main(){
   const guests=[];
   for(let i=0;i<11;i++){
     const s=connect();
-    await s.call('room:join',{code:full.code,nickname:'Ada'+i});
+    const joined=await s.call('room:join',{code:full.code,nickname:'Ada'+i});
+    s.token=joined.token;
     guests.push(s);
   }
   await group.call('game:select',{gameId:'blok-adasi'});
@@ -166,7 +250,22 @@ async function main(){
   assert.equal(group.view.players.length,12);
   assert(guests.every(s=>s.view.startAt===group.view.startAt));
   for(const guest of guests) assert.deepEqual(guest.view.ps,starts);
-  await group.call('game:exit');
   console.log('PASS synchronized, separated starts on all 12 clients');
+  const party=[group,...guests],replayed=[];
+  for(let map=0;map<5;map++){
+    if(map){
+      await group.act('restart');
+      await until(()=>party.every(s=>s.view.phase==='ready'));
+      await group.act('map',{m:map});
+      await until(()=>party.every(s=>s.view.map===map));
+      await Promise.all(party.map(s=>s.act('loaded')));
+      await group.act('go');
+      await until(()=>party.every(s=>s.view.phase==='play'));
+    }
+    replayed.push(await stressRound(party,full.code));
+  }
+  await group.call('game:exit');
+  assert.deepEqual(replayed,[9,9,9,9,9]);
+  console.log('PASS delayed digs, 15 resumes, world replicas and results across all five maps');
 }
 main().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>clients.forEach(s=>s.disconnect()));

@@ -10640,6 +10640,8 @@ var require_blokAdasi = __commonJS({
           v.es = edits.slice(from, to);
           v.en = edits.length / 2;
           sentTo.set(pid, to);
+          // Büyük adalarda kalan sayfayı boşta geçen 700 ms'yi beklemeden gönder.
+          if (to < edits.length) dirty = true;
           const p = P.get(pid);
           if (p) { v.inv = p.inv; v.tool = p.tool; v.tnt = p.tnt; v.got = [p.dia, p.emer, p.gold, p.iron, p.coal, p.chest]; }
           return v;
@@ -10680,7 +10682,17 @@ var require_blokAdasi = __commonJS({
             }
             if (action === "tnt") { if (tnt(pid, Number(p.i))) lastPush = 0; return; }
             if (action === "put") { put(pid, Number(p.i), p.b, false); return; }
-            if (action === "sync") { needFull.add(pid); dirty = true; return; }
+            if (action === "sync") {
+              if (p?.seed != null && p.seed !== seed) return;
+              // İstemci yalnız bu turda kendisine gönderilmiş kayıtlara kadar ilerleyebilir.
+              // Eski istemciler ve yeniden katılanlar tam kayıt almaya devam eder.
+              const from = p?.from;
+              if (p?.seed === seed && Number.isSafeInteger(from) && from > 0 && from <= (sentTo.get(pid) || 0) / 2)
+                sentTo.set(pid, from * 2);
+              else needFull.add(pid);
+              dirty = true;
+              return;
+            }
             if (action === "map" && isHost && s.phase === "ready") {
               const m = Number(p && p.m);
               if (!(m === -1 || (Number.isInteger(m) && m >= 0 && m < BA_MAPS.length))) return;
