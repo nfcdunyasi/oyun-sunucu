@@ -378,6 +378,7 @@ const fuseBright = progress => Math.sin(progress * progress * 60) > 0;
 const HARD = { 1: 0.5, 2: 0.45, 3: 0.9, 4: 0.4, 5: 0.75, 6: 0.15, 7: 1.15, 8: 1.5, 11: 0.05, 12: 0.05, 13: 0.05, 14: 0.6, 15: 1.0, 16: 0.7, 17: 0.9, 18: 1.05, 19: 1.3, 34: 0.3, 35: 0.5, 36: 0.75, 37: 0.35, 39: 2.4, 40: 1.05 };
 const NAME = { 1: 'Çimen', 2: 'Toprak', 3: 'Taş', 4: 'Kum', 5: 'Kütük', 6: 'Yaprak', 7: 'Altın', 8: 'Elmas', 17: 'Kömür', 18: 'Demir', 19: 'Zümrüt', 33: 'Dinamit', 14: 'Sandık', 15: 'Tuğla', 16: 'Tahta', 34: 'Kar', 35: 'Buz', 36: 'Kumtaşı', 37: 'Kaktüs', 38: 'Magma 🔥', 39: 'Obsidyen', 40: 'Bazalt' };
 const PTS = { 17: 1, 18: 2, 7: 4, 19: 7, 8: 12, 14: 5 };
+const GOT_TYPES = [8, 19, 7, 18, 17, 14]; // Sunucudaki kişisel maden sayaçlarının sırası.
 const ORE_LBL = { 17: ['⚫', 'Kömür'], 18: ['🟠', 'Demir'], 7: ['🪙', 'Altın'], 19: ['🟢', 'Zümrüt'], 8: ['💎', 'Elmas'], 14: ['🎁', 'Sandık'] };
 const ORE_RGB = { 17: '#d3dbe4', 18: '#e2a074', 7: '#ffd23f', 19: '#3fe07a', 8: '#7df9ff', 14: '#ffb347' };
 const isSolid = (t) => (t >= 1 && t <= 9) || (t >= 14 && t <= 19) || t >= 20;
@@ -2291,6 +2292,7 @@ class Game {
     this.el.feed.replaceChildren();
     this.el.wrap.querySelectorAll('.ba-pop').forEach(node => node.remove());
     this.finds=null;
+    this.rewardSnapshot=null;
     this.flash = 0;
     this.el.flashEl.style.opacity = '0';
     this.parts = []; this.booms = []; this.fuses = [];
@@ -2531,6 +2533,32 @@ class Game {
   }
   onEvents(v) {
     let reward=0, remoteGem=false, upgrade=0;
+    const prev=this.rewardSnapshot;
+    const gap=!this.evFirst && v.ev[0]?.[0]>this.evSeen+1 && v.got && prev && prev.me===v.me;
+    const record=(t,count)=>{
+      // Zincir patlamaları 220 ms arayla ayrı paketlerde de gelebilir.
+      if (!reward) {
+        const now=performance.now();
+        if (!this.finds || now-this.finds.start>450) this.finds={start:now,points:0,counts:{},total:0};
+      }
+      const f=this.finds;
+      f.points+=PTS[t]*count;
+      f.counts[t]=(f.counts[t]||0)+count;
+      f.total+=count;
+      if (!reward || PTS[t]>PTS[reward]) reward=t;
+    };
+    // Eşzamanlı patlamalar 30 olaylık geçmişi aşabilir. Sayaç farkı, pakette
+    // hâlâ görünen ödülleri de kapsar. Konum efektleri için gerçek olayları kullan.
+    if (gap) {
+      for (let k=0;k<GOT_TYPES.length;k++) {
+        const count=v.got[k]-prev.got[k];
+        if (count>0) record(GOT_TYPES[k],count);
+      }
+      if (v.tool>prev.tool) upgrade=v.tool;
+    }
+    if (this.evFirst || v.ev[v.ev.length-1]?.[0]>this.evSeen) {
+      this.rewardSnapshot=v.got ? {me:v.me,got:v.got,tool:v.tool} : null;
+    }
     for (const e of v.ev) {
       if (e[0] <= this.evSeen) continue;
       this.evSeen = e[0];
@@ -2539,16 +2567,7 @@ class Game {
         const who = v.players[e[2]], t = e[3], L = ORE_LBL[t] || ['', ''];
         const x = e[4] % W, z = Math.floor(e[4] / W) % D, y = Math.floor(e[4] / (W * D));
         if (e[2] === v.me) {
-          // Zincir patlamaları 220 ms arayla ayrı paketlerde de gelebilir.
-          if (!reward) {
-            const now=performance.now();
-            if (!this.finds || now-this.finds.start>450) this.finds={start:now,points:0,counts:{},total:0};
-          }
-          const f=this.finds;
-          f.points+=PTS[t];
-          f.counts[t]=(f.counts[t]||0)+1;
-          f.total++;
-          if (!reward || PTS[t]>PTS[reward]) reward=t;
+          if (!gap) record(t,1);
           this.pulse(t === 8 ? [20, 40, 30] : 18);
           this.sparkle(x, y, z, t);
           if (t === 8 && !this.reduced) this.flash = 0.25;
@@ -3587,7 +3606,7 @@ class Game {
       if (s <= 10 && s > 0 && s !== this.lastS) { this.lastS = s; this.snd.play('tick'); }
       if (s === 30 && !this.warned) { this.warned = true; this.hint('Son 30 saniye! Son madenleri topla ⛏️', 4000); }
     } else if (v.phase === 'ready') { if (this.el.tm.textContent !== '⛏️') this.el.tm.textContent = '⛏️'; this.warned = false; }
-    { const g = v.got || [], ic = ['💎', '🟢', '🪙', '🟠', '⚫', '🎁'], s = v.phase === 'play' ? g.map((n, k) => (n ? ic[k] + n : '')).filter(Boolean).join('  ') : ''; if (this.el.got.textContent !== s) this.el.got.textContent = s; }
+    { const g = v.got || [], s = v.phase === 'play' ? g.map((n, k) => (n ? ORE_LBL[GOT_TYPES[k]][0] + n : '')).filter(Boolean).join('  ') : ''; if (this.el.got.textContent !== s) this.el.got.textContent = s; }
     { const n = v.tnt || 0, u = this.el.tntB.querySelector('u'); if (u.textContent !== String(n)) { u.textContent = String(n); this.el.tntB.classList.toggle('no', !n); } const tl = v.phase === 'play' ? ['⛏️ Taş kazma', '⚒️ Demir kazma · hızlı', '💎 Elmas kazma · çok hızlı'][v.tool || 0] : ''; if (this.el.tool.textContent !== tl) this.el.tool.textContent = tl; }
     if (v.players) {
       const me = v.players[v.me];

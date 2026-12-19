@@ -242,6 +242,65 @@ function firstDigSeconds(w,hit){
 
 const section=(a,b)=>client.slice(client.indexOf(a),client.indexOf(b,client.indexOf(a)));
 
+// Detonate twelve separated charges between two packets. Early rewards fall
+// out of the shared log, sometimes halfway through one player's blast.
+const Rewards=Function('pcol','esc',shared+';return class {'+
+  section('  onEvents(v)','  onPhase(prev, v)')+'}')(String,String);
+function checkBlastRewards(map,k){
+  let now=10000;
+  const timers=[],positions=[],neighbors=[1,-1,64,-64,4096,-4096];
+  const math=Object.assign(Object.create(Math),{random:()=>(194813+k*17891231)/2e9});
+  const sim=build(loadModule,stubShared,math,{now:()=>now},()=>1,()=>{},fn=>timers.push(fn),()=>{});
+  const g=sim.create(api);
+  try {
+    g.start();
+    g.handle(1,'map',{m:map},{isHost:true});
+    const {seed}=g.view(1),b=baGen(seed,map).b;
+    const send=(id,action,p={})=>g.handle(id,action,{seed,...p},{isHost:id===1});
+    for(const {id} of players)send(id,'loaded');
+    send(1,'go');
+    for(let i=4096;i<b.length && positions.length<players.length;i++){
+      if(b[i]!==3 || !neighbors.some(d=>PTS[b[i+d]]) || neighbors.some(d=>b[i+d]===10))continue;
+      const x=i%64+.5,y=Math.floor(i/4096)+1,z=Math.floor(i/64)%64+.5;
+      if(x<3 || x>61 || z<3 || z>61 || positions.some(p=>Math.hypot(p.x-x,p.y-y,p.z-z)<6))continue;
+      const id=players[positions.length].id;
+      positions.push({x,y,z});
+      send(id,'pos',{x,y,z});
+      send(id,'dig',{i,expected:3});
+      send(id,'tnt',{i});
+    }
+    assert.equal(timers.length,players.length);
+    const clients=players.map(({id})=>{
+      const r=Object.assign(new Rewards(),{
+        evFirst:true,evSeen:0,labels:[],upgrades:[],time:0,ctx:{serverNow:()=>now},
+        feed(){},explode(){},pulse(){},sparkle(){},snd:{play(){}},
+        pop(text){this.labels.push(parseInt(text,10))},
+        hint(text){if(text.includes('kazma'))this.upgrades.push(text)}
+      });
+      r.onEvents(g.view(id));
+      return r;
+    });
+    now+=1700;
+    for(const fire of timers)fire();
+    const views=players.map(({id})=>g.view(id));
+    send(1,'end');
+    const results=g.view(1).results;
+    for(const [n,r] of clients.entries()){
+      const v=views[n],final=results.find(row=>row.id===players[n].id);
+      assert(v.ev[0][0]>r.evSeen+1);
+      r.onEvents(v);
+      r.onEvents(v);
+      assert.deepEqual(v.got,[final.dia,final.emer,final.gold,final.iron,final.coal,final.chest]);
+      assert.equal(v.got.reduce((s,c,j)=>s+c*PTS[[8,19,7,18,17,14][j]],0),final.total);
+      assert.equal(v.players[n].s,final.total);
+      assert.deepEqual(r.labels,[final.total],`map ${map}, seed ${seed}, player ${n}`);
+      assert.equal(r.upgrades.length,v.tool?1:0);
+    }
+  } finally {g.dispose()}
+}
+for(let m=0;m<5;m++)for(let k=0;k<(process.env.EXTRA_SEEDS?20:1);k++)checkBlastRewards(m,k);
+console.log('PASS simultaneous blasts, truncated history, individual awards and final scores');
+
 // Keep one replica at the page boundary, drop its next packet, and resume a
 // second replica from scratch. Use the real game loop with a controlled clock.
 function checkEditRecovery(){

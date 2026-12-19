@@ -388,6 +388,16 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` ile 22 ölçüm satırı aynı kaldı. 6.000 başlangıçta ortak hedef yoktu, 1.040/1.040 bot puan aldı. Standart 80'er botun ilk puan ortancaları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye, toplamları 3.152 / 3.342 / 2.769 / 3.010 / 2.561 puan. Hareket, kazma, doku, su, ışık, ses, kısa performans, 12 oyuncu ve 15 yeniden bağlantı testleri geçti.
 - **Durum** V2 tamamlandı. Fiziksel telefon, hücresel ağ ve pil tüketimi doğrulanmadı. Yalnızca regresyonları ve doğrulanmış eksikleri izle. Sıradaki kontrolde eşzamanlı patlamalar 30 olaylık geçmişi aştığında oyuncunun bildirimi, envanteri ve tur sonu toplamının tutarlılığını ölç. Yayınlama yapma.
 
+### V2 sonrası kontrol — Eşzamanlı patlamalarda eksik puan bildirimi
+
+`a8c9e6b` sürümünde 12 oyuncunun aynı anda dinamit patlatması iki sunucu güncellemesi arasında 44–75 olay üretti. Son 30 olay önceki buluntuların bir kısmını dışarıda bırakınca kişisel puan bildirimi ve kazma yükseltmesi kaybolabiliyordu. Sunucu puanı, kişisel maden sayıları ve tur sonu sıralamasındaki toplamlar doğruydu.
+
+- İstemci olay numaralarında boşluk görünce aynı oyuncunun son geçerli maden sayaçlarıyla yeni sayaçlarını karşılaştırıyor. Bu fark zaten pakette kalan ödülleri içeriyor. Kazma seviyesi de kontrol ediliyor. İlk bağlantıda geçmiş puanlar gösterilmiyor. Parçacık ve konuma bağlı efektler için yalnızca eldeki olaylar kullanılıyor. Sunucu, ağ paketi ve puanlama kuralları değişmedi.
+- `EXTRA_SEEDS=1` ile `mining.test.cjs` beş haritada 20 tohum (194814 + k × 17891231, k=0…19) ve 12 ayrı patlama konumuyla aynı senaryoyu tekrarlıyor. 1.200 oyuncu sonucunda kayıp bildirim 562'den 0'a, eksik puan gösterimi 55'ten 0'a, kayıp kazma yükseltmesi 279'dan 0'a indi. Görünen puanların toplamı 12.865'ten 26.770'e çıktı. Gerçek toplam iki sürümde de 26.770 puandı. Harita sırasıyla 5.427 / 5.233 / 5.435 / 6.076 / 4.599 puan. 546 yükseltmenin tamamı bildirildi. `feedback.test.cjs` geç katılma, kısmi kayıt, eski paketin yeniden gelmesi ve yalnız rakibin kazandığı durumları denetliyor.
+- 320×568 emülasyonda Oyna ile açılan yerel odalarda bir mobil istemci ve 11 test bağlantısı eşzamanlı dinamit kullandı. Testte konumlar sabitlendi. Kişisel buluntu olaylarının hiçbiri son 30 kayıtta kalmadı. Chromium WebGL (803845727), Chromium CPU (526233450) ve WebKit (245346018) sırasıyla 26 / 30 / 36 puan gösterdi. Bildirim, maden adetleri, puan ve 12 kişilik tur sonu sonuçları eşleşti.
+- `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` ile önceki 22 ölçüm satırı aynı kaldı. 6.000 başlangıçta ortak hedef yoktu, 1.040/1.040 bot puan aldı. Standart 80'er botun ilk puan ortancaları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye ve toplamları 3.152 / 3.342 / 2.769 / 3.010 / 2.561 puan. Hareket, kazma, doku, su, ışık, ses, kısa performans, üç mobil tarayıcı yapılandırması ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti.
+- **Durum** V2 tamamlandı. Fiziksel telefon, hücresel ağ ve pil tüketimi doğrulanmadı. Yalnızca regresyonları ve doğrulanmış eksikleri izle. Sıradaki kontrolde 30 olay sınırında patlama kaydı kaybolursa kaldırılan dinamitin fitilinin ekranda kalıp kalmadığını denetle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

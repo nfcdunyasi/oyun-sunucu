@@ -198,6 +198,27 @@ console.log('PASS nearest break and placement, highest reward, no repeats on rep
 }
 console.log('PASS chain totals, rival exclusion, tool hint and separate later dig');
 
+// A late join starts with existing ore counts. Only the difference since the
+// last fresh packet belongs in the popup, including a partially retained blast.
+{
+  const {g,sounds}=fixture(),labels=[],sparks=[],hints=[];
+  Object.assign(g,{evFirst:true,evSeen:0,pop:t=>labels.push(t),sparkle:(x,y,z,t)=>sparks.push(t),
+    hint:t=>hints.push(t),pulse(){}});
+  const receive=(ev,got,tool)=>g.onEvents({ev,got,tool,me:0,players:[{},{}]});
+  const joined=[3,2,1,5,4,0],after=[4,3,2,6,5,1];
+  receive([[41,'o',0,8,4201]],joined,2);
+  assert.deepEqual([labels,sounds,sparks],[[],[],[]]);
+  receive([[76,'o',0,17,4202]],after,2);
+  receive([[76,'o',0,17,4202]],after,2);
+  receive([[41,'o',0,8,4201]],joined,2);
+  receive([[110,'o',1,17,4203]],after,2);
+  assert.deepEqual(labels,['+31  💎×1 🟢×1 🎁×1 🪙×1 🟠×1 ⚫×1']);
+  assert.deepEqual(sparks,[17]);
+  assert.deepEqual(sounds,['gem']);
+  assert.equal(hints.length,0);
+}
+console.log('PASS late-join baseline, retained ore, stale replay and rival-only gap');
+
 // A confirmed diamond keeps its score, sound and optional vibration even
 // when the player has disabled motion or the renderer has no particle pass.
 device.vibrate=pattern=>pulses.push(pattern);
