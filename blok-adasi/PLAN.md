@@ -11,8 +11,8 @@ V2 öncesindeki son sürüm `4d98ea1`. V1 kayıtları aşağıda geçmiş testle
 5. **Tamamlandı.** Su, gökyüzü, bulutlar ve atmosfer. Performans bütçesi içinde yansıma ve derinlik.
 6. **Tamamlandı.** Mağaralar ve madenlerin görsel kalitesi. Karanlıkta yön ve tür okunabilirliği, parıltı ve kontrast.
 7. **Tamamlandı.** Beş haritanın çevresel detayları. Kimliği ve rotaları güçlendir, kazılabilir alanı koru.
-8. **Sırada.** Mobil arayüz ve oyun menüsü. Küçük ekranlarda görüş alanı, düğmeler, envanter, pusula, harita seçimi, ayarlar ve oyun sonu ekranı.
-9. Kamera, hareket ve dokunma hissi. Çoklu dokunma, gecikme, ekran kayması ve istemsiz yakınlaştırma.
+8. **Tamamlandı.** Mobil arayüz ve oyun menüsü. Küçük ekranlarda görüş alanı, düğmeler, envanter, pusula, harita seçimi, ayarlar ve oyun sonu ekranı.
+9. **Sırada.** Kamera, hareket ve dokunma hissi. Çoklu dokunma, gecikme, ekran kayması ve istemsiz yakınlaştırma.
 10. Ses efektleri ve ortam sesleri. Malzeme, darbe, yankı, ortam dengesi.
 11. Performans, pil ve bellek. Otomatik kalite, uzun tur testleri, orta ve üst cihazlarda 60 FPS, düşük donanımda kararlı 30 FPS hedefi.
 12. Çok oyunculu stres ve bağlantı testleri. 12 oyuncu, gecikme, kopma, yeniden katılma, tutarlı dünya ve puanlar.
@@ -98,7 +98,16 @@ Kamera doğuşta pusulanın ilk hedefini ve 32 yönde oyuncu genişliğini, basa
 - `95285e6` ile aynı beş harita × (20 + 80) tohum × 12 doğuşta istemci fiziğiyle bir saniye düz yürüyüş karşılaştırıldı. Elle dönüş ve zıplama yok. Hedefin doğrudan altta olmadığı 5.723 başlangıçta arkada kalma sayısı 3.044 → 704. Toplam 6.000 başlangıçta hedefe yatayda yaklaşma 1.263 → 2.944, suya girme 498 → 168, magmaya basma 29 → 10, bir bloktan az ilerleme 24 → 11 oldu. Takımadalar'da 158 suya giriş kaldı. Bu deneme gerçek oyuncunun izleyeceği rotayı ölçmüyor.
 - 500 dünyanın blok ve yükseklik dizileri eski sürümle birebir aynı. İlk sinyal 6.000/6.000, ortak ilk hedef yok. `mining.test.cjs` ek tohumlarla 1.040/1.040 puan alan bot, standart örnekte ilk puan medyanları yine 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye. Botlar açılış kamerasını kullanmıyor.
 - Doku ve ışık testleri beş ayrı yaprak rengini doğruladı. Chromium mobilde WebGL açık ve kapalı, WebKit mobilde WebGL açık tur ve görüntü testleri, ayrıca Chromium ultra ışık testi geçti. Su, hareket, kazma, ses, kısa performans ve 12 istemcili oda testleri de geçti.
-- Fiziksel telefon, uzun süreli pil tüketimi ve gerçek oyuncunun yön bulma süresi ölçülmedi. Sırada V2 aşama 8 için küçük ekranlarda mobil arayüz ve oyun menüsü var.
+- Fiziksel telefon, uzun süreli pil tüketimi ve gerçek oyuncunun yön bulma süresi ölçülmedi.
+
+### V2 aşama 8 — Mobil arayüz ve oyun menüsü
+
+Tur sonunda kişisel sıra ve puan üstte, oda sahibinin eylemleri altta sabit kalıyor. Dar ekranlarda her oyuncunun madenleri adının altına taşındı. Sonuç listesi dikey kayıyor. Envanter düğmeleri blok adını, adedi ve seçimi bildiriyor. Küçük ekranlarda toplanan madenler, bildirimler ve yüzme ipucu için nişangâhın dışında yer ayrıldı.
+
+- `841537f` ile aynı uzun isimler ve 12 örnek sonuçta 320×568 ekranın tablo taşması 61 → 0 piksel. “Yeni ada” düğmesinin alt kenarı 746 → 551 piksel. 480×270 ekranda Takımadalar seçimindeki taşma 11 → 0 piksel. 320×568 ve 568×320 ekranlarda envanter yuvası genişliği sırasıyla 38,4 → 44 ve 32 → 42 piksel. Ayar sürgülerinin yüksekliği 30 → 40 piksel.
+- Mobil Chromium (WebGL açık ve kapalı) ve WebKit testlerinde beş harita, dokuz oyun ekranı boyutu, en büyük düğme ayarı, dört haneli puan, uzun pusula metni, dolu envanter, bildirim, ayarlar ve yeniden başlatma kontrol edildi. Beş boyutta 12 kişilik örnek tabloda son satır erişilebilir, puan ve eylemler görünür. Chromium'da kaydırma ve yakınlaştırma kontrolleri geçti. Liste hareket ederken ilk dokunuş kaydırmayı durdurabiliyor. Test kaydırma durduktan sonra yeniden başlatıyor. Kamera açısı, sağ parmağın son konumu tarayıcıya ulaştıktan sonra aynı toleransla doğrulanıyor.
+- Beş haritada 6.000/6.000 ilk sinyal, ortak hedef yok. Ek tohumlarla 1.040/1.040 bot puan aldı. Standart ilk puan medyanları yine 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye. Hareket, kazma, doku, su, ışık, ses, kısa performans ve 12 istemcili oda testleri geçti.
+- Fiziksel telefon, gerçek çentik alanları ve dokunma gecikmesi ölçülmedi. Sırada V2 aşama 9 için kamera, hareket, çoklu dokunma ve istemsiz yakınlaştırma var.
 
 ## V1 arşivi
 

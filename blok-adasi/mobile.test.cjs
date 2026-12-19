@@ -63,6 +63,13 @@ async function run(){
       assert.equal(await page.evaluate(()=>window.__BA._dbg().G.view.phase),'ready');
       console.log('map',map);
       if(map===3) await snap('volcano');
+      if(map===4){
+        await page.setViewportSize({width:480,height:270});
+        await page.waitForFunction(()=>document.querySelector('#ky').clientWidth===480);
+        assert(await page.locator('.dock .chooser').evaluate(b=>b.scrollWidth<=b.clientWidth+1),
+          'Takımadalar exceeds map selector');
+        await page.setViewportSize({width:844,height:390});
+      }
     }
     if(renderer) {
       await tap('[data-page="settings"]');
@@ -128,6 +135,8 @@ async function run(){
     await tap('.ba-gear');
     await page.locator('.sheet').waitFor();
     assert.equal(await page.inputValue('[data-opt="sense"]'),'104');
+    assert(await page.locator('[data-opt="size"]').evaluate(el=>el.offsetHeight>=40));
+    await page.locator('[data-opt="size"]').fill('120');
     await snap('settings');
     if (!safari) {
       const cdp=await page.context().newCDPSession(page);
@@ -139,9 +148,15 @@ async function run(){
       assert.equal(await page.evaluate(()=>scrollY),0);
     }
     await close();
-    for(const [width,height] of [[320,568],[390,844],[568,320],[667,375],[844,390]]){
+    for(const [width,height] of [[320,480],[320,568],[375,667],[390,844],[440,785],[480,270],[568,320],[667,375],[844,390]]){
       await page.setViewportSize({width,height});
       await page.waitForFunction(w=>document.querySelector('#ky').clientWidth===w,width);
+      if(width===320){
+        for(const k of [5,0]){
+          await tap('[data-k="'+k+'"]');
+          assert.equal(await page.getAttribute('.ba-slot[aria-pressed="true"]','data-k'),String(k));
+        }
+      }
       // Dispatch synchronously so movement, cancellation and tiny drags can
       // also be checked on WebKit without relying on Chromium's touch driver.
       const gestures=await page.evaluate(()=>{
@@ -179,7 +194,7 @@ async function run(){
         const det=document.querySelector('.ba-det'), lb=document.querySelector('.ba-lb');
         const saved=[...det.childNodes];
         const digits=document.querySelector('.hud .pos b'),score=digits.textContent;
-        if(innerWidth<=430)digits.textContent='1234';
+        if(innerWidth<=500)digits.textContent='1234';
         const example=lb.firstElementChild.cloneNode(true);
         example.className='';
         example.querySelector('span').textContent='UzunOyuncuAdı';
@@ -188,6 +203,20 @@ async function run(){
         det.innerHTML='<i>➤</i><b>Zümrüt +7</b><span>14 blok · Aynı seviye</span>';
         const rects=[...document.querySelectorAll('.ba-b,.ba-bar,.ba-view,.ba-gear,.ba-det,.hud .ib,.hud .tm,.hud .pos,.ba-lb div')].filter(e=>e.offsetWidth);
         const bad=[];
+        const g=window.__BA._dbg().G;
+        const labels=[g.el.got,g.el.tool,g.el.hint];
+        const old=labels.map(el=>el.textContent);
+        g.el.got.textContent='💎99  🟢87  🪙123  🟠90  ⚫234  🎁12';
+        g.el.tool.textContent='💎 Elmas kazma · çok hızlı';
+        g.el.hint.textContent='↑ ile yüksel. Dalmak için aşağı bakıp ilerle.';
+        const event=document.createElement('div');
+        event.style.animationDelay='-1s'; // Measure after the entry slide, while visible.
+        event.textContent='UzunOyuncuAdı 💎 elmas buldu (+12)';
+        g.el.feed.append(event);
+        rects.push(g.el.x,event,...labels.filter(e=>e.offsetWidth));
+        const minSlot=innerWidth<430 ? 44 : innerWidth<550 ? 34 : 40;
+        if([...document.querySelectorAll('.ba-slot')].some(b=>Math.min(b.offsetWidth,b.offsetHeight)<minSlot))
+          bad.push('small inventory button');
         const box=digits.parentNode.getBoundingClientRect(),value=digits.getBoundingClientRect();
         if(value.left<box.left || value.right>box.right)bad.push('score overflow');
         const aim=document.querySelector('.ba-x').getBoundingClientRect();
@@ -201,6 +230,8 @@ async function run(){
             if(s.left<r.right-1&&s.right>r.left+1&&s.top<r.bottom-1&&s.bottom>r.top+1)bad.push([el.className,prev.className]);
           }
         });
+        event.remove();
+        labels.forEach((el,i)=>el.textContent=old[i]);
         example.remove();
         digits.textContent=score;
         det.replaceChildren(...saved);
@@ -230,6 +261,9 @@ async function run(){
       await touch('touchStart',[a,extra,b]);
       b.x+=80;
       await touch('touchMove',[a,extra,b]);
+      // Chromium can coalesce pointermove until the next frame. Check the
+      // angle only after the right-hand contact reaches its final coordinate.
+      await page.waitForFunction(x=>window.__BA._dbg().G.look?.x===x,b.x,{timeout:2500});
       assert(Math.abs((await yaw())-initial+80*.0062*1.04)<1e-5);
       await touch('touchCancel',[]);
       b.x-=80;
@@ -265,6 +299,57 @@ async function run(){
     await page.waitForFunction(()=>window.__BA._dbg().G.view.phase==='final');
     await page.locator('.mine-score').waitFor();
     assert.doesNotMatch(await page.locator('.card .tt').innerText(),/kazandı/);
+    // Render a populated twelve-player result using only local fixture data.
+    await page.evaluate(()=>{
+      const g=window.__BA._dbg().G, mine=g.view.results.find(r=>r.id===g.ctx.me);
+      g.view.results=Array.from({length:12},(_,i)=>({
+        ...mine,id:i===5?mine.id:'test-'+i,nickname:i===5?'Kaya':'UzunOyuncuAdı'+i,
+        place:i+1,c:i,total:1320-i,dia:98,emer:8,gold:10,iron:8,coal:12-i,chest:4
+      }));
+      g.panel();
+    });
+    for(const [width,height] of [[480,270],[568,320],[844,390],[390,844],[320,568]]){
+      await page.setViewportSize({width,height});
+      await page.waitForFunction(w=>document.querySelector('#ky').clientWidth===w,width);
+      const result=await page.evaluate(()=>{
+        const sheet=document.querySelector('.ba-results'),list=sheet.querySelector('.ba-scroll');
+        const inView=el=>{
+          const b=el.getBoundingClientRect();
+          return b.left>=0 && b.right<=innerWidth+1 && b.top>=0 && b.bottom<=innerHeight+1 &&
+            el.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));
+        };
+        const buttons=[...sheet.querySelectorAll('footer button')];
+        const ready=buttons.length===2 && buttons.every(b=>inView(b) && b.offsetHeight>=44);
+        const names=sheet.querySelectorAll('tbody .n');
+        const summary=sheet.querySelector('.ba-summary');
+        list.scrollTop=list.scrollHeight;
+        const last=inView(sheet.querySelector('tbody tr:last-child .t'));
+        list.scrollTop=0;
+        return [ready,last,names.length,inView(summary),summary.querySelector('b').textContent,
+          sheet.querySelector('.me .t').textContent,list.scrollWidth-list.clientWidth];
+      });
+      assert.deepEqual(result,[true,true,12,true,'1315 puan','1315',0],'scoreboard '+width);
+    }
+    if(!safari){
+      const cdp=await page.context().newCDPSession(page);
+      const drag=(type,touchPoints)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
+      await drag('touchStart',[{x:160,y:410}]);
+      for(let y=380;y>=160;y-=25)await drag('touchMove',[{x:160,y}]);
+      await drag('touchEnd',[]);
+      const list=page.locator('.ba-results .ba-scroll');
+      await page.waitForFunction(()=>document.querySelector('.ba-results .ba-scroll').scrollTop>40);
+      // A tap during a native fling only stops the fling in Chromium.
+      await list.evaluate(async el=>{
+        let y=el.scrollTop, still=0;
+        for(let i=0;i<150 && still<4;i++){
+          await new Promise(requestAnimationFrame);
+          still=y===el.scrollTop ? still+1 : 0;
+          y=el.scrollTop;
+        }
+      });
+      assert.deepEqual(await page.evaluate(()=>[scrollY,scrollX,visualViewport.scale]),[0,0,1]);
+    }
+    console.log('12-player standings, fixed actions and personal score');
     await tap('[data-game-action="restart"]');
     await waitLoaded();
     await tap('[aria-label="Lobiye dön"]');
