@@ -28,6 +28,20 @@ const ctx = {
 };
 vm.runInNewContext(src.slice(start,end)+'\n'+src.slice(policy,next),ctx);
 const game = ctx.require_kuryeYarisi();
+// The room only receives lane, distance, state and score. Both styles
+// must work on the server's KY without extending the progress payload.
+const policyBots = require('./bots.cjs')(game.KY);
+const sampleTrack=game.KY.track(124);
+for (let i=0;i<12;i++) {
+  const grid=game.KY.grid(i);
+  const driver=policyBots.create(124,i,.45,grid.lane,grid.d);
+  assert.equal(driver.style,i%2 ? 'collector' : 'acrobat');
+  const direct=policyBots.create(124,i,.45,grid.lane,grid.d,driver.style);
+  direct.advance(sampleTrack,85,5100);
+  for (let n=1;n<=567;n++) driver.advance(sampleTrack,n*.15);
+  assert.ok(driver.r.done && driver.r.items===driver.r.got.size);
+  assert.deepEqual(driver.r,direct.r);
+}
 const riders = Array.from({length:12},(_,i)=>({
   id:String(i), nickname:'P'+i, bot:i>0, skill:.55+.03*i, kyAdj:-.2,
 }));
