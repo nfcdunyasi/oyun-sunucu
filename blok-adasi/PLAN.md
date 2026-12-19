@@ -345,6 +345,17 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - Hareket, darbe, doku, su, ses, ışık, kısa performans, 12 oyuncu ve 15 yeniden bağlantı testleri geçti. Mobil Chromium WebGL, Chromium CPU ve WebKit testleri geçti. Fiziksel telefon, gerçek hücresel ağ ve uzun süreli pil tüketimi doğrulanmadı.
 - **Durum** V2 tamamlandı. Yalnızca regresyonları ve doğrulanmış eksikleri izle. Sıradaki kontrolde tur değişimi sırasında bağlantısı kopan oyuncunun önceki adadan kalan etkilerini ve yeni turdaki ilk puanını denetle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Bağlantı kesikken başlayan yeni tur
+
+`135be2b` sürümünde sonuç ve hazırlık ekranlarını kaçıran oyuncu doğrudan yeni turun oyun ekranına dönünce önceki ayarlar penceresi hareketi engelliyordu. Eski turun son 30 saniye uyarısı yeni turda aynı uyarının çıkmasını da önlüyordu.
+
+- İstemci yeni adayı yüklerken eski ödül yazılarını, bildirimleri, parlamayı ve geri sayım durumunu temizliyor. Devam eden yeni tura doğrudan girilirse eski menü kapanıyor, süre ve puan hemen yenileniyor. Aynı turdaki kısa kesintide ayarlar açık kalıyor. Sunucu ve puan kuralları değişmedi.
+- Aynı 5 harita × 4 tohum (194814, 18086045, 35977276, 53868507) iki sürümde denendi. Denetimli sunucu saati ve mobil Chromium CPU emülasyonunda hazırlığı atlayan 20 dönüşte menüyü elle kapatmadan oynanabilen durum sayısı 0'dan 20'ye çıktı. Eski puan, bildirim ve parlama 20/20'den 0/20'ye indi. Son 30 saniye uyarısı ve 10. saniye sesi her yeni turda bir kez çalıştı. İki sürümde de eski tohumla gelen kazı işlenmedi ve ilk elmas 20/20 kez 12 puan verdi.
+- İki oyunculu yerel odada misafirin WebSocket bağlantısı kesildi. Ev sahibi yeni turu başlattıktan sonra misafir döndü. Önceki Chromium denemesinde 156527666 → 1000182291 geçişinde ayarlar açık kaldı. Düzeltmeden sonra Chromium 695695491 → 782060108 ve WebKit 659653095 → 1049132227 geçişlerinde oyun doğrudan açıldı. Saat uyarısı için süre, kazı için konum ve nişan testte sabitlendi. İki taş temizlendikten sonra Chromium'da dokunma, WebKit'te işaretçi olaylarıyla kazma basılı tutuldu. Her iki oyuncu da misafirin puanını 0'dan 12'ye çıkarken gördü.
+- `mobile.test.cjs` artık aynı tura ve sonraki tura dönüşü ayrı denetliyor. Chromium WebGL, Chromium CPU ve WebKit geçti. Hareket, kazma, doku, su, ışık, ses, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti.
+- `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` önceki sürümle aynı sonuçları verdi. 6.000 başlangıçta ortak hedef yok. 1.040/1.040 bot puan aldı. Harita sırasıyla standart 80'er botun ilk puan ortancaları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye ve toplamları 3.152 / 3.342 / 2.769 / 3.010 / 2.561 puan.
+- **Durum** V2 tamamlandı. Fiziksel telefon, gerçek hücresel ağ ve pil tüketimi doğrulanmadı. Yalnızca regresyonları ve doğrulanmış eksikleri izle. Sonraki kontrolde başlamış bir tura ilk kez giren oyuncunun yanmakta olan dinamiti görebildiğini ve geçmiş patlamalardan etkilenmediğini sına. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

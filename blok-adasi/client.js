@@ -2214,7 +2214,8 @@ class Game {
     if (!v) return;
     this.el.ex.style.display = ctx.isHost ? '' : 'none';
     this.el.wrap.classList.toggle('play', v.phase === 'play');
-    if (v.seed && (v.seed !== this.seed || (v.map | 0) !== (this.map | 0)) && v.phase !== 'final') this.newWorld(v);
+    const changedWorld = v.seed && v.phase !== 'final' && (v.seed !== this.seed || (v.map | 0) !== this.map);
+    if (changedWorld) this.newWorld(v);
     if (v.es && this.wb) {
       this.applyEdits(v);
       // Eksik dünyada hareket etme veya bağlantı dönünce eski vuruşu tamamlama.
@@ -2240,6 +2241,8 @@ class Game {
       }
     }
     if (!prev || prev.phase !== v.phase) this.onPhase(prev, v);
+    // Hazırlık ekranını kaçıran oyuncuya ilk karede yeni turun puanını ve süresini göster.
+    if (changedWorld && v.phase === 'play') this.ui();
     this.panel();
     this.renderBar();
   }
@@ -2247,6 +2250,15 @@ class Game {
     this.prepared = false;
     this.ackAt = this.progress = 0;
     this.onBlur();
+    // Bağlantı iki tur arasında koparsa arada final veya hazırlık paketi gelmeyebilir.
+    if (v.phase === 'play') this.page = '';
+    this.warned = false;
+    this.lastS = null;
+    this.hint('', 0);
+    this.el.feed.replaceChildren();
+    this.el.wrap.querySelectorAll('.ba-pop').forEach(node => node.remove());
+    this.flash = 0;
+    this.el.flashEl.style.opacity = '0';
     this.parts = []; this.booms = []; this.fuses = [];
     this.dugOnce=false;this.swimHint=false;this.sel=0;
     this.shake=0; this.roll=0; this.landK=0; this.fovK=0;

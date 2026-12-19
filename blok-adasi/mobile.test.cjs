@@ -137,6 +137,43 @@ async function run(){
     });
     assert.deepEqual(race,[true,false,20,0,false,8]);
     console.log('play, contested block and deadline');
+    // Rejoin directly into play without receiving the final or ready screens.
+    // Use the real incoming world, but keep the old HUD and clock off the live page.
+    const rejoin=await page.evaluate(()=>{
+      const live=window.__BA._dbg().G;
+      const el=Object.fromEntries(Object.entries(live.el).map(([k,n])=>[k,n.cloneNode(true)]));
+      let now=live.view.startAt,ticks=0;
+      const g=Object.assign(Object.create(live),{
+        el,net:live.net.cloneNode(),cam:{...live.cam},R:[],pend:new Map(),X:null,emo:null,
+        onBlur(){},renderBar(){},snd:{play(t){if(t==='tick')ticks++}},
+        page:'settings',offline:true,warned:true,lastS:10,hintT:null,flash:.25
+      });
+      const receive=()=>g.update(null,{...live.ctx,view:{...live.view},serverNow:()=>now});
+      g.hint('Önceki tur',0);
+      g.feed('Eski buluntu');
+      g.pop('+12 Elmas');
+      el.flashEl.style.opacity='.25';
+      el.posB.textContent='12';
+      receive();
+      const same=g.page==='settings' && g.warned;
+      g.offline=true;
+      g.seed=live.seed+1;
+      g.view={...live.view,seed:g.seed};
+      receive();
+      g.prepared=true;
+      g.panel();
+      const clean=!el.hint.textContent && !el.feed.childElementCount && !el.wrap.querySelector('.ba-pop') &&
+        !g.flash && !Number(el.flashEl.style.opacity) && el.posB.textContent==='0';
+      now=g.view.endsAt-29900;
+      g.ui();
+      const warned=el.hint.textContent.startsWith('Son 30');
+      clearTimeout(g.hintT);
+      now=g.view.endsAt-9990;
+      g.ui();g.ui();
+      return {same,clean,playing:g.playing(),warned,ticks};
+    });
+    assert.deepEqual(rejoin,{same:true,clean:true,playing:true,warned:true,ticks:1});
+    console.log('PASS same-round settings and clean direct rejoin across rounds');
     // Press 1 ms before the next 50 ms frame. Replay on a copy so no real dig is sent.
     const held=await page.evaluate(()=>{
       const live=window.__BA._dbg().G,el=document.createElement('div');
