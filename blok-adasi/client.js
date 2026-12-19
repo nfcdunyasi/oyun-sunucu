@@ -2941,7 +2941,9 @@ class Game {
     // Son darbe bloğu kırar. Diğer darbelerde kol, ses ve kırıntılar aynı anda tepki verir.
     const beats=Math.max(1,Math.round(hard/.32));
     const prev=Math.floor(this.digT*beats);
-    this.digT=Math.min(1,this.digT+dt/hard);
+    const progress=this.digT+dt/hard;
+    // Tam sürede biriken yuvarlama hatası son darbeyi bir kare geciktirmesin.
+    this.digT=progress>=1-1e-12 ? 1 : progress;
     const phase=this.digT*beats;
     const fraction=phase-Math.floor(phase);
     // İlk salınım dinlenme konumundan başlar. Kare darbe sınırını

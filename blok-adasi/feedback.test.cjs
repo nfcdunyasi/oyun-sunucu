@@ -5,7 +5,7 @@ const section=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)));
 const pulses=[],device={vibrate:pattern=>pulses.push(pattern)};
 const Miner=Function('navigator','vibrate','clamp',
   section('// ==GEN==','/* ============================ stil')+
-  'return class Miner {static crackStage=crackStage;'+section('  onEvents(v)','  onPhase(prev, v)')+
+  'return class Miner {static crackStage=crackStage;static hardness=HARD;'+section('  onEvents(v)','  onPhase(prev, v)')+
   section('  sparkle(x, y, z, t)','  explode(i)')+section('  setLocal(i, t)','  syncPlayers(v)')+
   section('  pulse(pattern)','  placement(h)')+section('  tryPut()','  burst(x, y, z, t, n, nrm)')+
   section('  burst(x, y, z, t, n, nrm)','  ambient(dt)')+'}')(device,device.vibrate,(x,a,b)=>Math.min(b,Math.max(a,x)));
@@ -43,6 +43,35 @@ for(const dt of [1/120,1/60,1/30,.091]){
     assert(g.parts.slice(0,hits*3).every(q=>q.vx>0));
   }
 }
+// Finish on the first frame that covers the material's full duration.
+// Use integer milliseconds to avoid the game's floating-point accumulation.
+for(const [block,seconds] of Object.entries(Miner.hardness)){
+  const b=Number(block);
+  for(const tool of [0,1,2]){
+    for(const hz of [20,25,30,45,60,72,90,120,144]){
+      const {g,sent,sounds}=fixture(tool);
+      g.ray=()=>({x:5,y:18,z:7,b,n:[1,0,0]});
+      const frames=Math.ceil(Math.round(seconds*1000)*hz/(1000+400*tool));
+      const label=`block ${b}, tool ${tool}, ${hz} Hz, frame ${frames}`;
+      for(let n=1;n<frames;n++)g.stepTarget(1/hz);
+      assert.equal(sent.length,0,label);
+      g.stepTarget(1/hz);
+      assert.deepEqual(sent,['dig'],label);
+      assert.equal(sounds.at(-1),'break',label);
+      assert.equal(g.digT,0,label);
+    }
+  }
+}
+{
+  const {g,sent}=fixture();
+  g.ray=()=>({x:5,y:18,z:7,b:8,n:[1,0,0]});
+  for(let i=0;i<14;i++)g.stepTarget(.1);
+  g.stepTarget(.099999);
+  assert.equal(sent.length,0,'diamond still needs one microsecond');
+  g.stepTarget(.000001);
+  assert.deepEqual(sent,['dig']);
+}
+console.log('PASS mining completion across materials, tools and frame rates');
 const {g}=fixture();
 g.stepTarget(.2);
 g.ray=()=>({x:6,y:18,z:7,b:3,n:[0,1,0]});

@@ -280,6 +280,17 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - 118.800 ileri hareket denemesinde ilk 1,1 saniyede su veya magma teması olmadı. Hareket, kazma, su, doku, ışık, ses, kısa performans, 12 istemci, 15 yeniden bağlantı ve mobil testler geçti. İlk 20 dünya hariç 480 eşleştirilmiş harita seçiminde yerel sunucu işlem süresi ortancası 3,08 → 3,08 ms, yüzde 95 değeri 6,01 → 6,03 ms. Fiziksel telefon, gerçek oyuncuların puan süreleri ve hücresel ağ doğrulanmadı.
 - **Durum** V2 tamamlandı. Sonraki çalışmalarda yalnızca regresyonları ve doğrulanmış eksikleri izle. Kalan mesafe farklarının gerçekten puan kaybına yol açıp açmadığını karşılıklı kazı denemeleriyle incele. Yayınlama yapma.
 
+### V2 sonrası kontrol — Aynı madende son darbenin zamanı
+
+`174510a` sürümünde tam kazı süresini dolduran karenin sonunda ilerleme bazen 1'in çok az altında kalıyordu. İstemci son darbeyi ve kazı isteğini bir kare geciktiriyordu. Artık yalnızca tamamlanma eşiğinde 10⁻¹² düzeyindeki yuvarlama payı hesaba katılıyor. Blok sertlikleri, başlangıçlar, sunucu ve puan kuralları aynı kaldı.
+
+- `feedback.test.cjs` önce çimende 20 FPS'de 10. kareyi kaçırdı. Yeni test 23 blok × 3 kazma × 9 kare hızında ilk geçerli kareyi tam milisaniye cinsinden hesaplıyor. Mobil Chromium ve WebKit emülasyonunda aynı girdilerle geç kırılanlar 110/621 → 0/621, puan verenlerde 34/162 → 0/162. Bir mikrosaniye eksik kazıda istek çıkmadı. Ayrı denemede 20, 30, 60, 90 ve 120 FPS çevresinde kare zamanlarını ±3 ms değiştirip her üçüncü kareyi sabit tuttuk. Elması geç kıran örnekler 236/305 → 0/305.
+- Beş haritada 20'şer tohumla iki oyuncu aynı elmasın menziline yerleştirildi. 60 FPS'deki oyuncu 30 FPS'dekinden 10 ms önce başladı. İstemcinin sabit hedefe kazı sürelerine göre istekler yerel oyun modülüne sıralandı. Oyuncu kimlikleri dönüşümlü kullanıldı. İstek zamanları 1.516,67 ve 1.510 ms iken 1.500 ve 1.510 ms oldu. Önce başlayan 0/100 → 100/100 kazandı. Her elmas yalnızca bir kez 12 puan verdi. Ağ gecikmesi eklenmedi.
+- İlk pusula hedefi yatayda başka bir oyuncuya daha yakın olan 599/6.000 başlangıçta iki oyuncuyu da aynı madene yönelttik. İkisi de 60 FPS'de, yürümeden, yerçekimi, nişan, menzil ve ortak blok değişimleriyle en fazla 15 saniye kazdı. Her iki sürümde de 154 kez pusulasında o madeni gören, 105 kez en yakın rakip önce bitirdi. 5 denemede aynı karede bitirdiler, 335'inde ikisi de hedefi kıramadı. Başta iki oyuncunun da menzilindeki 42 madende sayılar sırasıyla 14 / 23 / 5 / 0 oldu. Rakibin başka bir pusula hedefini bilerek seçtiği bu deney doğal oyuncu davranışını ölçmüyor.
+- `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` geçti. 6.000 başlangıçta ortak ilk hedef yok. 1.040/1.040 bot puan aldı. Standart 80'er botun ilk puan ortancaları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye, toplamları 3.152 / 3.342 / 2.769 / 3.010 / 2.561 olarak kaldı. Botlar kendi kazı sürelerini kullanıyor.
+- Hareket, kazma, doku, su, ışık, ses, kısa performans, 12 istemci ve 15 yeniden bağlantı testleri geçti. Mobil Chromium'da WebGL ve CPU, WebKit'te WebGL ile tur, dokunma, sonuçlar ve yeniden başlatma doğrulandı. Fiziksel telefon ve hücresel ağ denenmedi.
+- **Durum** V2 tamamlandı. Sonraki kontrolde yalnızca regresyonları ve doğrulanmış eksikleri izle. Aynı madende değişken kare süreleriyle farklı ağ gecikmelerini birlikte dene, istemcinin bitirme zamanı ile sunucuya varış sırasını ayrı ölç. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.
