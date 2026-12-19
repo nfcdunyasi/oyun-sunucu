@@ -90,6 +90,23 @@ function cachedScene(){
   const erased=check('cancel placement',0);
   const overlays=!equal(initial,peer) && !equal(peer,moved) && equal(initial,cleared)
     && !equal(initial,preview) && equal(initial,erased);
+  // A visible fuse can pulse over a cached frame. A wall must hide it completely.
+  g.setLocal(i,33);
+  g.fuses=[{i,t:0}];
+  g.time=0;
+  const plain=check('dynamite placed',1);
+  g.time=.25;
+  const bright=check('fuse lit',0);
+  g.time=.42;
+  const dim=check('fuse dim',0);
+  if(equal(plain,bright) || !equal(plain,dim))throw Error('Missing or stuck fuse pulse');
+  g.setLocal(i-64,3);
+  const wall=check('cover dynamite',1);
+  g.time=.6;
+  if(!equal(wall,check('hidden fuse',0)))throw Error('Dynamite visible through wall');
+  g.fuses=[];
+  g.setLocal(i-64,0);
+  g.setLocal(i,3);
   g.hit={x:4,y:18,z:7,b:3};g.digI=i;g.digT=0;
   check('aim',1);
   g.digT=.6;
@@ -192,7 +209,7 @@ async function run(){
         assert.equal(auto.recovered,3);
         assert.equal(auto.manual,4);
         assert(auto.changes>1 && auto.changes<=10);
-        assert.deepEqual(cache,{idle:0,reused:true,overlays:true,checks:17});
+        assert.deepEqual(cache,{idle:0,reused:true,overlays:true,checks:22});
         const result=await page.evaluate(async()=>{
           const g=window.__BA._dbg().G;
           let draws=0,calls=0;

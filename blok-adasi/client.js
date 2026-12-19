@@ -374,6 +374,7 @@ function baGen(seed, map) {
 const W = BA_W, D = BA_D, H = BA_H, SEA = BA_SEA, TAU = Math.PI * 2;
 const CH = 8, NCX = W / CH, NCZ = D / CH;
 const REACH = 6.3;
+const fuseBright = progress => Math.sin(progress * progress * 60) > 0;
 const HARD = { 1: 0.5, 2: 0.45, 3: 0.9, 4: 0.4, 5: 0.75, 6: 0.15, 7: 1.15, 8: 1.5, 11: 0.05, 12: 0.05, 13: 0.05, 14: 0.6, 15: 1.0, 16: 0.7, 17: 0.9, 18: 1.05, 19: 1.3, 34: 0.3, 35: 0.5, 36: 0.75, 37: 0.35, 39: 2.4, 40: 1.05 };
 const NAME = { 1: 'Çimen', 2: 'Toprak', 3: 'Taş', 4: 'Kum', 5: 'Kütük', 6: 'Yaprak', 7: 'Altın', 8: 'Elmas', 17: 'Kömür', 18: 'Demir', 19: 'Zümrüt', 33: 'Dinamit', 14: 'Sandık', 15: 'Tuğla', 16: 'Tahta', 34: 'Kar', 35: 'Buz', 36: 'Kumtaşı', 37: 'Kaktüs', 38: 'Magma 🔥', 39: 'Obsidyen', 40: 'Bazalt' };
 const PTS = { 17: 1, 18: 2, 7: 4, 19: 7, 8: 12, 14: 5 };
@@ -1743,7 +1744,8 @@ class Game {
       this.cpuFrame={ex:c.ex,ey:c.ey,ez:c.ez,tx:c.tx,ty:c.ty,tz:c.tz,
         fov:this.fov,aspect,cave,target,crack,menu,pixels};
     }
-    const overlay=!!this.preview || (this.view.phase==='play' && this.R.some((r,i)=>i!==this.view.me && r.on));
+    const overlay=!!this.preview || (this.view.phase==='play' &&
+      ((this.fuses.length && !!this.cpuFuseRows?.size) || this.R.some((r,i)=>i!==this.view.me && r.on)));
     if (repaint || overlay || this.cpuOverlay) g.putImageData(this.image,0,0);
     this.cpuOverlay=overlay;
     if (overlay) this.drawCPUOverlay(w,h,f);
@@ -1753,6 +1755,7 @@ class Game {
   }
   rasterCPU(w,h,aspect,f,cave,crack) {
     const c=this.cam, m=this.mats, hit=this.hit;
+    this.cpuFuseRows?.clear();
     const contactRange=(this.cpuPixels||34000)>=34000 ? 10 : 0;
     M.persp(m.P,this.fov,aspect,0.06,220);
     M.look(m.V,c.ex,c.ey,c.ez,c.tx,c.ty,c.tz);
@@ -1786,6 +1789,15 @@ class Game {
             const V = ((Math.floor(16*(face===2||face===3?c.ez+d*t:-c.ey-b*t)))&15);
             const k = 4*((tile&7)*16+U+((tile>>3)*16+V)*128);
             if (atlas[k+3]>120) {
+              // Görünen dinamit piksellerini satır satır sakla. Yanıp sönerken araziyi tekrar tarama.
+              if (block===33) {
+                const index=I(x,y,z), visible=this.cpuFuseRows ??= new Map();
+                let rows=visible.get(index);
+                if (!rows) visible.set(index,rows=[]);
+                const n=rows.length;
+                if (n && rows[n-2]===j && rows[n-3]+rows[n-1]===l) rows[n-1]++;
+                else rows.push(l,j,1);
+              }
               const target=hit && hit.x===x && hit.y===y && hit.z===z;
               const edge=target && (U===0||U===15||V===0||V===15);
               let light = edge ? 1.8 : FACES[face].k * (block===38 ? 1.6 : 1);
@@ -1843,6 +1855,12 @@ class Game {
   }
   drawCPUOverlay(w,h,f) {
     const g=this.cpu, m=this.mats;
+    for (const fuse of this.fuses) {
+      const rows=this.cpuFuseRows?.get(fuse.i);
+      if (!rows || !fuseBright((this.time-fuse.t)/1.7)) continue;
+      g.fillStyle='#fff3bb88';
+      for (let k=0;k<rows.length;k+=3) g.fillRect(rows[k],rows[k+1],rows[k+2],1);
+    }
     if (this.preview && this.inv[this.slotT(this.sel)]) {
       const {tx,ty,tz}=this.preview;
       const p=m.VP,x=tx+.5,y=ty+.5,z=tz+.5,t=p[3]*x+p[7]*y+p[11]*z+p[15];
@@ -2377,7 +2395,8 @@ class Game {
       this.applied=e0+n;
       this.syncAt=null;
     }
-    this.evFirstEdits = false;
+    // Geç katılımda geçmiş değişiklikler birden fazla sayfaya sığabilir.
+    this.evFirstEdits = this.evFirstEdits && this.applied < v.en;
   }
   syncPlayers(v) {
     const ps = v.ps || [];
@@ -2528,8 +2547,7 @@ class Game {
         }
         // Zincirleme patlama 1,7 saniyelik fitil süresinden önce de gerçekleşebilir.
         if (age >= 1700 || v.ev.some(a => a[0] > e[0] && a[1] === 'x' && a[3] === i)) continue;
-        const x = i % W, z = Math.floor(i / W) % D, y = Math.floor(i / (W * D));
-        this.fuses.push({ i, x, y, z, t: this.time - age / 1000 });
+        const {x,y,z} = this.addFuse(i, age);
         this.snd.play('fuse', 'stone', this.volAt(x, y, z));
       }
     }
@@ -2537,7 +2555,21 @@ class Game {
     if (reward) {
       this.snd.play(reward === 8 || reward === 19 ? 'gem' : reward === 14 ? 'chest' : 'gold', 'stone', reward === 17 ? 0.45 : reward === 18 ? 0.7 : 1);
     } else if (remoteGem) this.snd.play('gem', 'stone', 0.3);
+    // İlk görünümde yalnız hâlâ yanan fitilleri göster. Geçmiş sesleri yeniden çalma.
+    if (v.lit && (this.evFirst || this.offline)) {
+      const now = this.ctx.serverNow();
+      this.fuses = [];
+      for (const [i, start] of v.lit) {
+        const age = Math.max(0, now - start);
+        if (age < 1700) this.addFuse(i, age);
+      }
+    }
     this.evFirst = false;
+  }
+  addFuse(i, age) {
+    const fuse = { i, x:i%W, y:Math.floor(i/(W*D)), z:Math.floor(i/W)%D, t:this.time-age/1000 };
+    this.fuses.push(fuse);
+    return fuse;
   }
   onPhase(prev, v) {
     try { this.snd.music(document.hidden?null:v.phase === 'play' ? 'race' : v.phase === 'ready' || v.phase === 'final' ? 'idle' : null); } catch { /* yok */ }
@@ -3378,7 +3410,7 @@ class Game {
       voxDraw(X, this.cube(q.t), mt.a);
     }
     for (const f of this.fuses) {
-      const k = (this.time - f.t) / 1.7, on = Math.sin(k * k * 60) > 0;
+      const k = (this.time - f.t) / 1.7, on = fuseBright(k);
       if (on) { gl.uniform3f(u.uTint, 2.2, 2.2, 2.2); M.set(mt.a, f.x + 0.5, f.y + 0.5, f.z + 0.5, 0, 0, 0, 1.03 + k * 0.12); voxDraw(X, this.cube(33), mt.a); gl.uniform3f(u.uTint, 1, 1, 1); }
     }
     this.fuses = this.fuses.filter((f) => this.time - f.t < 2.6);

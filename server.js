@@ -10409,6 +10409,7 @@ var require_blokAdasi = __commonJS({
           sentTo.clear();
           needFull.clear();
           evlog = [];
+          litAt.clear();
           ids = api.players().map((p) => p.id).filter((id) => api.isConnected(id));
           idxOf = new Map(ids.map((id, i) => [id, i]));
           P.clear();
@@ -10484,6 +10485,8 @@ var require_blokAdasi = __commonJS({
           if (tool > p.tool) { p.tool = tool; ev("t", idxOf.get(pid), tool); }
         }
         const fuses = new Set();
+        // Fitil yanarken ateşleme kaydı son 30 olaydan düşebilir.
+        const litAt = new Map();
         function tnt(pid, i) {
           const p = P.get(pid);
           if (!p || !(p.tnt > 0) || !Number.isInteger(i) || i < 0 || i >= world.b.length) return false;
@@ -10495,7 +10498,9 @@ var require_blokAdasi = __commonJS({
           for (const [, q] of P) if (Math.abs(q.x - (x + 0.5)) < 0.8 && Math.abs(q.z - (z + 0.5)) < 0.8 && q.y < y + 0.98 && q.y + 1.75 > y) return false;
           setB(i, 33);
           p.tnt -= 1;
-          ev("f", idxOf.get(pid), i, Date.now());
+          const at = Date.now();
+          litAt.set(i, at);
+          ev("f", idxOf.get(pid), i, at);
           const w0 = world;
           const h = setTimeout(() => { fuses.delete(h); try { if (world === w0 && s.phase === "play") boom(pid, i); } catch (e) { console.error("[blok]", e); } }, 1700);
           fuses.add(h);
@@ -10503,6 +10508,7 @@ var require_blokAdasi = __commonJS({
         }
         function boom(pid, i) {
           if (!inTime() || world.b[i] !== 33) return;
+          litAt.delete(i);
           const p = P.get(pid);
           const cx = i % W, cz = Math.floor(i / W) % D, cy = Math.floor(i / (W * D));
           setB(i, 0);
@@ -10687,6 +10693,7 @@ var require_blokAdasi = __commonJS({
           // dünyadaki değişiklikler: her oyuncuya yalnızca görmediği kısım (ya da istediyse tamamı)
           let from = needFull.has(pid) ? 0 : sentTo.get(pid) || 0;
           if (from > edits.length) from = 0;
+          if (!from && litAt.size) v.lit = Array.from(litAt);
           needFull.delete(pid);
           const to = Math.min(edits.length, from + 6000);
           v.e0 = from / 2;

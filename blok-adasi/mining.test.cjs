@@ -327,9 +327,37 @@ function checkEditRecovery(){
     assert.equal(active.wb[i],33);
     assert.equal(active.fuses.length,1);
     assert.equal(active.fuses[0].t,active.time-.8);
+    // More than 30 finds can evict ignition before the fuse ends. A late join
+    // still needs its original age even when TNT is on the second edit page.
+    for(const j of [...active.sites].filter(j=>active.wb[j]===17).slice(0,31))dig(2,j);
+    function joinDuringPlay(id){
+      const r=replica(id);
+      r.me={...pos,vy:0,ground:true};
+      game.playerJoined(id);
+      assert.equal(r.receive(),3000);
+      assert(!r.playing());
+      assert(!r.view.ev.some(e=>e[1]==='f'));
+      r.receive();
+      assert(r.playing());
+      assert.deepEqual(r.sounds,[],'never play old edits or events on join');
+      return r;
+    }
+    const late=joinDuringPlay(9);
+    assert.equal(late.wb[i],33);
+    assert.deepEqual(late.fuses,active.fuses);
+    late.receive();
+    assert.equal(late.fuses.length,1);
     now+=900;
     fuse();
     active.receive();
+    late.receive();
+    assert.equal(late.fuses.length,0);
+    assert.equal(late.booms.length,1);
+    assert.deepEqual(late.wb,active.wb);
+    const after=joinDuringPlay(8);
+    assert.equal(after.fuses.length+after.booms.length+after.parts.length,0);
+    assert.equal(after.me.vy,0);
+    assert.deepEqual(after.wb,active.wb);
     assert.equal(active.fuses.length,0);
     assert.equal(active.booms.length,1);
     assert(active.me.vy>0 && active.sounds.includes('boom'));

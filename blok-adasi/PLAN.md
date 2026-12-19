@@ -356,6 +356,17 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` önceki sürümle aynı sonuçları verdi. 6.000 başlangıçta ortak hedef yok. 1.040/1.040 bot puan aldı. Harita sırasıyla standart 80'er botun ilk puan ortancaları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye ve toplamları 3.152 / 3.342 / 2.769 / 3.010 / 2.561 puan.
 - **Durum** V2 tamamlandı. Fiziksel telefon, gerçek hücresel ağ ve pil tüketimi doğrulanmadı. Yalnızca regresyonları ve doğrulanmış eksikleri izle. Sonraki kontrolde başlamış bir tura ilk kez giren oyuncunun yanmakta olan dinamiti görebildiğini ve geçmiş patlamalardan etkilenmediğini sına. Yayınlama yapma.
 
+### V2 sonrası kontrol — Devam eden tura girişte dinamit uyarısı
+
+`6296cf6` sürümünde ilk görünümde bütün eski olaylar atlanırken hâlâ yanan fitil de atlanıyordu. Ayrıca 31 kömür buluntusu fitil kaydını son 30 olaydan çıkarabiliyordu. İki sayfalık adada ikinci sayfadaki eski kazma ve yerleştirme sesleri yeniden çalıyordu.
+
+- Blok Adası sunucusu aktif dinamitlerin konum ve ateşlenme zamanlarını tam ada verisine ekliyor. Geç katılan istemci fitili geçen süreye göre gösteriyor. Geçmiş ateşleme sesini, patlamayı veya puan bildirimini baştan oynatmıyor. İlk yüklemenin bütün sayfalarında eski blok sesleri ve parçacıkları kapalı. Patlama ve puan kuralları aynı kaldı.
+- Beş haritada 20'şer tohumla (194814 + k × 17891231, k=0…19) aynı kazılar tekrarlandı. Denetimli saatte 800 ms sonra gelen ilk misafirde ve arada 31 kömür kazılıp 1.000 ms sonra gelen ikinci misafirde doğru fitil sayısı toplam 0/200'den 200/200'e çıktı. 200 canlı patlama birer defa işlendi. Patlama sonrası gelen 100 misafirde geçmiş savrulma yoktu. Harita sırasıyla kazıyı yapanların toplamları iki sürümde de 1.312 / 1.290 / 1.315 / 1.369 / 1.284 puandı. `mining.test.cjs` ikinci veri sayfasındaki dinamiti, eski sesleri ve patlamadan sonra katılımı denetliyor.
+- WebGL kapalıyken görünür dinamit yüzeyleri artık arazinin önbellekteki görüntüsü üzerinde yanıp sönüyor. `performance.test.cjs` içindeki 22 kontrol geçti. Parlama sırasında ek arazi taraması yapılmadı, duvar arkasında piksel değişmedi. WebGL denemesinde tek aydınlatma çağrısı görüldü ve fitil temizlenince tekrarlanmadı.
+- Yerel üç kişilik odalarda ilk misafirin fitili ve ikinci misafirin geçmiş patlamadan etkilenmediği Chromium WebGL (381146692), WebKit (747989426) ve Chromium CPU (505591513) emülasyonlarında doğrulandı. CPU denemesinde oyuncu fitil yanarken oynayabildi. İki WebGL denemesinde patlama yükleme sırasında gerçekleşti. Her telefonda patlamadan önce tepki süresi kalacağı doğrulanmadı.
+- `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` aynı sonuçları verdi. 6.000 başlangıçta ortak hedef yok. 1.040/1.040 bot puan aldı. Standart 80'er botun ilk puan ortancaları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye ve toplamları 3.152 / 3.342 / 2.769 / 3.010 / 2.561 puan. Hareket, kazma, doku, su, ışık, ses, kısa performans, üç mobil tarayıcı yapılandırması ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti.
+- **Durum** V2 tamamlandı. Fiziksel telefon, hücresel ağ ve pil tüketimi doğrulanmadı. Yalnızca regresyonları ve doğrulanmış eksikleri izle. Sıradaki kontrolde zincirleme patlamadan sonra aynı konuma yeni dinamit yerleştirilirse eski zamanlayıcının yeni fitili etkileyip etkilemediğini denetle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.
