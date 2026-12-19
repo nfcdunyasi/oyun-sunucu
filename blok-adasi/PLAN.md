@@ -203,6 +203,26 @@ Her iki sürümde ek tohumlar dahil 1.040/1.040 bot puan kazandı. Aşağıda st
 - Çöl Vahası'nda ilk puan medyanı 0,70 saniye uzadı. Takımadalar'da dar kıyılara ve kısa rotalara dikkat edilmeli. İnsan oyuncuların süreleri, fiziksel telefonlarda kararlı 30/60 FPS, pil, ısınma ve gerçek mobil ağ doğrulanmadı.
 - V2'nin 13 aşaması tamamlandı. Planı baştan başlatma. Sonraki çalışmalarda yalnızca regresyonları ve doğrulanmış eksikleri takip et. Canlıya yayınlama.
 
+### V2 sonrası kontrol — Düşük ve değişken kare hızında ilk yön
+
+`3cde761` sürümünde yön seçimi 60 FPS koşusunu deniyordu. 30 FPS'de kare başına üç fizik adımı atıldığında aynı yönde basamak ve kıyı geçişleri değişebiliyordu. Ayrıca su kontrolü hareketten önce yapıldığından eski test son adımdaki suya girişi kaçırıyordu. Kayıtlı 13 vakayı yeniden ürettik. Son konum da sayılınca aynı örnekte 21 ek su teması görüldü.
+
+İstemci sadece doğuşta 30, 60 ve değişken kare sürelerinde koşuyu, Takımadalar ve Volkan Adası'nda ayrıca iki hızda yürüyüşü deniyor. İlk saniyenin ardından 100 ms daha kontrol ediyor. İlk 32 yönde yeterli açıklık yoksa ara açılara da bakıyor. Koşarken 2,5 ve yürürken 2 blok açık yol tercih ediliyor. Dar kıyılarda en kısa denemesinde bile en fazla ilerleme sağlayan kuru yön korunuyor. Hareket fiziği, haritalar, sunucu ve puan ödülleri değişmedi.
+
+Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıldı. Tablo ilk saniyede son konum dahil suya giren başlangıçları gösteriyor.
+
+| Koşu zamanlaması | `3cde761` | Düzeltme |
+| --- | ---: | ---: |
+| 30 FPS | 34 | 0 |
+| 60 FPS | 16 | 0 |
+| Bir 30 FPS karesi, iki 60 FPS karesi | 39 | 0 |
+
+- `mining.test.cjs` içinde her başlangıç aynı yönde beş kez denendi. 30.000 denemede ek 100 ms dahil su veya magma teması olmadı. 30 FPS yürüyüşte önceki bir su ve bir magma teması da giderildi. 30 FPS koşuda ilk saniyede pusula hedefine yaklaşanların sayısı 2.363 → 2.390 oldu. İki bloktan kısa koşular 4 → 5, 60 FPS yürüyüşte iki bloktan kısa ilerlemeler 28 → 14 oldu.
+- `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` geçti. 6.000 başlangıçta ortak ilk hedef yok. 1.040/1.040 bot puan kazandı. Standart üç dakikalık turlarda harita sırasıyla ilk puan medyanları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye, toplamlar 3.152 / 3.342 / 2.769 / 3.010 / 2.580 puan olarak kaldı.
+- Yerel Node ölçümünde ilk 100 çağrıdan sonraki 5.900 oyuncu eşitlemesinde başlangıç yönü dahil ortanca süre 0,067 → 0,127 ms, %95 değeri 0,202 → 0,353 ms oldu. Mobil Chromium'da WebGL açık ve kapalı, mobil WebKit'te WebGL açık testler geçti. Hareket, kazma, doku, su, ses, ışık, kısa performans ve 12 istemcili oda testleri de geçti. Fiziksel telefonda kare süresi, pil ve ısınma ölçülmedi.
+- Ayrı 32 tohumda (`10131233 + i × 48615323`, i = 0…31) 1.920 koşuda ilk saniyedeki suya girişler 30 FPS'de 14 → 0, 60 FPS'de 9 → 0, tekrarlanan 16 / 17 / 33 / 34 ms karelerde 12 → 0 oldu. 25 FPS'de 11 → 1, 72 FPS'de 6 → 2 kaldı. Bunlar simülasyon sonuçlarıdır.
+- **Sıradaki kontrol** bu üç başlangıcı aynı tohum ve sıfırdan sayılan oyuncu diziniyle tekrar etmek. 25 FPS Volkan Adası 58746557 / 6, 72 FPS Karlı Dağ 1031053017 / 3 ve Takımadalar 739361079 / 11. V2 tamamlandı. Yalnız doğrulanmış eksikleri ve regresyonları takip et. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

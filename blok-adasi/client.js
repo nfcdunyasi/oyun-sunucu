@@ -2392,27 +2392,43 @@ class Game {
     const probe=Object.assign(Object.create(Object.getPrototypeOf(this)),{
       wb:this.wb,keys:new Set(),cam:{},joy:{x:0,y:-1,run:true}
     });
-    const distance=(yaw,run)=>{
-      // 60 Hz'deki iki fizik adımını bir saniye boyunca tekrarla.
-      const ticks=120;
+    const distance=(yaw,run,fps)=>{
+      // 30 FPS'de kare başına üç, 60 FPS'de iki fizik adımı var.
+      // Bir ağır kare ve iki normal kare, 1/15 saniyede 3 + 2 + 2 adım eder.
+      const mixed=fps==='mixed';
+      const ticks=mixed ? 15*7 : fps===30 ? 90 : 120;
       probe.me={...p,ground:true};
       probe.cam.yaw=yaw;
       probe.joy.run=run;
-      for (let n=0;n<ticks;n++) {
-        if (!probe.stepMe(1/ticks,true)) return 0;
+      let moved=0;
+      // İlk saniyedeki ilerlemeyi ölç. Kıyıdan düşüş için 100 ms pay bırak.
+      // Su kontrolü adımın başında yapıldığından son konumu da yokla.
+      for (let n=0;n<=ticks+Math.ceil(ticks/10);n++) {
+        if (n===ticks) moved=Math.hypot(probe.me.x-p.x,probe.me.z-p.z);
+        const dt=mixed ? (n%7<3 ? 1/90 : 1/120) : 1/ticks;
+        if (!probe.stepMe(dt,true)) return 0;
       }
-      return Math.hypot(probe.me.x-p.x,probe.me.z-p.z);
+      return moved;
     };
-    let shortRoute;
-    for (const {yaw} of headings) {
-      const moved=distance(yaw,true);
-      if (moved<2) continue;
-      // Dar kıyıda veya magma üstünde koşarak geçilen boşluğa yürüyerek düşülebilir.
-      if ((this.map===3 || this.map===4) && !distance(yaw,false)) continue;
-      if (moved>=3) return yaw;
-      shortRoute??=yaw;
+    // Koşuda 2,5 blok açık yol ara. Magma ve dar kıyılarda yavaşken de
+    // geçilebilmesi için iki blokluk yürüyüş alanını ayrıca denetle.
+    const trials=[[true,60],[true,30],[true,'mixed']];
+    if (this.map===3 || this.map===4) trials.push([false,60],[false,30]);
+    let best=0, heading=headings[0].yaw;
+    // İlk taramada yeterli yol bulunmazsa aradaki dar geçitlere bak.
+    for (const offset of [0,Math.PI/32]) {
+      for (const candidate of headings) {
+        const yaw=candidate.yaw+offset;
+        let progress=1;
+        for (const [run,fps] of trials) {
+          progress=Math.min(progress,distance(yaw,run,fps)/(run ? 2.5 : 2));
+          if (progress<=best) break;
+        }
+        if (progress>=1) return yaw;
+        if (progress>best) { best=progress; heading=yaw; }
+      }
     }
-    return shortRoute??headings[0].yaw;
+    return heading;
   }
   onEvents(v) {
     let reward=0, remoteGem=false;

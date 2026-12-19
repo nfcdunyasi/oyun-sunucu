@@ -254,42 +254,66 @@ const Walker=Function('clamp','damp','Math',shared+section('const PW =','const i
   section('  blk(x, y, z) {','  stepCam(dt) {')+'}')(
   (x,a,b)=>Math.min(b,Math.max(a,x)),(a,b,k,t)=>a+(b-a)*(1-Math.exp(-k*t)),
   Object.assign(Object.create(Math),{random:()=>.5})); // Same magma impulse in both versions.
-function moveStart(v,w,sites,me,hit,stats,run=false,fps=60){
-  let wet=false,hot=false;
+function startPose(v,w,sites,me){
   const g=Object.assign(new Walker(),{
     map:v.map,wb:w.b,hgt:w.hgt,sites,view:v,R:[],cam:{fp:true},keys:new Set(),
-    time:1,stepT:0,parts:[],snd:{play(sound){if(sound==="hot")hot=true;}},burst(){},hint(){},pulse(){}
+    time:1,stepT:0,parts:[],snd:{play(){assert.fail('sound during heading search');}},burst(){},hint(){},pulse(){}
   });
   g.syncPlayers({...v,me});
   assert.deepEqual([g.me.x,g.me.y,g.me.z],v.ps[me].slice(0,3));
-  assert(!g.me.water && !hot && !g.parts.length,'heading search changed live state');
-  const {x,z}=g.me;
+  assert(!g.me.water && !g.parts.length,'heading search changed live state');
   assert(Number.isFinite(g.cam.yaw));
+  return g;
+}
+// Use the same opening direction for all frame timings. A dropped display
+// frame followed by two regular frames takes 1/15 s on a 60 Hz phone.
+function moveStart(start,hit,stats,run,fps){
+  let wet=false,hot=false;
+  const g=Object.assign(new Walker(),start,{
+    me:{...start.me},cam:{...start.cam},parts:[],snd:{play(sound){if(sound==="hot")hot=true;}}
+  });
+  const {x,z}=g.me;
   if(!hit.aligned){
     stats.offset++;
     if(Math.abs(bearing(hit.dx,hit.dz,g.cam.yaw))>Math.PI/2)stats.behind++;
   }
-  const ticks=fps*Math.ceil(90/fps);
-  g.stepMe(1/ticks);
+  const rates=fps==='mixed' ? [30,60,60] : [fps];
+  g.stepMe(1/(rates[0]*Math.ceil(90/rates[0])));
   g.joy={x:0,y:-1,run};
-  for(let tick=0;tick<ticks;tick++){
-    g.time+=1/ticks;
-    g.stepMe(1/ticks);
-    wet ||= g.me.water;
+  const frames=fps==='mixed' ? 45 : fps;
+  function advance(dt){
+    const steps=Math.ceil(dt*90);
+    for(let i=0;i<steps;i++){
+      g.time+=dt/steps;
+      g.stepMe(dt/steps);
+      wet ||= g.me.water;
+    }
   }
+  // stepMe samples water before advancing. Include the end of the last tick.
+  const inWater=()=>[.15,.95].some(h=>g.blk(Math.floor(g.me.x),Math.floor(g.me.y+h),Math.floor(g.me.z))===10);
+  for(let frame=0;frame<frames;frame++) advance(1/rates[frame%rates.length]);
+  wet ||= inWater();
   if(wet)stats.wet++;
   if(hot)stats.magma++;
   const moved=Math.hypot(g.me.x-x,g.me.z-z);
   if(moved<2)stats.short++;
   if(moved<1)stats.stuck++;
   if(Math.hypot(hit.dx+x-g.me.x,hit.dz+z-g.me.z)<Math.hypot(hit.dx,hit.dz))stats.closer++;
+  // A safe heading shouldn't end with a fall on the very next frame.
+  let remaining=100;
+  for(let frame=frames;remaining>1e-6;frame++){
+    const ms=Math.min(remaining,1000/rates[frame%rates.length]);
+    advance(ms/1000);
+    remaining-=ms;
+  }
+  assert(!hot && !wet && !inWater(),`unsafe start on map ${g.map}, seed ${g.view.seed}, ${fps} FPS, run=${run}, x=${x}, z=${z}`);
 }
 
 const totals={starts:0,signals:0,ore:0,sharedTargets:0,scored:0};
 const worlds=process.env.WIDE_STARTS ? 80 : 20;
 for(let m=0;m<5;m++){
   const walk={offset:0,behind:0,wet:0,magma:0,short:0,stuck:0,closer:0};
-  const sprint={...walk},sprint30={...walk};
+  const walk30={...walk},sprint={...walk},sprint30={...walk},mixed={...walk};
   let coverage=0, duplicates=0, sharedColumns=0, flooded=0, spread=0;
   const distances=[], digTimes=[], oreCounts={};
   for(let i=0;i<worlds;i++){
@@ -312,9 +336,12 @@ for(let m=0;m<5;m++){
         const hit=findSignal(w.b,sites,{x,y,z},null,m===3);
         totals.starts++;
         if (hit) {
-          moveStart(v,w,sites,me,hit,walk);
-          moveStart(v,w,sites,me,hit,sprint,true);
-          moveStart(v,w,sites,me,hit,sprint30,true,30);
+          const pose=startPose(v,w,sites,me);
+          moveStart(pose,hit,walk,false,60);
+          moveStart(pose,hit,walk30,false,30);
+          moveStart(pose,hit,sprint,true,60);
+          moveStart(pose,hit,sprint30,true,30);
+          moveStart(pose,hit,mixed,true,'mixed');
           assert.equal(w.b[hit.i],hit.type);
           assert(hit.distance<=15);
           if(targets.has(hit.i)) duplicates++;
@@ -366,18 +393,17 @@ for(let m=0;m<5;m++){
   const meanGap=spread/worlds;
   digTimes.sort((a,b)=>a-b);
   const digP90=digTimes[Math.ceil(digTimes.length*.9)-1];
-  console.log(JSON.stringify({map:m,coverage,walk,sprint,sprint30,oreCounts,duplicates,sharedColumns,flooded,far,
+  console.log(JSON.stringify({map:m,coverage,walk,walk30,sprint,sprint30,mixed,oreCounts,duplicates,sharedColumns,flooded,far,
     meanGap:+meanGap.toFixed(2),digP90:+digP90.toFixed(2)}));
   // Regression limits for this fixed sample, not rules imposed on individual worlds.
   assert(walk.behind<walk.offset*.27 && walk.closer>coverage*.34,'poor starting heading on map '+m);
-  assert(walk.wet<coverage*(m===4 ? .18 : .035),'wet approach on map '+m);
-  assert(walk.magma<coverage*.02 && walk.stuck<coverage*.02 && walk.short<coverage*.065,
-    'unsafe or blocked start on map '+m);
+  for(const pace of [walk,walk30]){
+    assert.equal(pace.wet+pace.magma,0,'unsafe walk on map '+m);
+    assert(pace.stuck<coverage*.02 && pace.short<coverage*.065,'blocked start on map '+m);
+  }
   // Pushing the mobile stick all the way reaches the coast sooner than walking.
-  assert.equal(sprint.wet+sprint.magma,0,'unsafe full-stick start on map '+m);
-  assert(sprint30.wet<coverage*(m===4 ? .04 : .02) && sprint30.magma<coverage*.01,
-    'unsafe full-stick start at 30 FPS on map '+m);
-  for(const run of [sprint,sprint30]){
+  for(const run of [sprint,sprint30,mixed]){
+    assert.equal(run.wet+run.magma,0,'unsafe full-stick start on map '+m);
     assert(run.short<coverage*.03 && run.closer>coverage*.27,
       'blocked or misdirected full-stick start on map '+m);
   }
