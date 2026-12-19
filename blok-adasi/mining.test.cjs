@@ -249,9 +249,9 @@ checkEditRecovery();
 
 // Replay the real first-person start and one second of forward stick input.
 // No steering, manual jumps, mining, or moving opponents in this measurement.
-const Walker=Function('clamp','damp','Math',shared+section('const PW =','const icons =')+
-  'return class Walker {'+section('  syncPlayers(v) {','  onEvents(v) {')+
-  section('  blk(x, y, z) {','  stepCam(dt) {')+'}')(
+const {Walker,moveStick}=Function('clamp','damp','Math',shared+section('const PW =','const icons =')+
+  'return {moveStick, Walker:class Walker {'+section('  syncPlayers(v) {','  onEvents(v) {')+
+  section('  blk(x, y, z) {','  stepCam(dt) {')+'}}')(
   (x,a,b)=>Math.min(b,Math.max(a,x)),(a,b,k,t)=>a+(b-a)*(1-Math.exp(-k*t)),
   Object.assign(Object.create(Math),{random:()=>.5})); // Same magma impulse in both versions.
 function startPose(v,w,sites,me){
@@ -274,7 +274,7 @@ class Replay extends Walker {
   }
 }
 // Start with input already held. No artificial settling step.
-function moveStart(start,hit,stats,run,fps){
+function moveStart(start,hit,stats,run,fps,travel){
   let hot=false;
   const g=Object.assign(new Replay(),start,{
     me:{...start.me},cam:{...start.cam},parts:[],snd:{play(sound){if(sound==="hot")hot=true;}}
@@ -286,6 +286,10 @@ function moveStart(start,hit,stats,run,fps){
   }
   const rates=fps==='mixed' ? [30,60,60] : [fps];
   g.joy={x:0,y:-1,run};
+  if(travel!=null){
+    moveStick(g.joy,0,-travel);
+    assert.equal(g.joy.run,run,'unexpected speed at '+travel+' px');
+  }
   const frames=fps==='mixed' ? 45 : fps;
   function advance(dt){
     g.time+=dt;
@@ -309,7 +313,7 @@ function moveStart(start,hit,stats,run,fps){
     advance(ms/1000);
     remaining-=ms;
   }
-  assert(!hot && !g.wet && !inWater(),`unsafe start on map ${g.map}, seed ${g.view.seed}, ${fps} FPS, run=${run}, x=${x}, z=${z}`);
+  assert(!hot && !g.wet && !inWater(),`unsafe start on map ${g.map}, seed ${g.view.seed}, ${fps} FPS, run=${run}, travel=${travel}, x=${x}, z=${z}`);
   return position;
 }
 
@@ -319,7 +323,13 @@ const startRegressions=[
   // Low branches, high steps and narrow beaches left the full stick under two blocks.
   [2,815940466,10],[3,240107530,6],[4,72156257,4],[4,264100568,5],[4,1223822129,11]
 ];
-for(const [m,worldSeed,me] of startRegressions){
+// A shorter drag used to catch a step or miss a safe landing.
+const touchRegressions=[
+  [0,935905661,6],[1,1535731636,11],[3,232780817,10],[3,179107124,8],
+  [4,304345741,11],[4,288093608,8],[4,1319794285,4]
+];
+for(const entry of [...startRegressions,...touchRegressions]){
+  const [m,worldSeed,me]=entry;
   seed=worldSeed-1;
   const sim=game.create(api);
   try{
@@ -329,17 +339,22 @@ for(const [m,worldSeed,me] of startRegressions){
     assert.equal(v.seed,worldSeed);
     const w=baGen(v.seed,m),sites=oreIndex(w.b),pose=startPose(v,w,sites,me);
     const hit=findSignal(w.b,sites,pose.me,null,m===3);
-    const move=(fps,run)=>moveStart(pose,hit,{offset:0,behind:0,wet:0,magma:0,short:0,stuck:0,closer:0},run,fps);
+    const move=(fps,run,px)=>moveStart(pose,hit,{offset:0,behind:0,wet:0,magma:0,short:0,stuck:0,closer:0},run,fps,px);
     const expected=move(60,true);
-    for(const [x,,z] of [expected,move(60,false)]){
-      assert(Math.hypot(x-pose.me.x,z-pose.me.z)>=2,`blocked start on ${worldSeed} player ${me}`);
+    const distance=([x,,z])=>Math.hypot(x-pose.me.x,z-pose.me.z);
+    assert(distance(expected)>=2,`blocked sprint on ${worldSeed} player ${me}`);
+    if(startRegressions.includes(entry))assert(distance(move(60,false))>=2,`blocked walk on ${worldSeed} player ${me}`);
+    // The same drag can walk or keep a sprint active after pulling the stick back.
+    for(const px of [30,35,40,43]){
+      assert(distance(move(60,false,px))>=1,`blocked drag on ${worldSeed} at ${px} px`);
     }
+    for(let px=40;px<=46;px+=.5)move(60,true,px);
     for(const fps of [20,25,30,45,72,90,120,144,'mixed']){
       assert.deepEqual(move(fps,true),expected,`different landing at ${fps} FPS on ${worldSeed}`);
     }
   } finally {sim.dispose();}
 }
-console.log('PASS open paths and identical landings on',startRegressions.length,'spawns');
+console.log('PASS partial stick and identical landings on',startRegressions.length+touchRegressions.length,'spawns');
 
 const totals={starts:0,signals:0,ore:0,sharedTargets:0,scored:0};
 const worlds=process.env.WIDE_STARTS ? 80 : 20;

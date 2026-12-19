@@ -1528,11 +1528,12 @@ const ENV = [
 ENV.forEach((e) => { e.cloudT = new Float32Array(e.cloud); e.day = Object.assign({}, DAY, { sunC: e.sunC }); });
 const PW = 0.3, PH = 1.78, EYE = 1.6;
 const MOVE_HZ = 120;
+const STICK_RADIUS = 46;
 
 // Parmak merkezdeyken kaymayı önle. Koşuyu bırakma eşiği biraz daha içeride.
 function moveStick(j,dx,dy) {
-  const radius=46, distance=Math.hypot(dx,dy);
-  const travel=Math.min(1,distance/radius);
+  const distance=Math.hypot(dx,dy);
+  const travel=Math.min(1,distance/STICK_RADIUS);
   const strength=Math.max(0,(travel-.12)/.88);
   const scale=distance ? strength/distance : 0;
   j.x=dx*scale;
@@ -2394,30 +2395,63 @@ class Game {
     const probe=Object.assign(Object.create(Object.getPrototypeOf(this)),{
       wb:this.wb,keys:new Set(),cam:{},joy:{x:0,y:-1,run:true}
     });
-    const distance=(yaw,run)=>{
+    let edge=false;
+    const hazard=(x,z)=>this.blk(x,SEA,z)===10 ||
+      (this.map===3 && this.blk(x,this.hgt[z*W+x],z)===38);
+    const distance=(yaw,run,strength=1)=>{
+      probe.joy.y=-strength;
       probe.me={...p};
       probe.cam.yaw=yaw;
       probe.joy.run=run;
       let moved=0;
       // İlk saniyedeki ilerlemeyi ölç. Kıyıdan düşüş için 100 ms pay bırak.
       // Su kontrolü adımın başında yapıldığından son konumu da yokla.
+      let lastX=Math.floor(p.x), lastZ=Math.floor(p.z);
       for (let n=0;n<=MOVE_HZ+MOVE_HZ/10;n++) {
+        if (!edge) {
+          const x=Math.floor(probe.me.x), z=Math.floor(probe.me.z);
+          if (x!==lastX || z!==lastZ) {
+            // Çapraz geçişte daha yavaş oyuncu köşedeki iki hücreden birine basabilir.
+            edge=hazard(x,z) || (x!==lastX && z!==lastZ && (hazard(x,lastZ) || hazard(lastX,z)));
+            lastX=x;
+            lastZ=z;
+          }
+        }
         if (n===MOVE_HZ) moved=Math.hypot(probe.me.x-p.x,probe.me.z-p.z);
         if (!probe.stepMe(1/MOVE_HZ,true)) return 0;
       }
       return moved;
     };
     // Koşuda 2,5 ve yürüyüşte 2 blok açık yol ara.
-    let best=0, heading=headings[0].yaw;
+    let best=0, heading=headings[0].yaw, reserve=0;
+    // Ek hızları yalnız su veya magma üzerinden geçen adaylarda dene.
+    const safeRun=yaw=>{
+      // Koşu eşiğinden sonra kol hafifçe geri çekilse de koşu sürer.
+      const stick={run:true};
+      for (let r=STICK_RADIUS-.5;r>0;r-=.5) {
+        moveStick(stick,0,-r);
+        if (!stick.run) break;
+        if (!distance(yaw,true,-stick.y)) return false;
+      }
+      return true;
+    };
     // İlk taramada yeterli yol bulunmazsa aradaki dar geçitlere bak.
     for (const offset of [0,Math.PI/32]) {
       for (const candidate of headings) {
         const yaw=candidate.yaw+offset;
-        const sprint=distance(yaw,true)/2.5;
+        edge=false;
+        const sprint=distance(yaw,true);
         if (sprint<=best) continue;
-        const progress=Math.min(sprint,distance(yaw,false)/2);
-        if (progress>=1) return yaw;
-        if (progress>best) { best=progress; heading=yaw; }
+        const walk=distance(yaw,false), progress=Math.min(sprint,walk);
+        const clear=sprint>=2.5 && walk>=2;
+        if (!clear && progress<=best) continue;
+        // Dar bir adada tüm ara hızlar elenirse iki ana hızda güvenli kalan yönü koru.
+        if (!best && progress>reserve) { reserve=progress; heading=yaw; }
+        if (edge && !safeRun(yaw)) continue;
+        // Dar çıkışta kısmen itilen kol da basamağı aşabilsin.
+        if ((!clear || edge) && distance(yaw,false,.6)<1) continue;
+        if (clear) return yaw;
+        if (sprint>=2) { best=progress; heading=yaw; }
       }
     }
     return heading;
