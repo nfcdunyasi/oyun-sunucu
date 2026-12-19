@@ -13510,6 +13510,74 @@ var require_halisaha = __commonJS({
           upd(true);
           after(startPlay, READY_MS);
         }
+        // Tek kişilik antrenman. Lobi ayarlarını ve maçın puan tablosunu koru.
+        function startDrill(pid, kind, now) {
+          clear();
+          stopLoop();
+          buildTeams();
+          const me = byId.get(pid), dir = HS.dirOf(me.team), defend = kind === "defend";
+          const partner = E.find(o => o !== me && !o.kp && (o.team !== me.team) === defend);
+          E = kind === "curl" ? [me] : [me, partner];
+          byId.clear();
+          E.forEach((e, i) => { e.i = i; byId.set(e.id, e); });
+          rosterChanged();
+          s = { phase: "play", sub: "live", N: 1, sc: [0, 0], cl: 0, ct: now, startAt: now,
+            rs: ++rs, surface: 0, drill: { kind, result: "", move: "", ok: false } };
+          ST = LP = seg = null;
+          hist = []; evl = []; evAt = []; kp = [null, null];
+          me.rcv = now;
+          me.x = dir * (kind === "curl" ? 10 : -4);
+          if (kind === "pass") {
+            partner.x = 4 * dir; partner.z = -2 * dir;
+            me.f = Math.atan2(partner.z, 8 * dir);
+            partner.f = me.f + Math.PI;
+          } else if (defend) {
+            partner.x = 2 * dir;
+          }
+          ownBy(defend ? 1 : 0, now);
+          lastT = now;
+          loopT = setInterval(loop, TICK);
+          upd(true);
+        }
+        function finishDrill(ok, result) {
+          s.drill.ok = ok;
+          s.drill.result = result;
+          for (const e of E) e.vx = e.vz = 0;
+          shareV = null;
+          upd(true);
+        }
+        function stepDrill(now, dt) {
+          const d = s.drill, me = E[0], other = E[1], dir = HS.dirOf(me.team);
+          if (d.result) return;
+          if (d.kind === "defend") {
+            if (now - s.startAt > 2200) {
+              other.vx = -1.65 * dir;
+              other.x += other.vx * dt;
+              if (other.x * dir < -5.4) return finishDrill(false, "past");
+            }
+          } else if (seg.s) {
+            // Sunucudaki 120 Hz yolu tara. İki ağ paketi arasındaki teması kaçırma.
+            const end = Math.min(now, seg.t0 + 2400);
+            for (let t = s.checked ?? seg.t0; t <= end; t += HS.STEP_MS) {
+              s.checked = t + HS.STEP_MS;
+              const b = trk.at(t, B);
+              if (d.kind === "pass" && hyp(other.x - b[0], other.z - b[2]) < REACH && b[1] <= REACH_Y) {
+                ownBy(other.i, t);
+                const ok = d.move === "pass";
+                return finishDrill(ok, ok ? "received" : "ground");
+              }
+              if (HS.goalSide(b) === dir) {
+                const ok = d.kind === "curl" && d.move === "curl";
+                return finishDrill(ok, ok ? "goal" : d.kind === "curl" ? "straight" : "ground");
+              }
+              if (b[3] * dir < 0 || Math.abs(b[2]) > HZ - BR)
+                return finishDrill(false, d.kind === "pass" ? "missPass" : "wide");
+            }
+            if (now - seg.t0 >= 2400)
+              return finishDrill(false, d.kind === "pass" ? "missPass" : "wide");
+          }
+          upd(false);
+        }
         function startPlay() {
           if (s.phase !== "ready") return;
           buildTeams();
@@ -13720,6 +13788,7 @@ var require_halisaha = __commonJS({
             const dt = Math.min(0.1, (now - lastT) / 1000);
             lastT = now;
             tickN += 1;
+            if (s.drill) { stepDrill(now, dt); return; }
             if (s.sub === "goal") {
               if (s.skipGoal || now - s.goalAt > GOAL_MS) {
                 if (s.gg || s.cl <= 0 || (opt.target && s.sc[s.lastGoal] >= opt.target)) { endPhase(now); return; }
@@ -14679,7 +14748,8 @@ var require_halisaha = __commonJS({
           const now = Date.now();
           if (shareV && shareT === now) return shareV;
           const v = { phase: s.phase, opt: { dur: opt.dur, size: opt.size, diff: opt.diff, wx: opt.wx, target: opt.target, durs: DURS, sizes: SIZES }, N: s.N, T: roster() };
-          if (s.phase === "ready") Object.assign(v, { startAt: s.startAt, endsAt: s.endsAt });
+          if (s.phase === "ready") Object.assign(v, { startAt: s.startAt, endsAt: s.endsAt, canTrain: E.filter(e => e.human).length === 1 });
+          if (s.drill) v.drill = { ...s.drill };
           if (s.phase === "play") {
             Object.assign(v, { surface: s.surface, sub: s.sub, sc: s.sc, cl: Math.max(0, Math.round(s.cl)), ct: s.ct, gg: s.gg ? 1 : 0, rs: s.rs, kt: s.koTeam, startAt: s.startAt });
             if (s.sp) v.sp = { t: s.sp.t, k: s.sp.k, x: s.sp.x, z: s.sp.z, tk: s.sp.tk };
@@ -14740,6 +14810,14 @@ var require_halisaha = __commonJS({
             if (action === "emote") { emote(pid, p); return; }
             const now = Date.now();
             const e = byId.get(pid);
+            if (action === "train") {
+              if (!isHost || !humanCtl(e) || !api.isConnected(pid) || E.some(o => o !== e && o.human)) return;
+              if (s.drill && p?.kind === "exit") { toReady(); return; }
+              if ((s.phase === "ready" || s.drill) && ["pass", "curl", "defend"].includes(p?.kind))
+                startDrill(pid, p.kind, now);
+              return;
+            }
+            if (s.drill && (s.drill.result || !["p", "k", "tk"].includes(action) || p?.drill !== s.rs)) return;
             if (action === "skipGoal") {
               // Sadece tek kişilik maçta ve ekrandaki gol için süreyi kısalt.
               if (s.phase === "play" && s.sub === "goal" && p?.at === s.goalAt &&
@@ -14795,6 +14873,10 @@ var require_halisaha = __commonJS({
               if (v > 31) { const k = 31 / v; S[3] *= k; S[4] *= k; S[5] *= k; }
               S[4] = clamp(S[4], 0, 12);
               S[6] = clamp(S[6], -0.5, 0.5);
+              if (s.drill) {
+                if (p.g !== seg.id) return;
+                s.drill.move = kind === "shot" && Math.abs(S[6]) >= 0.29 ? "curl" : kind;
+              }
               kickBall(e.i, S, kind, t);
               if (Number.isInteger(to) && E[to] && E[to].team === e.team && to !== e.i) {
                 seg.to = to;
@@ -14845,6 +14927,13 @@ var require_halisaha = __commonJS({
               // gecikme payı: oyuncu topçuyu ~0,12 sn önceki yerinde görüyor
               const d = Math.min(hyp(F[0] - x, F[2] - z), hyp(F[0] - o.vx * 0.12 - x, F[2] - o.vz * 0.12 - z));
               push("st", e.i);
+              if (s.drill) {
+                s.drill.move = "tackle";
+                const won = d <= 2.1 && (x - o.x) * HS.dirOf(e.team) <= 0.15;
+                if (won) { ownBy(e.i, now); push("stw", e.i, o.i); }
+                finishDrill(won, won ? "won" : "late");
+                return;
+              }
               if (d > 2.1) { upd(true); return; }
               // yakınlık belirleyici (uzaktan dalmak çoğu kez boşa); arkadan zor ve faul riskli; depar atan ve korunan topçudan almak güç
               const ang = Math.abs(((Math.atan2(z - o.z, x - o.x) - o.f + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
@@ -14932,6 +15021,7 @@ var require_halisaha = __commonJS({
             rosterChanged();
             colorOf(id);
             scores.add(id, 0);
+            if (s.drill) { toReady(); return; }
             if (s.phase === "ready") buildTeams();
             else if (s.phase === "play" && !byId.has(id)) {
               // sonradan gelen: az kişili takımdaki bir botun yerine geçer
@@ -14948,7 +15038,11 @@ var require_halisaha = __commonJS({
             }
             upd(true);
           },
-          playerLeft() { if (s.phase === "ready") buildTeams(); else rosterChanged(); upd(true); },
+          playerLeft() {
+            if (s.drill) { toReady(); return; }
+            if (s.phase === "ready") buildTeams(); else rosterChanged();
+            upd(true);
+          },
           dispose() { clear(); stopLoop(); },
           view
         };

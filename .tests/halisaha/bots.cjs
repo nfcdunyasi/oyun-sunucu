@@ -37,6 +37,7 @@ function match(size = 3, diff = 1, weather = 1, kickoff = false, setup = {}) {
     room.handle("host", "opt", { k, v }, { isHost: true });
   }
   setup.ready?.(room);
+  if (setup.training) return { room, tick: () => { now += 33; room.inspect().loop(); } };
   now += 30000;
   ready();
   const tick = () => { now += 33; room.inspect().loop(); };
@@ -487,4 +488,73 @@ test("Kaleci koşu yönü değişen forvetin gideceği tarafa topu çelmez", () 
     assert.equal(read().seg.k, "parry");
     assert.ok(read().seg.s[5] * sign < 0);
   }
+});
+
+test("İkinci insan varken, misafirken veya maç başladıktan sonra antrenman açılmaz", () => {
+  for (const ids of [["host"], ["host","guest"]]) {
+    const {room} = match(3,1,1,true,{ids, ready(room) {
+      assert.equal(room.view("host").canTrain, ids.length===1);
+      room.handle("host","train",{kind:"pass"},{isHost:ids.length>1});
+      assert.equal(room.view("host").phase,"ready");
+    }});
+    room.handle("host","train",{kind:"curl"},{isHost:true});
+    assert.equal(room.view("host").drill,undefined);
+  }
+});
+
+test("Pas tekrarı eski vuruşu yoksayar, lobiye dönüş ayarları ve kadroyu korur", () => {
+  const {room,tick} = match(4,2,2,true,{ids:["host"], training:true});
+  const send = (a,p) => room.handle("host",a,p,{isHost:true});
+  const view = () => room.view("host");
+  const lobby = view();
+  send("train",{kind:"pass"});
+  const first = view();
+  send("train",{kind:"pass"});
+  const second = view();
+  assert.deepEqual(first.P,second.P);
+  assert.notEqual(first.rs,second.rs);
+  const kick = v => send("k",{drill:v.rs, g:v.B.id, kd:"pass", s:[-3.5,0.17,-0.125,12,0,-3,0]});
+  kick(first);
+  assert.equal(view().B.own,0);
+  kick(second);
+  for(let i=0;i<40;i++) tick();
+  assert.equal(view().drill.result,"received");
+  assert.equal(view().B.own,1);
+  send("train",{kind:"exit"});
+  assert.deepEqual(view().T,lobby.T);
+  assert.deepEqual(view().opt,lobby.opt);
+  assert.equal(view().phase,"ready");
+});
+
+test("Düz şut falsolu gol sayılmaz, savunma çalışması yeniden başlar", () => {
+  const {room,tick} = match(3,1,1,true,{ids:["host"], training:true});
+  const send = (a,p) => room.handle("host",a,p,{isHost:true});
+  const view = () => room.view("host");
+  for (const spin of [0,0.32]) {
+    send("train",{kind:"curl"});
+    const v=view();
+    send("k",{drill:v.rs,g:v.B.id,kd:"shot",s:[10.5,0.17,0,21,3,0,spin]});
+    for(let i=0;i<45;i++)tick();
+    assert.equal(view().drill.result,spin?"goal":"straight");
+    assert.equal(view().drill.ok,!!spin);
+  }
+  send("train",{kind:"defend"});
+  for(let i=0;i<240;i++)tick();
+  assert.equal(view().drill.result,"past");
+  send("train",{kind:"defend"});
+  for(let i=0;i<150;i++)tick();
+  send("tk",{drill:view().rs,x:-4,z:0});
+  assert.equal(view().drill.result,"won");
+  assert.equal(view().B.own,0);
+});
+
+test("Antrenman sırasında katılan oyuncu normal lobiye döner", () => {
+  const ids=["host"];
+  const {room} = match(3,1,1,true,{ids, training:true});
+  room.handle("host","train",{kind:"defend"},{isHost:true});
+  ids.push("guest");
+  room.playerJoined("guest");
+  assert.equal(room.view("guest").phase,"ready");
+  assert.equal(room.view("guest").canTrain,false);
+  assert.ok(room.view("guest").me>=0);
 });
