@@ -2266,10 +2266,12 @@ class Game {
     // Önce kesinti sırasında biriken olayları işle. Önbellekteki görünüm bağlantıyı açmaz.
     if (v!==prev) {
       this.lastPacket=performance.now();
+      // Yolda kaybolan paketlerde de son düzenleme sayfasını bekle.
+      if (this.fuses.length && (v.es?.length || this.offline) && !this.syncing()) {
+        this.fuses = this.fuses.filter(f => this.wb[f.i] === 33);
+      }
       if (this.offline && !this.syncing()) {
         // Tüm sayfalar geldi. applyEdits onaylananları zaten bekleyenlerden çıkardı.
-        // Patlama son 30 olaydan düşmüşse arka planda donan fitili de temizle.
-        if (this.fuses.length) this.fuses = this.fuses.filter(f => this.wb[f.i] === 33);
         this.offline=false;
         if (v.phase==='play') this.stepPending(true);
       }
@@ -2611,8 +2613,9 @@ class Game {
       }
       this.snd.play(reward === 8 || reward === 19 ? 'gem' : reward === 14 ? 'chest' : 'gold', 'stone', reward === 17 ? 0.45 : reward === 18 ? 0.7 : 1);
     } else if (remoteGem) this.snd.play('gem', 'stone', 0.3);
-    // İlk görünümde yalnız hâlâ yanan fitilleri göster. Geçmiş sesleri yeniden çalma.
-    if (v.lit && (this.evFirst || this.offline)) {
+    // İlk görünüm ve telafi paketlerinde güncel fitilleri sessizce eşitle.
+    // Eski bir paket daha sonra doğrulanan patlamanın fitilini geri getirmesin.
+    if (v.lit && v.ev[v.ev.length-1]?.[0]===this.evSeen) {
       const now = this.ctx.serverNow();
       this.fuses = [];
       for (const [i, start] of v.lit) {
@@ -2623,6 +2626,8 @@ class Game {
     this.evFirst = false;
   }
   addFuse(i, age) {
+    const current=this.fuses.find(f=>f.i===i);
+    if (current) { current.t=this.time-age/1000; return current; }
     const fuse = { i, x:i%W, y:Math.floor(i/(W*D)), z:Math.floor(i/W)%D, t:this.time-age/1000 };
     this.fuses.push(fuse);
     return fuse;

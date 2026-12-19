@@ -10703,7 +10703,14 @@ var require_blokAdasi = __commonJS({
           // dünyadaki değişiklikler: her oyuncuya yalnızca görmediği kısım (ya da istediyse tamamı)
           let from = needFull.has(pid) ? 0 : sentTo.get(pid) || 0;
           if (from > edits.length) from = 0;
-          if (!from && fuses.size) v.lit = Array.from(fuses, ([i, fuse]) => [i, fuse.litAt]);
+          // Aynı hücrede patlama ve yeni ateşleme birlikte geçmişten düşebilir.
+          // Boş liste de önceki fitillerin tamamının söndüğünü doğrular.
+          const p = P.get(pid);
+          const missed = p?.evSent != null && evlog[0]?.[0] > p.evSent + 1;
+          if (missed || (fuses.size && (!from || p?.evSent == null))) {
+            v.lit = Array.from(fuses, ([i, fuse]) => [i, fuse.litAt]);
+          }
+          if (p) p.evSent = evSeq;
           needFull.delete(pid);
           const to = Math.min(edits.length, from + 6000);
           v.e0 = from / 2;
@@ -10712,7 +10719,6 @@ var require_blokAdasi = __commonJS({
           sentTo.set(pid, to);
           // Büyük adalarda kalan sayfayı boşta geçen 700 ms'yi beklemeden gönder.
           if (to < edits.length) dirty = true;
-          const p = P.get(pid);
           if (p) { v.inv = p.inv; v.tool = p.tool; v.tnt = p.tnt; v.got = [p.dia, p.emer, p.gold, p.iron, p.coal, p.chest]; }
           return v;
         }
@@ -10754,6 +10760,9 @@ var require_blokAdasi = __commonJS({
             if (action === "put") { put(pid, Number(p.i), p.b, false); return; }
             if (action === "sync") {
               if (p?.seed != null && p.seed !== seed) return;
+              // Kayıp sayfayla birlikte fitil başlangıçları da kaybolmuş olabilir.
+              const player = P.get(pid);
+              if (player) player.evSent = null;
               // İstemci yalnız bu turda kendisine gönderilmiş kayıtlara kadar ilerleyebilir.
               // Eski istemciler ve yeniden katılanlar tam kayıt almaya devam eder.
               const from = p?.from;

@@ -246,7 +246,7 @@ const section=(a,b)=>client.slice(client.indexOf(a),client.indexOf(b,client.inde
 // out of the shared log, sometimes halfway through one player's blast.
 const Rewards=Function('pcol','esc',shared+';return class {'+
   section('  onEvents(v)','  onPhase(prev, v)')+'}')(String,String);
-function checkBlastRewards(map,k){
+function checkBlastRewards(map,k,replace){
   let now=10000;
   const timers=[],positions=[],neighbors=[1,-1,64,-64,4096,-4096];
   const math=Object.assign(Object.create(Math),{random:()=>(194813+k*17891231)/2e9});
@@ -277,19 +277,49 @@ function checkBlastRewards(map,k){
         pop(text){this.labels.push(parseInt(text,10))},
         hint(text){if(text.includes('kazma'))this.upgrades.push(text)}
       });
-      r.onEvents(g.view(id));
+      r.initial=structuredClone(g.view(id));
+      r.onEvents(r.initial);
+      assert.equal(r.fuses.length,players.length);
       return r;
     });
+    // The first explosion and a possible replacement both leave the log.
+    // Each client must retire the old fuse and keep the new ignition time.
+    const {x,y,z}=positions[0],cell=(y-1)*4096+Math.floor(z)*64+Math.floor(x);
     now+=1700;
-    for(const fire of timers)fire();
+    const initial=timers.slice();
+    initial.shift()();
+    if(replace){
+      now+=50;
+      send(1,'tnt',{i:cell});
+      assert.equal(timers.length,13);
+    }
+    for(const fire of initial)fire();
+    now+=50;
     const views=players.map(({id})=>g.view(id));
+    // Drop the last client's replacement packet. It sees the event sequence
+    // in a heartbeat before asking for the missing block edits.
+    if(replace){
+      const last=players.at(-1).id,from=views.at(-1).e0;
+      const heartbeat=g.view(last);
+      assert.equal(heartbeat.lit,undefined);
+      clients.at(-1).onEvents(heartbeat);
+      send(last,'sync',{from});
+      views[views.length-1]=g.view(last);
+      assert.equal(views.at(-1).e0,from);
+    }
+    assert.equal(g.view(1).lit,undefined,'do not resend fuses on an ordinary delta');
     send(1,'end');
     const results=g.view(1).results;
     for(const [n,r] of clients.entries()){
       const v=views[n],final=results.find(row=>row.id===players[n].id);
-      assert(v.ev[0][0]>r.evSeen+1);
+      assert(v.ev[0][0]>r.initial.ev.at(-1)[0]+1);
+      assert(!v.ev.some(e=>(e[1]==='x'||e[1]==='f') && e[3]===cell));
+      assert.deepEqual(v.lit,replace?[[cell,11750]]:[]);
+      r.time=(now-10000)/1000;
       r.onEvents(v);
       r.onEvents(v);
+      r.onEvents(r.initial);
+      assert.deepEqual(r.fuses.map(f=>[f.i,f.t]),replace?[[cell,1.75]]:[]);
       assert.deepEqual(v.got,[final.dia,final.emer,final.gold,final.iron,final.coal,final.chest]);
       assert.equal(v.got.reduce((s,c,j)=>s+c*PTS[[8,19,7,18,17,14][j]],0),final.total);
       assert.equal(v.players[n].s,final.total);
@@ -298,8 +328,11 @@ function checkBlastRewards(map,k){
     }
   } finally {g.dispose()}
 }
-for(let m=0;m<5;m++)for(let k=0;k<(process.env.EXTRA_SEEDS?20:1);k++)checkBlastRewards(m,k);
-console.log('PASS simultaneous blasts, truncated history, individual awards and final scores');
+for(let m=0;m<5;m++)for(let k=0;k<(process.env.EXTRA_SEEDS?20:1);k++){
+  checkBlastRewards(m,k,false);
+  checkBlastRewards(m,k,true);
+}
+console.log('PASS simultaneous blasts, truncated history, expired and replaced fuses, individual awards and final scores');
 
 // Keep one replica at the page boundary, drop its next packet, and resume a
 // second replica from scratch. Use the real game loop with a controlled clock.
@@ -336,6 +369,21 @@ function checkEditRecovery(){
       return r;
     }
     const active=replica(1),returned=replica(12);
+    // A dropped event packet can leave only a block replay. Keep one fuse
+    // when the ignition survived, then retire it on a removal without "x".
+    {
+      const r=replica(11),i=blocks.indexOf(3);
+      const receive=(e0,es,ev,lit)=>r.update(null,{...r.ctx,view:{
+        ...r.view,e0,es,en:e0+es.length/2,ev,lit
+      }});
+      receive(0,[i,33],[[1,'f',0,i,now-1000]],[[i,now-1000]]);
+      assert.equal(r.fuses[0].t,r.time-1);
+      receive(1,[i,0,i,33],[[35,'f',0,i,now]]);
+      assert.deepEqual(r.fuses.map(f=>[f.i,f.t]),[[i,r.time]]);
+      receive(3,[i,0],[[70,'o',0,17,i+1]]);
+      assert.equal(r.fuses.length,0);
+      assert.equal(r.booms.length,0);
+    }
     // A lost dig must not transfer the compass preference to an equally
     // distant diamond just because the restored block is last in the set.
     {

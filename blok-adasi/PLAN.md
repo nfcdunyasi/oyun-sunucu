@@ -398,6 +398,17 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` ile önceki 22 ölçüm satırı aynı kaldı. 6.000 başlangıçta ortak hedef yoktu, 1.040/1.040 bot puan aldı. Standart 80'er botun ilk puan ortancaları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye ve toplamları 3.152 / 3.342 / 2.769 / 3.010 / 2.561 puan. Hareket, kazma, doku, su, ışık, ses, kısa performans, üç mobil tarayıcı yapılandırması ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti.
 - **Durum** V2 tamamlandı. Fiziksel telefon, hücresel ağ ve pil tüketimi doğrulanmadı. Yalnızca regresyonları ve doğrulanmış eksikleri izle. Sıradaki kontrolde 30 olay sınırında patlama kaydı kaybolursa kaldırılan dinamitin fitilinin ekranda kalıp kalmadığını denetle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Patlama geçmişten düştüğünde fitillerin temizlenmesi
+
+`8fab9d8` sürümünde aynı anda patlayan 12 dinamitin bazı patlama kayıtları son 30 olaydan düşüyordu. Bloklar kaldırıldığı hâlde WebGL boş hücrede yanıp sönen dinamit çizebiliyordu. Aynı yere yeni dinamit koyulduğunda iki fitil görünebiliyor veya yeni fitil eski başlangıç saatini kullanabiliyordu.
+
+- Blok Adası sunucusu oyuncuya gönderilen son olay numarasını izliyor. Olaylar arada kaybolduğunda aktif fitillerin başlangıç saatlerini mevcut `lit` alanında gönderiyor. Boş liste tüm fitillerin söndüğünü bildiriyor. Kayıp bloklar yeniden istendiğinde aktif fitiller de güncelleniyor. Normal artımlı güncellemelerde liste tekrarlanmıyor. İstemci aynı konumda tek fitil tutuyor, eski listeyi yok sayıyor ve tüm blok sayfaları geldikten sonra dinamit kalmayan konumları temizliyor. Patlama zamanları ve puanlama değişmedi.
+- Beş haritada 20 tohum (194814 + k × 17891231, k=0…19) ve 12 istemciyle aynı girdiler karşılaştırıldı. 100 turda istemci başına 3–8 eski fitil kalırken düzeltmeyle 1.200 kontrolün tamamında sayı sıfır oldu. Ayrı denemede ilk patlamadan 50 ms sonra aynı hücreye yeniden dinamit kondu. Başlangıç saati 1.200/1.200 kontrolde düzeldi. Güncellemeyi düşürüp eksik blokları yeniden isteme denemesi de geçti.
+- `mining.test.cjs` patlamayı, aynı yere yeniden yerleştirmeyi, eksik paketten sonra eşitlemeyi, eski paketin tekrarını ve çok sayfalı geç katılımı denetliyor. 320×568 tarayıcı emülasyonunda sabit zamanlı ölçümde Chromium WebGL'in boş hücre için yaptığı fitil çizimi 1'den 0'a, yeni dinamit için 2'den 1'e indi. WebKit de 0 ve 1 çizim yaptı. Chromium CPU'da fitil listesi doğrulandı.
+- Yerel odalarda mobil istemci ve 11 test bağlantısı Oyna ile tura girdi. Chromium WebGL (1076321875), Chromium CPU (1764112371) ve WebKit (1526179119) sırasıyla 7 / 5 / 6 patlama kaydı aldı. Her birinde 12 fitil de temizlendi, kalan dinamit sıfırdı. Puan toplamları 380 / 278 / 346 ile tur sonu sonuçlarına eşitti.
+- `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` ile 22 ölçüm satırı aynı kaldı. 6.000 başlangıçta ortak hedef yoktu, 1.040/1.040 bot puan aldı. Standart 80'er botun ilk puan ortancaları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye ve toplamları 3.152 / 3.342 / 2.769 / 3.010 / 2.561 puan. Hareket, kazma, doku, su, ışık, ses, kısa performans, üç mobil tarayıcı yapılandırması ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti.
+- **Durum** V2 tamamlandı. Fiziksel telefon, hücresel ağ ve pil tüketimi doğrulanmadı. Yalnızca regresyonları ve doğrulanmış eksikleri izle. Sıradaki kontrolde aynı uzaklıktaki oyuncuların yakındaki patlama son 30 olaydan düştüğünde aynı ölçüde savrulup savrulmadığını karşılaştır. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.
