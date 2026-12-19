@@ -15,12 +15,12 @@ function scene(){
   });
 }
 function frame(g,hz){
-  const dt=1/hz, n=Math.ceil(dt*90);
+  const dt=1/hz;
   g.time+=dt;
-  for(let i=0;i<n;i++)g.stepMe(dt/n);
+  g.advancePlayer(dt);
   g.stepCam(dt);
 }
-for(const hz of [20,30,60,90,120]){
+for(const hz of [20,25,30,60,72,90,120,144]){
   const walk=scene();
   walk.keys.add('w');
   for(let i=0;i<hz;i++)frame(walk,hz);
@@ -73,7 +73,8 @@ for(const hz of [20,30,60,90,120]){
   assert(low.me.ground && low.me.y===16 && low.me.z<6);
   const camera=scene();
   camera.shake=.5;
-  for(let i=0;i<hz/2;i++)frame(camera,hz);
+  for(let i=0;i<Math.floor(hz/2);i++)frame(camera,hz);
+  if(hz%2)frame(camera,2*hz); // Exactly 500 ms even at 25 FPS.
   assert(Math.abs(camera.shake-.5*Math.exp(-4.5))<1e-7);
   camera.reduced=true;
   camera.landK=1;
@@ -81,6 +82,35 @@ for(const hz of [20,30,60,90,120]){
   assert(camera.roll===0 && camera.cam.ey===17.6);
   console.log('PASS',hz,'Hz', {distance,drift,apex});
 }
+
+// Fixed-speed travel should look continuous even between physics ticks.
+// The camera follows one tick behind, while the body travels the full distance.
+for(const rates of [[72],[144],[25,60,90,144,30,20]]){
+  const g=scene();
+  g.keys.add('w');
+  g.me.vz=4.3;
+  for(let i=0;i<240;i++){
+    frame(g,rates[i%rates.length]);
+    const expected=5.5+4.3*Math.max(0,g.time-1/120);
+    assert(Math.abs(g.cam.ez-expected)<1e-8,'uneven camera motion at '+rates);
+    assert(g.me.z>=g.cam.ez-1e-9 && g.me.z-g.cam.ez<=4.3/120+1e-9);
+  }
+}
+console.log('PASS fractional frames and camera interpolation');
+
+// The same fixed steps also govern swimming and climbing out onto a bank.
+let bank;
+for(const hz of [60,25,72,144]){
+  const g=scene();
+  Object.assign(g.me,{y:14.8,ground:false,water:true});
+  g.blk=(x,y,z)=>y<13 || (z>=7 && y<17) ? 3 : y<16 ? 10 : 0;
+  g.joy={x:0,y:-1};
+  for(let i=0;i<hz*2;i++)frame(g,hz);
+  assert(g.me.ground && !g.me.water && g.me.y===17 && g.me.z>7);
+  bank??=g.me.z;
+  assert.equal(g.me.z,bank);
+}
+console.log('PASS identical water exit');
 
 // A world point on the sight line stays centered when the view rolls.
 const rollView=Function(section('function rollView','const icons =')+'return rollView;')();

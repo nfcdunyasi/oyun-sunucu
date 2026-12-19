@@ -261,15 +261,22 @@ function startPose(v,w,sites,me){
   });
   g.syncPlayers({...v,me});
   assert.deepEqual([g.me.x,g.me.y,g.me.z],v.ps[me].slice(0,3));
+  assert(g.me.ground,'standing spawn should accept input immediately');
   assert(!g.me.water && !g.parts.length,'heading search changed live state');
   assert(Number.isFinite(g.cam.yaw));
   return g;
 }
-// Use the same opening direction for all frame timings. A dropped display
-// frame followed by two regular frames takes 1/15 s on a 60 Hz phone.
+// Catch water entered and left within a single low-FPS frame.
+class Replay extends Walker {
+  stepMe(dt){
+    super.stepMe(dt);
+    this.wet ||= this.me.water;
+  }
+}
+// Start with input already held. No artificial settling step.
 function moveStart(start,hit,stats,run,fps){
-  let wet=false,hot=false;
-  const g=Object.assign(new Walker(),start,{
+  let hot=false;
+  const g=Object.assign(new Replay(),start,{
     me:{...start.me},cam:{...start.cam},parts:[],snd:{play(sound){if(sound==="hot")hot=true;}}
   });
   const {x,z}=g.me;
@@ -278,23 +285,19 @@ function moveStart(start,hit,stats,run,fps){
     if(Math.abs(bearing(hit.dx,hit.dz,g.cam.yaw))>Math.PI/2)stats.behind++;
   }
   const rates=fps==='mixed' ? [30,60,60] : [fps];
-  g.stepMe(1/(rates[0]*Math.ceil(90/rates[0])));
   g.joy={x:0,y:-1,run};
   const frames=fps==='mixed' ? 45 : fps;
   function advance(dt){
-    const steps=Math.ceil(dt*90);
-    for(let i=0;i<steps;i++){
-      g.time+=dt/steps;
-      g.stepMe(dt/steps);
-      wet ||= g.me.water;
-    }
+    g.time+=dt;
+    g.advancePlayer(dt);
   }
   // stepMe samples water before advancing. Include the end of the last tick.
   const inWater=()=>[.15,.95].some(h=>g.blk(Math.floor(g.me.x),Math.floor(g.me.y+h),Math.floor(g.me.z))===10);
   for(let frame=0;frame<frames;frame++) advance(1/rates[frame%rates.length]);
-  wet ||= inWater();
-  if(wet)stats.wet++;
+  g.wet ||= inWater();
+  if(g.wet)stats.wet++;
   if(hot)stats.magma++;
+  const position=[g.me.x,g.me.y,g.me.z];
   const moved=Math.hypot(g.me.x-x,g.me.z-z);
   if(moved<2)stats.short++;
   if(moved<1)stats.stuck++;
@@ -306,8 +309,30 @@ function moveStart(start,hit,stats,run,fps){
     advance(ms/1000);
     remaining-=ms;
   }
-  assert(!hot && !wet && !inWater(),`unsafe start on map ${g.map}, seed ${g.view.seed}, ${fps} FPS, run=${run}, x=${x}, z=${z}`);
+  assert(!hot && !g.wet && !inWater(),`unsafe start on map ${g.map}, seed ${g.view.seed}, ${fps} FPS, run=${run}, x=${x}, z=${z}`);
+  return position;
 }
+
+// Same stick, same spawn. Previously a change in render cadence alone
+// could turn a dry landing into a fall into the sea.
+for(const [m,worldSeed,me] of [[3,58746557,6],[2,1031053017,3],[4,739361079,11]]){
+  seed=worldSeed-1;
+  const sim=game.create(api);
+  try{
+    sim.start();
+    sim.handle(1,'map',{m},{isHost:true});
+    const v=sim.view(1);
+    assert.equal(v.seed,worldSeed);
+    const w=baGen(v.seed,m),sites=oreIndex(w.b),pose=startPose(v,w,sites,me);
+    const hit=findSignal(w.b,sites,pose.me,null,m===3);
+    const run=fps=>moveStart(pose,hit,{offset:0,behind:0,wet:0,magma:0,short:0,stuck:0,closer:0},true,fps);
+    const expected=run(60);
+    for(const fps of [20,25,30,45,72,90,120,144,'mixed']){
+      assert.deepEqual(run(fps),expected,`different landing at ${fps} FPS on ${worldSeed}`);
+    }
+  } finally {sim.dispose();}
+}
+console.log('PASS identical landings on three shoreline spawns');
 
 const totals={starts:0,signals:0,ore:0,sharedTargets:0,scored:0};
 const worlds=process.env.WIDE_STARTS ? 80 : 20;
@@ -337,11 +362,11 @@ for(let m=0;m<5;m++){
         totals.starts++;
         if (hit) {
           const pose=startPose(v,w,sites,me);
-          moveStart(pose,hit,walk,false,60);
-          moveStart(pose,hit,walk30,false,30);
-          moveStart(pose,hit,sprint,true,60);
-          moveStart(pose,hit,sprint30,true,30);
-          moveStart(pose,hit,mixed,true,'mixed');
+          const walked=moveStart(pose,hit,walk,false,60);
+          assert.deepEqual(moveStart(pose,hit,walk30,false,30),walked);
+          const ran=moveStart(pose,hit,sprint,true,60);
+          assert.deepEqual(moveStart(pose,hit,sprint30,true,30),ran);
+          assert.deepEqual(moveStart(pose,hit,mixed,true,'mixed'),ran);
           assert.equal(w.b[hit.i],hit.type);
           assert(hit.distance<=15);
           if(targets.has(hit.i)) duplicates++;

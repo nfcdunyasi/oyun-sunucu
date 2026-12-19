@@ -221,7 +221,20 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` geçti. 6.000 başlangıçta ortak ilk hedef yok. 1.040/1.040 bot puan kazandı. Standart üç dakikalık turlarda harita sırasıyla ilk puan medyanları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye, toplamlar 3.152 / 3.342 / 2.769 / 3.010 / 2.580 puan olarak kaldı.
 - Yerel Node ölçümünde ilk 100 çağrıdan sonraki 5.900 oyuncu eşitlemesinde başlangıç yönü dahil ortanca süre 0,067 → 0,127 ms, %95 değeri 0,202 → 0,353 ms oldu. Mobil Chromium'da WebGL açık ve kapalı, mobil WebKit'te WebGL açık testler geçti. Hareket, kazma, doku, su, ses, ışık, kısa performans ve 12 istemcili oda testleri de geçti. Fiziksel telefonda kare süresi, pil ve ısınma ölçülmedi.
 - Ayrı 32 tohumda (`10131233 + i × 48615323`, i = 0…31) 1.920 koşuda ilk saniyedeki suya girişler 30 FPS'de 14 → 0, 60 FPS'de 9 → 0, tekrarlanan 16 / 17 / 33 / 34 ms karelerde 12 → 0 oldu. 25 FPS'de 11 → 1, 72 FPS'de 6 → 2 kaldı. Bunlar simülasyon sonuçlarıdır.
-- **Sıradaki kontrol** bu üç başlangıcı aynı tohum ve sıfırdan sayılan oyuncu diziniyle tekrar etmek. 25 FPS Volkan Adası 58746557 / 6, 72 FPS Karlı Dağ 1031053017 / 3 ve Takımadalar 739361079 / 11. V2 tamamlandı. Yalnız doğrulanmış eksikleri ve regresyonları takip et. Yayınlama yapma.
+- Bir sonraki kontrolde incelenmek üzere üç başlangıç kaydedildi. 25 FPS Volkan Adası 58746557 / 6, 72 FPS Karlı Dağ 1031053017 / 3 ve Takımadalar 739361079 / 11. İkinci sayı sıfırdan başlayan oyuncu dizinidir.
+
+### V2 sonrası kontrol — Kare hızından bağımsız çarpışma ve kıyıya iniş
+
+**Üç vaka da giderildi.** `7f857ff` sürümünde aynı ileri komutuyla Volkan Adası'nda 0,88 saniyede, diğer iki kıyıda yaklaşık 0,93 saniyede suya girildi. Kare başına değişen fizik adımı, gövdenin blok kenarına basıp basmadığını değiştiriyordu. Ayrıca ilk girdi geldiğinde zemin henüz algılanmamış olabiliyordu.
+
+İstemci şimdi doğuşta zemini kontrol ediyor. Yön araması ve gerçek hareket aynı 1/120 saniyelik adımları kullanıyor. Kesirli süre bir sonraki kareye taşınıyor. Kamera ve yerel karakter son iki konum arasında çiziliyor. Bunun konum gösterimine maliyeti bir fizik adımı, yaklaşık 8,3 ms. Bakış yönü doğrudan uygulanıyor. Harita üretimi, hareket hızları, kazma ve puan kuralları değişmedi.
+
+- Önceki 32 tohumda beş harita ve 12 oyuncuyla 1.920 başlangıç tekrarlandı. İlk saniyedeki su temasları 25 FPS'de 1 → 0, 72 FPS'de 2 → 0 oldu. 30, 60, 90, 120 ve 144 FPS denemelerinde de yeni sürümde temas görülmedi. Üç kıyı rotası kalıcı teste eklendi. Mobil Chromium ve WebKit'te oyun koduyla 60, sorunlu hız ve 144 FPS adımları tekrarlandığında her rotanın son koordinatları eşleşti.
+- Standart ve geniş örnekte 6.000 başlangıç × 5 hareket senaryosu geçti. İlk girdi bekletilmedi. İlk saniye ve ek 100 ms boyunca su ve magma teması olmadı. Ek 72 FPS karşılaştırmasında ilk saniyedeki dört su teması da giderildi. 60 FPS koşuda pusula hedefine yaklaşanların sayısı 2.388 → 2.398, iki bloktan kısa ilerlemeler 5 → 5 oldu. Ortak ilk hedef yok.
+- `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` geçti. Ek tohumlarla 1.040/1.040 bot puan kazandı. Harita sırasıyla standart ilk puan medyanları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye ve toplam puanlar 3.152 / 3.342 / 2.769 / 3.010 / 2.580 olarak kaldı.
+- Yerel Node karşılaştırmasında 6.000 örneğin ilk 100'ü çıkarıldı. Doğuş yönü dahil oyuncu eşitlemenin ortancası 0,261 → 0,232 ms oldu. 30 FPS'de hareket ve test kontrollerinin kare başına ortanca süresi 2,3 → 4,2 mikrosaniye oldu. Bu ölçüm çizimi içermiyor. Düşük kare hızında daha fazla fizik adımı çalışıyor.
+- Hareket, kamera, sudan çıkış, kazma, doku, su, ışık, ses, kısa performans, 12 istemcili oda ve mobil tarayıcı testleri geçti. Chromium'da WebGL açık ve kapalı, WebKit'te açık denendi. Fiziksel telefon, gerçek dokunma gecikmesi, pil, sıcaklık ve hücresel ağ doğrulanmadı.
+- **Durum** V2 tamamlandı. Sonraki çalışmalarda yalnızca regresyonları ve doğrulanmış eksikleri izle. İki bloktan kısa kalan beş rotada engel veya puana erişim sorunu olup olmadığını kontrol et. Yayınlama yapma.
 
 ## V1 arşivi
 

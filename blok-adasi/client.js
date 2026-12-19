@@ -1527,6 +1527,7 @@ const ENV = [
 ];
 ENV.forEach((e) => { e.cloudT = new Float32Array(e.cloud); e.day = Object.assign({}, DAY, { sunC: e.sunC }); });
 const PW = 0.3, PH = 1.78, EYE = 1.6;
+const MOVE_HZ = 120;
 
 // Parmak merkezdeyken kaymayı önle. Koşuyu bırakma eşiği biraz daha içeride.
 function moveStick(j,dx,dy) {
@@ -2353,7 +2354,8 @@ class Game {
     this.R.length = v.players.length;
     if (v.me >= 0 && !this.me && this.wb && ps[v.me]) {
       const s = ps[v.me];
-      this.me = { x: s[0], y: s[1], z: s[2], vx: 0, vy: 0, vz: 0, ground: false, water: false, ph: 0, sw: 0, placeT: 0 };
+      const ground=this.hitsAt(s[0],s[1]-.001,s[2]) && !this.hitsAt(s[0],s[1],s[2]);
+      this.me = { x: s[0], y: s[1], z: s[2], vx: 0, vy: 0, vz: 0, ground, water: false, ph: 0, sw: 0, placeT: 0 };
       this.cam.cur=null;
       this.cam.yaw=this.spawnYaw(s[3]);
       this.cam.pitch = -0.42;
@@ -2392,38 +2394,28 @@ class Game {
     const probe=Object.assign(Object.create(Object.getPrototypeOf(this)),{
       wb:this.wb,keys:new Set(),cam:{},joy:{x:0,y:-1,run:true}
     });
-    const distance=(yaw,run,fps)=>{
-      // 30 FPS'de kare başına üç, 60 FPS'de iki fizik adımı var.
-      // Bir ağır kare ve iki normal kare, 1/15 saniyede 3 + 2 + 2 adım eder.
-      const mixed=fps==='mixed';
-      const ticks=mixed ? 15*7 : fps===30 ? 90 : 120;
-      probe.me={...p,ground:true};
+    const distance=(yaw,run)=>{
+      probe.me={...p};
       probe.cam.yaw=yaw;
       probe.joy.run=run;
       let moved=0;
       // İlk saniyedeki ilerlemeyi ölç. Kıyıdan düşüş için 100 ms pay bırak.
       // Su kontrolü adımın başında yapıldığından son konumu da yokla.
-      for (let n=0;n<=ticks+Math.ceil(ticks/10);n++) {
-        if (n===ticks) moved=Math.hypot(probe.me.x-p.x,probe.me.z-p.z);
-        const dt=mixed ? (n%7<3 ? 1/90 : 1/120) : 1/ticks;
-        if (!probe.stepMe(dt,true)) return 0;
+      for (let n=0;n<=MOVE_HZ+MOVE_HZ/10;n++) {
+        if (n===MOVE_HZ) moved=Math.hypot(probe.me.x-p.x,probe.me.z-p.z);
+        if (!probe.stepMe(1/MOVE_HZ,true)) return 0;
       }
       return moved;
     };
-    // Koşuda 2,5 blok açık yol ara. Magma ve dar kıyılarda yavaşken de
-    // geçilebilmesi için iki blokluk yürüyüş alanını ayrıca denetle.
-    const trials=[[true,60],[true,30],[true,'mixed']];
-    if (this.map===3 || this.map===4) trials.push([false,60],[false,30]);
+    // Koşuda 2,5 ve yürüyüşte 2 blok açık yol ara.
     let best=0, heading=headings[0].yaw;
     // İlk taramada yeterli yol bulunmazsa aradaki dar geçitlere bak.
     for (const offset of [0,Math.PI/32]) {
       for (const candidate of headings) {
         const yaw=candidate.yaw+offset;
-        let progress=1;
-        for (const [run,fps] of trials) {
-          progress=Math.min(progress,distance(yaw,run,fps)/(run ? 2.5 : 2));
-          if (progress<=best) break;
-        }
+        const sprint=distance(yaw,true)/2.5;
+        if (sprint<=best) continue;
+        const progress=Math.min(sprint,distance(yaw,false)/2);
         if (progress>=1) return yaw;
         if (progress>best) { best=progress; heading=yaw; }
       }
@@ -2636,6 +2628,26 @@ class Game {
     for (let yy = y0; yy <= y1; yy++) for (let zz = z0; zz <= z1; zz++) for (let xx = x0; xx <= x1; xx++) if (isSolid(this.blk(xx, yy, zz))) return true;
     return false;
   }
+  // Çarpışma ve otomatik sıçrama, açılış yönü denemesiyle aynı sabit adımda işlenir.
+  advancePlayer(dt) {
+    const p=this.me;
+    if (!p) return;
+    const ticks=(p.moveFraction||0)+dt*MOVE_HZ;
+    const steps=Math.floor(ticks+1e-9);
+    p.moveFraction=Math.max(0,ticks-steps);
+    for (let i=0;i<steps;i++) {
+      if (i===steps-1) {
+        p.prevX=p.x; p.prevY=p.y; p.prevZ=p.z;
+      }
+      this.stepMe(1/MOVE_HZ);
+    }
+    // Kesirli karelerde kamerayı ve modeli son iki konum arasında çiz.
+    // Sıkışmadan kurtarma gibi ani yer değişikliklerini yumuşatma.
+    if (p.prevX==null) return;
+    const dx=p.x-p.prevX, dy=p.y-p.prevY, dz=p.z-p.prevZ;
+    const lag=Math.max(Math.abs(dx),Math.abs(dy),Math.abs(dz))>.3 ? 0 : 1-p.moveFraction;
+    p.drawX=p.x-dx*lag; p.drawY=p.y-dy*lag; p.drawZ=p.z-dz*lag;
+  }
   stepMe(dt,probe=false) {
     const p = this.me;
     if (!p) return;
@@ -2808,11 +2820,12 @@ class Game {
       return;
     }
     // göz yüksekliği yumuşar: basamak çıkarken kamera zıplamaz
-    if (this.eyeY == null || Math.abs(this.eyeY - p.y) > 2.5) this.eyeY = p.y;
-    this.eyeY = damp(this.eyeY, p.y, p.ground ? 14 : 30, dt);
+    const feet=p.drawY??p.y;
+    if (this.eyeY == null || Math.abs(this.eyeY - feet) > 2.5) this.eyeY = feet;
+    this.eyeY = damp(this.eyeY, feet, p.ground ? 14 : 30, dt);
     this.landK = Math.max(0, (this.landK || 0) - dt * 4.5);
     const fpBob = !this.reduced && c.fp && p.walk && p.ground ? Math.sin(p.ph * 2) * 0.04 : 0;
-    const eye = [p.x, this.eyeY + EYE + fpBob - (this.reduced ? 0 : this.landK * 0.14), p.z];
+    const eye = [p.drawX??p.x, this.eyeY + EYE + fpBob - (this.reduced ? 0 : this.landK * 0.14), p.drawZ??p.z];
     if (c.fp) {
       c.ex = eye[0]; c.ey = eye[1]; c.ez = eye[2];
     } else {
@@ -3030,7 +3043,13 @@ class Game {
     const v = this.view;
     this.R.forEach((r, i) => {
       if (!r) return;
-      if (v && i === v.me && this.me) { r.x = this.me.x; r.y = this.me.y; r.z = this.me.z; r.r = this.me.face == null ? this.cam.yaw : this.me.face; r.f = this.me.f; r.ph = this.me.ph; r.walk = this.me.walk; r.air = !this.me.ground && !this.me.water; return; }
+      if (v && i === v.me && this.me) {
+        const p=this.me;
+        r.x=p.drawX??p.x; r.y=p.drawY??p.y; r.z=p.drawZ??p.z;
+        r.r=p.face??this.cam.yaw; r.f=p.f; r.ph=p.ph; r.walk=p.walk;
+        r.air=!p.ground && !p.water;
+        return;
+      }
       const jump = Math.hypot(r.tx - r.x, r.tz - r.z) > 6;
       const k = jump ? 1 : 1 - Math.exp(-dt * 9);
       const ox = r.x, oz = r.z;
@@ -3600,11 +3619,7 @@ class Game {
       if (this.flash > 0.003) { this.flash *= 0.88; this.el.flashEl.style.opacity = this.flash.toFixed(3); } else if (this.flash) { this.flash = 0; this.el.flashEl.style.opacity = '0'; }
       if (!this.wb || !this.vw || !this.vh) return;
       const v = this.view;
-      if (this.playing()) {
-        // Küçük adımlar düşük kare hızında da zıplama yüksekliğini korur.
-        const steps=Math.ceil(dt*90);
-        for(let n=0;n<steps;n++) this.stepMe(dt/steps);
-      }
+      if (this.playing()) this.advancePlayer(dt);
       this.stepCompass(dt);
       this.stepCam(dt);
       this.stepLight(dt);
