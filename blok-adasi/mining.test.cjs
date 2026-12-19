@@ -395,6 +395,13 @@ for(let m=0;m<5;m++){
           const column=hit.i%(w.W*w.D);
           if(columns.has(column))sharedColumns++;
           columns.add(column);
+          // Different targets can still give a rival a large head start. Check
+          // everyone, including players placed after the owner of this signal.
+          if(Math.hypot(hit.dx,hit.dz)>=6){
+            const tx=x+hit.dx,tz=z+hit.dz;
+            const rival=v.ps.findIndex(([rx,,rz],k)=>k!==me && Math.hypot(rx-tx,rz-tz)<3);
+            assert.equal(rival,-1,`rival near distant ore on map ${m}, seed ${v.seed}, player ${me+1}`);
+          }
           if(w.b[w.SEA*w.W*w.D+column]===10)flooded++;
           digTimes.push(firstDigSeconds(w,hit));
           round.push(hit.distance);

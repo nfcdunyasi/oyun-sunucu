@@ -10227,7 +10227,8 @@ var require_blokAdasi = __commonJS({
         };
         // Pusuladaki 15 blokluk menzil, oyuncunun gözünden blok merkezine ölçülür.
         // Sandık bir bonus. Başlangıçta gerçek bir maden sinyali arıyoruz.
-        const spawnOres = [], initialColumns = new Set();
+        const spawnOres = [], initialColumns = new Set(), distantColumns = new Set();
+        const minGap2 = 6 * 6;
         // İstemcideki findSignal ile aynı ilk hedef. Sandıklar dahil değil.
         function magmaAbove(i) {
           if (curMap !== 3) return false;
@@ -10244,7 +10245,9 @@ var require_blokAdasi = __commonJS({
             const d = Math.sqrt(d2), score = d - oreBonus[world.b[i]] + (magmaAbove(i) ? 20 : 0);
             if (score < cost) { index = i; cost = score; distance = d; }
           }
-          return index < 0 ? null : { index, distance };
+          if (index < 0) return null;
+          const dx = index % W - x, dz = Math.floor(index / W) % D - z;
+          return { index, distance, distant: dx * dx + dz * dz >= minGap2 };
         }
         function spawnGap2(x, z) {
           let gap = Infinity;
@@ -10287,6 +10290,17 @@ var require_blokAdasi = __commonJS({
           }
           return false;
         }
+        // İlk kazı noktası yatayda en az 6 blok uzaktaysa rakibin 3 bloktan
+        // yakında başlamasını caydır. Adayın ve önceki oyuncuların hedeflerine bak.
+        function rivalNearTarget(target, x, z) {
+          const near2 = minGap2 / 4;
+          if (target.distant && spawnGap2(target.index % W, Math.floor(target.index / W) % D) < near2) return true;
+          for (const column of distantColumns) {
+            const dx = x - column % W, dz = z - Math.floor(column / W);
+            if (dx * dx + dz * dz < near2) return true;
+          }
+          return false;
+        }
         function spawnPenalty(target, x, h, z) {
           // İki farklı derinlikteki maden de oyuncuları aynı kazı noktasına çekebilir.
           const column = target.index % (W * D);
@@ -10303,10 +10317,10 @@ var require_blokAdasi = __commonJS({
           }
           const bias = Math.max(0, 5 - target.distance, target.distance - 8);
           const blocked = hasSpawnExit(x, h, z) ? 0 : 2;
-          return bias + Math.max(0, seconds - 7) + (initialColumns.has(column) ? 6 : 0) + (wet ? 3 : 0) + blocked;
+          const contested = rivalNearTarget(target, x, z) ? 2 : 0;
+          return bias + Math.max(0, seconds - 7) + (initialColumns.has(column) ? 6 : 0) + (wet ? 3 : 0) + blocked + contested;
         }
         function spawnAt(k, n) {
-          const minGap2 = 6 * 6;
           // Güvenli adaylar arasından ilk hedefi farklı ve benzer mesafede
           // olanı yeğle. Bir madeni hiçbir zaman bir oyuncuya ayırma.
           const seen = new Set();
@@ -10385,6 +10399,7 @@ var require_blokAdasi = __commonJS({
           world = baGen(seed, curMap);
           spawnOres.length = 0;
           initialColumns.clear();
+          distantColumns.clear();
           for (let i = 0; i < world.b.length; i++) {
             const t = world.b[i];
             if (t !== 14 && PTS[t]) spawnOres.push(i);
@@ -10406,7 +10421,11 @@ var require_blokAdasi = __commonJS({
         function addPlayer(id, k, n) {
           const c = colorOf(id);
           const sp = spawnAt(k, n);
-          if (sp.target) initialColumns.add(sp.target.index % (W * D));
+          if (sp.target) {
+            const column = sp.target.index % (W * D);
+            initialColumns.add(column);
+            if (sp.target.distant) distantColumns.add(column);
+          }
           P.set(id, { x: sp.x, y: sp.y, z: sp.z, r: sp.r, f: 0, t: Date.now(), inv: { [20 + c]: START_KIT }, pts: 0, coal: 0, iron: 0, gold: 0, emer: 0, dia: 0, chest: 0, dug: 0, put: 0, tool: 0, tnt: 2 });
           scores.add(id, 0);
         }
