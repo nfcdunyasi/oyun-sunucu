@@ -298,6 +298,32 @@ async function run(){
             if(s.left<r.right-1&&s.right>r.left+1&&s.top<r.bottom-1&&s.bottom>r.top+1)bad.push([el.className,prev.className]);
           }
         });
+        // Replay a real six-ore blast and the tool upgrade it earned. Keep the
+        // live game and its hint timer untouched while measuring its HUD.
+        const copy=Object.assign(Object.create(g),{
+          finds:null,evSeen:0,evFirst:false,snd:{play(){}},pulse(){},sparkle(){},
+          hint(text){g.el.hint.textContent=text}
+        });
+        const packet={me:0,players:[{}],ev:[
+          [1,'o',0,8,4239],[2,'o',0,8,4303],[3,'t',0,2],[4,'o',0,18,8272],
+          [5,'o',0,18,8335],[6,'o',0,18,8336],[7,'o',0,18,12431]
+        ]};
+        copy.onEvents(packet);
+        copy.onEvents(packet);
+        const pops=g.el.wrap.querySelectorAll('.ba-pop');
+        if(pops.length!==1 || pops[0].textContent!=='+32  💎×2 🟠×4' || !g.el.hint.textContent.includes('Elmas kazma'))
+          bad.push('blast total or tool upgrade');
+        for(const pop of pops){
+          pop.style.animation='none';
+          const r=pop.getBoundingClientRect();
+          if(r.left<0 || r.right>innerWidth)bad.push('blast overflow');
+          for(const other of rects){
+            const s=other.getBoundingClientRect();
+            if(s.left<r.right && s.right>r.left && s.top<r.bottom && s.bottom>r.top)
+              bad.push(['blast',other.className||other.parentElement.className]);
+          }
+          pop.remove();
+        }
         event.remove();
         labels.forEach((el,i)=>el.textContent=old[i]);
         example.remove();

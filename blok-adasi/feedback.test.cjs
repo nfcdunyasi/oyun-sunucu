@@ -3,12 +3,13 @@ const assert=require('node:assert/strict');
 const src=require('node:fs').readFileSync(require('node:path').join(__dirname,'client.js'),'utf8');
 const section=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)));
 const pulses=[],device={vibrate:pattern=>pulses.push(pattern)};
-const Miner=Function('navigator','vibrate','clamp',
+let now=10000;
+const Miner=Function('navigator','vibrate','clamp','performance',
   section('// ==GEN==','/* ============================ stil')+
   'return class Miner {static crackStage=crackStage;static hardness=HARD;'+section('  onEvents(v)','  onPhase(prev, v)')+
   section('  sparkle(x, y, z, t)','  explode(i)')+section('  setLocal(i, t)','  syncPlayers(v)')+
   section('  pulse(pattern)','  placement(h)')+section('  tryPut()','  burst(x, y, z, t, n, nrm)')+
-  section('  burst(x, y, z, t, n, nrm)','  ambient(dt)')+'}')(device,device.vibrate,(x,a,b)=>Math.min(b,Math.max(a,x)));
+  section('  burst(x, y, z, t, n, nrm)','  ambient(dt)')+'}')(device,device.vibrate,(x,a,b)=>Math.min(b,Math.max(a,x)),{now:()=>now});
 const el={style:{setProperty(){}},classList:{toggle(){}}};
 function fixture(tool=0){
   const sounds=[],sent=[];
@@ -172,9 +173,30 @@ for(const reverse of [false,true]){
   }
   assert.deepEqual(bursts.sort((a,b)=>a-b),[6,8,10,12]);
   assert.deepEqual(audio,[['break','ore'],['place','wood'],['gem','stone']]);
-  assert.deepEqual(labels.map(text=>parseInt(text,10)),reverse?[4,12,1]:[1,12,4]);
+  assert.deepEqual(labels,['+17  💎×1 🪙×1 ⚫×1']);
 }
 console.log('PASS nearest break and placement, highest reward, no repeats on replay');
+
+// Chain blasts can land in separate packets. Do not count the repeated history,
+// the other player's coal or a tool upgrade as points.
+{
+  const {g,sounds}=fixture(),labels=[],hints=[];
+  Object.assign(g,{reduced:true,evSeen:0,pop:(text,style)=>labels.push([text,style]),hint:t=>hints.push(t),pulse(){}});
+  const packet={me:0,players:[{},{}],ev:[[1,'o',0,8,521],[2,'o',1,17,522]]};
+  g.onEvents(packet);
+  now+=220;
+  packet.ev.push([3,'o',0,8,523],[4,'t',0,2],[5,'o',0,18,524]);
+  g.onEvents(packet);
+  g.onEvents(packet);
+  now+=500;
+  packet.ev.push([6,'o',0,17,525]);
+  g.onEvents(packet);
+  assert.deepEqual(labels,[['+12 💎 Elmas!','gem'],['+26  💎×2 🟠×1','gem batch'],['+1 ⚫ Kömür!','sm']]);
+  assert.equal(hints.length,1);
+  assert.match(hints[0],/Elmas kazma/);
+  assert.deepEqual(sounds,['gem','chest','gem','gold']);
+}
+console.log('PASS chain totals, rival exclusion, tool hint and separate later dig');
 
 // A confirmed diamond keeps its score, sound and optional vibration even
 // when the player has disabled motion or the renderer has no particle pass.

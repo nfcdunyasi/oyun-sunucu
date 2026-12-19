@@ -495,6 +495,20 @@ const STYLE = `
 #ky.ba .ba-b[data-b="tnt"].no{opacity:.45}
 #ky.ba .ba-tool{position:absolute;left:calc(env(safe-area-inset-left,0px) + 10px);bottom:calc(env(safe-area-inset-bottom,0px) + 150px);font:900 12px system-ui,sans-serif;color:#fff;background:rgba(12,10,26,.55);border-radius:10px;padding:4px 8px;pointer-events:none;z-index:4}
 #ky.ba .ba-pop.gem{color:#7df9ff;text-shadow:0 3px 0 #10224a,0 0 18px rgba(125,249,255,.8)}
+#ky.ba .ba-pop.batch{font-size:clamp(13px,4.1vw,19px);line-height:1.25;font-variant-numeric:tabular-nums;background:#071d31ed;border:1px solid #ffffff55;border-radius:12px;padding:4px 9px;text-shadow:0 1px 2px #061629;animation-name:baScore}
+@keyframes baScore{0%{opacity:0;transform:translate(-50%,-50%) scale(.85)}15%,75%{opacity:1;transform:translate(-50%,-50%)}100%{opacity:0}}
+@media(orientation:portrait) and (max-height:700px){
+ #ky.ba .ba-pop,#ky.ba .ba-pop.sm{top:calc(50% - 33px);font-size:18px;animation-name:baScore}
+ #ky.ba .ba-pop.batch{font-size:13px;padding:2px 6px}
+}
+@media(orientation:landscape) and (max-height:400px){
+ #ky.ba .ba-pop,#ky.ba .ba-pop.sm{top:max(124px,50% - 35px);font-size:18px;animation-name:baScore}
+ #ky.ba .ba-pop.batch{font-size:14px;padding:2px 6px}
+}
+@media(orientation:portrait) and (max-height:540px),(orientation:landscape) and (max-height:300px){
+ #ky.ba .ba-pop,#ky.ba .ba-pop.sm{top:calc(50% - 21px);font-size:15px;line-height:1.1}
+ #ky.ba .ba-pop.batch{font-size:13px;padding:0 6px}
+}
 @keyframes bap{0%{opacity:0;transform:translate(-50%,-30%) scale(.5)}15%{opacity:1;transform:translate(-50%,-50%) scale(1.15)}70%{opacity:1;transform:translate(-50%,-70%) scale(1)}100%{opacity:0;transform:translate(-50%,-95%) scale(.95)}}
 #ky.ba .ba-hint{position:absolute;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 112px);font-weight:800;font-size:13px;color:#fff;background:rgba(12,10,26,.6);border-radius:99px;padding:5px 14px;pointer-events:none;z-index:4;text-align:center;max-width:90%;transition:opacity .6s}
 #ky.ba .ba-hint:empty{display:none}
@@ -686,6 +700,7 @@ html.ba-active,html.ba-active body{overscroll-behavior:none;overflow:hidden!impo
  #ky.ba .ba-bar{gap:2px;padding:3px}
  #ky.ba .ba-btns{right:calc(env(safe-area-inset-right,0px) + 7px)}
  #ky.ba .ba-got{display:none}
+ #ky.ba .ba-feed{bottom:calc(env(safe-area-inset-bottom,0px) + 138px)}
 }
 @media(max-width:430px),(orientation:portrait) and (max-width:500px){
  #ky.ba .hud .r1{gap:4px}
@@ -708,7 +723,7 @@ html.ba-active,html.ba-active body{overscroll-behavior:none;overflow:hidden!impo
 @media(orientation:portrait) and (max-height:540px){
  #ky.ba .ba-btns{right:calc(env(safe-area-inset-right,0px) + 7px);--bs:clamp(44px,calc(51px * var(--size)),55px)}
  #ky.ba .ba-hint{top:calc(env(safe-area-inset-top,0px) + 149px);line-height:1.2;padding:3px 9px}
- #ky.ba .ba-feed{top:calc(env(safe-area-inset-top,0px) + 191px)}
+ #ky.ba .ba-feed{top:calc(env(safe-area-inset-top,0px) + 189px)}
  #ky.ba .ba-feed div{padding:2px 6px;font-size:12px}
 }
 @media(orientation:landscape) and (max-width:550px){
@@ -719,7 +734,7 @@ html.ba-active,html.ba-active body{overscroll-behavior:none;overflow:hidden!impo
 }
 @media(orientation:landscape) and (max-height:300px){
  #ky.ba .ba-hint{font-size:11px;top:calc(env(safe-area-inset-top,0px) + 85px);padding:3px 6px}
- #ky.ba .ba-tool{max-width:35vw}
+ #ky.ba .ba-tool{max-width:35vw;bottom:calc(env(safe-area-inset-bottom,0px) + 101px)}
  #ky.ba .ba-feed{left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 57px);max-width:46vw}
  #ky.ba .ba-feed div{font-size:11px;line-height:1.2;padding:2px 4px;text-align:center;min-width:0;overflow-wrap:anywhere}
 }
@@ -2275,6 +2290,7 @@ class Game {
     this.hint('', 0);
     this.el.feed.replaceChildren();
     this.el.wrap.querySelectorAll('.ba-pop').forEach(node => node.remove());
+    this.finds=null;
     this.flash = 0;
     this.el.flashEl.style.opacity = '0';
     this.parts = []; this.booms = []; this.fuses = [];
@@ -2514,7 +2530,7 @@ class Game {
     return heading;
   }
   onEvents(v) {
-    let reward=0, remoteGem=false;
+    let reward=0, remoteGem=false, upgrade=0;
     for (const e of v.ev) {
       if (e[0] <= this.evSeen) continue;
       this.evSeen = e[0];
@@ -2523,7 +2539,15 @@ class Game {
         const who = v.players[e[2]], t = e[3], L = ORE_LBL[t] || ['', ''];
         const x = e[4] % W, z = Math.floor(e[4] / W) % D, y = Math.floor(e[4] / (W * D));
         if (e[2] === v.me) {
-          this.pop(`+${PTS[t]} ${L[0]} ${L[1]}!`, t === 8 ? 'gem' : t === 19 ? 'emer' : t === 17 || t === 18 ? 'sm' : '');
+          // Zincir patlamaları 220 ms arayla ayrı paketlerde de gelebilir.
+          if (!reward) {
+            const now=performance.now();
+            if (!this.finds || now-this.finds.start>450) this.finds={start:now,points:0,counts:{},total:0};
+          }
+          const f=this.finds;
+          f.points+=PTS[t];
+          f.counts[t]=(f.counts[t]||0)+1;
+          f.total++;
           if (!reward || PTS[t]>PTS[reward]) reward=t;
           this.pulse(t === 8 ? [20, 40, 30] : 18);
           this.sparkle(x, y, z, t);
@@ -2535,7 +2559,7 @@ class Game {
         }
       } else if (e[1] === 't') {
         const who = v.players[e[2]];
-        if (e[2] === v.me) { this.pop(e[3] === 2 ? '💎 Elmas kazma!' : '⚒️ Demir kazma!', e[3] === 2 ? 'gem' : ''); this.hint('Kazman gelişti: artık daha hızlı kazıyorsun', 3600); this.snd.play('chest'); }
+        if (e[2] === v.me) upgrade=e[3];
         else if (who) this.feed(`<b style="color:${pcol(who.c)}">${esc(who.n)}<\/b> ${e[3] === 2 ? 'elmas' : 'demir'} kazmaya geçti`);
       } else if (e[1] === 'f' || e[1] === 'x') {
         // Olay geçmişi bağlantı dönünce tekrar gelir. Sönmüş dinamit oyuncuyu savurmasın.
@@ -2551,8 +2575,21 @@ class Game {
         this.snd.play('fuse', 'stone', this.volAt(x, y, z));
       }
     }
-    // Tüm puanları göster, aynı anda yalnız en değerli buluntuyu seslendir.
+    if (upgrade) {
+      this.hint(upgrade===2 ? '💎 Elmas kazma! Daha hızlısın.' : '⚒️ Demir kazma! Daha hızlısın.',3600);
+      this.snd.play('chest');
+    }
+    // Tek puan etiketi göster, yalnız yeni paketin en değerli buluntusunu seslendir.
     if (reward) {
+      const {points,counts,total}=this.finds;
+      const types=[8,19,14,7,18,17].filter(t=>counts[t]);
+      const top=types[0], style=top===8?'gem':top===19?'emer':'';
+      if (total>1) {
+        const items=types.map(t=>ORE_LBL[t][0]+'×'+counts[t]).join(' ');
+        this.pop('+'+points+'  '+items,(style+' batch').trim());
+      } else {
+        this.pop('+'+points+' '+ORE_LBL[top].join(' ')+'!',top===17||top===18?'sm':style);
+      }
       this.snd.play(reward === 8 || reward === 19 ? 'gem' : reward === 14 ? 'chest' : 'gold', 'stone', reward === 17 ? 0.45 : reward === 18 ? 0.7 : 1);
     } else if (remoteGem) this.snd.play('gem', 'stone', 0.3);
     // İlk görünümde yalnız hâlâ yanan fitilleri göster. Geçmiş sesleri yeniden çalma.
@@ -2689,6 +2726,7 @@ class Game {
     }
   }
   pop(text, gem) {
+    this.el.wrap.querySelector('.ba-pop')?.remove();
     const d = document.createElement('div');
     d.className = 'ba-pop' + (gem ? ' ' + gem : '');
     d.textContent = text;

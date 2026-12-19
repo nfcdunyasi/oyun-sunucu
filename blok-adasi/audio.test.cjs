@@ -57,7 +57,7 @@ async function blastMetrics({mixed=false,single=false,ground=3}={}){
     if(Math.abs(sample)>1)over++;
     sum+=sample*sample;
   }
-  return {blocks:es.length/2,applied:g.applied,remaining:g.wb.some(Boolean),voices,peak:+peak.toFixed(4),over,rms:+Math.sqrt(sum/44100).toFixed(4),scores:scores.length};
+  return {blocks:es.length/2,applied:g.applied,remaining:g.wb.some(Boolean),voices,peak:+peak.toFixed(4),over,rms:+Math.sqrt(sum/44100).toFixed(4),scores};
 }
 
 async function run(){
@@ -77,7 +77,7 @@ async function run(){
       assert.equal(mix.blocks,options.single?1:81);
       assert.equal(mix.applied,mix.blocks);
       assert.equal(mix.remaining,false);
-      assert.equal(mix.scores,options.mixed?5:0);
+      assert.deepEqual(mix.scores,options.mixed?['+26  💎×1 🟢×1 🪙×1 🟠×1 ⚫×1']:[]);
       assert(mix.voices.noise+mix.voices.tone<=(options.mixed?15:8));
       assert(mix.peak>(options.single?.01:.1) && mix.peak<1);
       assert.equal(mix.over,0);

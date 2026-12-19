@@ -378,6 +378,16 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` sonuçları değişmedi. 6.000 başlangıçta ortak hedef yok, 1.040/1.040 bot puan aldı. Standart 80'er botun ilk puan ortancaları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye ve toplamları 3.152 / 3.342 / 2.769 / 3.010 / 2.561 puan. Hareket, kazma, doku, su, ışık, ses, kısa performans, üç mobil tarayıcı yapılandırması, 12 oyuncu ve 15 yeniden bağlantı testleri geçti.
 - **Durum** V2 tamamlandı. Fiziksel telefon, gerçek hücresel ağ ve pil tüketimi doğrulanmadı. Yalnızca regresyonları ve doğrulanmış eksikleri izle. Sıradaki kontrolde aynı madene kazma darbesi ve patlama birlikte ulaştığında tek ödeme yapıldığını ve iki oyuncunun pusulasının güncellendiğini denetle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Kazma ve dinamit yarışında puan bildirimi
+
+`5a3455a` ile aynı elmas için kazma ve patlama aynı anda işlendiğinde puan ilk ulaşan oyuncuya bir kez yazıldı. Sorun, patlamadan gelen puanların ve kazma yükseltmesinin üst üste çizilmesiydi. 194814 tohumlu Yeşil Ada'da iki elmas ve dört demir için 320×568 Chromium ekranında yedi yazının 21 çifti de kesişti. Yükseltme yazısı iki kenardan da taştı.
+
+- İstemci, ilk buluntudan itibaren 450 ms içindeki onaylı kişisel puanları ve tür başına adetleri tek satırda gösteriyor. Böylece 220 ms arayla gelen zincir patlamaları da toplanıyor. Yeni bildirim eski etiketi kaldırıyor. Kazma yükseltmesi ipucu alanında kalıyor. Tek buluntunun adı ve değeri korunuyor. Sunucu ve puanlama kuralları değişmedi.
+- Önce ve sonra beş haritada 20 tohumla (194814 + k × 17891231, k=0…19) iki işlem sırası denendi. Aynı elmasa sabitlenen pusulalarla 200 denemenin 161'inde çıkan birden fazla yazı sıfıra indi. İkinci ölçümde pusulaların kendiliğinden aynı elması seçtiği konumlar kullanıldı. Burada 141/200 olan çoklu bildirim sayısı 0/200 oldu. İki ölçümde de 200/200 tek ödeme ve 400/400 pusula güncellemesi doğrulandı. İkinci ölçümde iki oyuncunun toplamları harita sırasıyla 1.190 / 1.076 / 1.128 / 1.184 / 1.140 puanda kaldı.
+- `feedback.test.cjs` tekrarlanan olayları, ters sırayı, rakibin payını, zincir toplamını ve sonraki bağımsız kazıyı denetliyor. `audio.test.cjs` beş türün 26 puanını tek etikette kontrol ediyor. `mobile.test.cjs` dokuz ekran boyutunda +32, iki elmas, dört demir ve kazma yükseltmesini diğer göstergelerle birlikte ölçüyor. Chromium WebGL, Chromium CPU ve WebKit geçti. Yerel odada konum ve nişan sabitlenerek dinamit düğmesine dokunuldu. Sırasıyla 732331888 / 1433824670 / 7695106 tohumlarında tek etiketteki 36 / 38 / 36 puan sunucu değerleriyle eşleşti.
+- `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` ile 22 ölçüm satırı aynı kaldı. 6.000 başlangıçta ortak hedef yoktu, 1.040/1.040 bot puan aldı. Standart 80'er botun ilk puan ortancaları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye, toplamları 3.152 / 3.342 / 2.769 / 3.010 / 2.561 puan. Hareket, kazma, doku, su, ışık, ses, kısa performans, 12 oyuncu ve 15 yeniden bağlantı testleri geçti.
+- **Durum** V2 tamamlandı. Fiziksel telefon, hücresel ağ ve pil tüketimi doğrulanmadı. Yalnızca regresyonları ve doğrulanmış eksikleri izle. Sıradaki kontrolde eşzamanlı patlamalar 30 olaylık geçmişi aştığında oyuncunun bildirimi, envanteri ve tur sonu toplamının tutarlılığını ölç. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.
