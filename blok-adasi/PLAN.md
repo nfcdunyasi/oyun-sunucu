@@ -489,6 +489,16 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` ile 22 ölçüm satırı aynı kaldı. 6.000 başlangıçta ortak hedef yoktu. 1.040/1.040 bot puan aldı. Standart 80'er botun ilk puan ortancaları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye, toplamları 3.152 / 3.342 / 2.769 / 3.010 / 2.561 puan.
 - **Durum** V2 tamamlandı. Fiziksel telefon, hücresel ağ ve pil tüketimi ölçülmedi. Sıradaki kontrolde bağlantı açıkken sunucunun onaylamadığı kazı geri alındığında pusula ve hedef etiketinin aynı karede doğru bloğu gösterip göstermediğini sına. Yalnız doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Onaylanmayan kazının geri alındığı kare
+
+`33f01e8` sürümünde bağlantı açıkken kazı isteği kaybolursa istemci 3,5 saniyelik bekleme sonunda önce arkadaki bloğa vuruyor, sonra ön bloğu geri getiriyordu. Son darbe bu kareye denk gelirse hedef etiketi arkadaki madeni gösteriyor ve onun için de kazı isteği gidiyordu. Pusula yakındaki geçici hedefi tercih edebiliyordu.
+
+- Geri alma artık hareket ve hedef seçiminden önce işleniyor. Geri gelen blok ve sunucudan gelen değişiklik aynı kazı süresi kuralını kullanıyor. Önceki yüzeyde geçen süre yeni yüzeye aktarılmıyor. Pusula kayıtlı hedefi oyuncunun güncel konumundan yeniden değerlendiriyor. Bekleme süresi ve sunucu puanlaması değişmedi.
+- Beş haritada 20'şer tohum (194814 + k × 17891231, k=0…19), art arda duran farklı türde iki maden ve 20 / 30 / 60 / 120 Hz ile aynı son darbe tekrarlandı. 400 denemede arka bloğa giden istek ve yanlış hedef etiketi 400'den, geçici hedefte kalan pusula 340'tan sıfıra indi. Her dünyada 120 Hz koşusunun istekleri yerel oyun sunucusu modülüne iletildi. Arka bloktan kazanılan toplam puan 348'den sıfıra düştü. Öndeki madeni tekrar kazmak 100/100 dünyada başarılı oldu, 141 / 145 / 177 / 174 / 104 puan korundu.
+- `mobile.test.cjs` demir geri geldiği anda arkadaki altına istek gitmediğini, kazı ilerlemesini, etiketi, pusulayı ve puanı denetliyor. Chromium WebGL, Chromium CPU ve WebKit geçti. Ek olarak mobil Chromium CPU'da yerel WebSocket bağlantısını açık tutup tek elmas kazı mesajı düşürüldü (tohum 1752718206, hücre 8349, konum sabit). 3.520 ms sonra ilk geri alma karesinde elmas, etiket ve pusula eşleşti, skor 0 kaldı. Yeni basışla 12 puan kazanıldı.
+- `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` ile 22 ölçüm satırı aynı kaldı. 6.000 başlangıçta ortak hedef yoktu, 1.040/1.040 bot puan aldı. Standart 80'er botun ilk puan ortancaları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye, toplamları 3.152 / 3.342 / 2.769 / 3.010 / 2.561 puan. Hareket, kazma, doku, su, ışık, ses, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti.
+- **Durum** V2 tamamlandı. Fiziksel telefon, hücresel ağ ve pil tüketimi ölçülmedi. Bu düzeltme geri alma karesini kapsıyor. Sıradaki kontrolde ilk kazı onaylanmadan ikinci madenin kazısı bekleme süresi içinde biterse iki işlemin puanlarını ve blok durumunu denetle. Yalnız doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

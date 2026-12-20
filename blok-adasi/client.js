@@ -2396,6 +2396,18 @@ class Game {
     this.pend.set(i,pd);
     this.setLocal(i,t);
   }
+  reconcileBlock(i,t) {
+    if (this.wb[i]===t) return;
+    // Sunucu bloğu değiştirdiğinde veya tahmin geri alındığında
+    // önceki yüzeyde geçen süreyi yeni hedefe yazma.
+    if (this.digging || this.mouseDig) {
+      const h=this.hit;
+      if (h && i===I(h.x,h.y,h.z)) this.digStart=performance.now();
+      // Araya giren bloklardan hangisinin hedef olduğu sonraki ışında belli olur.
+      else if (t && t!==10) (this.digPlacements ??= new Map()).set(i,performance.now());
+    }
+    this.setLocal(i,t);
+  }
   applyEdits(v) {
     const e0 = v.e0 | 0, es = v.es;
     if (e0 > this.applied) {
@@ -2407,10 +2419,6 @@ class Game {
       return;
     }
     const n = es.length / 2;
-    // İlk basış henüz işlenmediyse digI yerine nişangâhtaki blok geçerlidir.
-    const held=this.digging || this.mouseDig;
-    const h=held && this.hit;
-    const aimed=h ? I(h.x,h.y,h.z) : -1;
     // Dinamitte aynı pakette onlarca blok değişebilir. Her işlem için en yakını duyulsun.
     let broken=0, breakVol=0, placed=0, placeVol=0;
     for (let k = this.applied - e0; k < n; k++) {
@@ -2419,11 +2427,7 @@ class Game {
       const pd = this.pend.get(i);
       if (pd) this.pend.delete(i);
       if (old !== t) {
-        // Rakibin açtığı yüzeye, güncellemeden önceki kare süresini yazma.
-        if (i===aimed) this.digStart=performance.now();
-        // Araya konan bloklardan hangisinin hedef olduğu sonraki ışında belli olur.
-        else if (held && t && t!==10) (this.digPlacements ??= new Map()).set(i,performance.now());
-        this.setLocal(i, t);
+        this.reconcileBlock(i,t);
         // başkasının kazdığı/koyduğu blok: parçacık + ses (uzaklığa göre)
         if (!pd && !this.offline && !this.evFirstEdits && n<=130) {
           const x = i % W, z = Math.floor(i / W) % D, y = Math.floor(i / (W * D));
@@ -3264,9 +3268,9 @@ class Game {
     for (const [i,pd] of this.pend) {
       if (!reconnected && now-pd.t<=3500) continue;
       this.pend.delete(i);
-      this.setLocal(i,pd.old);
+      this.reconcileBlock(i,pd.old);
       // detect() eski hedefi yeni konumdan yeniden değerlendirsin.
-      if (reconnected && pd.target) this.signalTarget=pd.target;
+      if (pd.target) this.signalTarget=pd.target;
     }
   }
 
@@ -3914,11 +3918,12 @@ class Game {
       if (this.flash > 0.003) { this.flash *= 0.88; this.el.flashEl.style.opacity = this.flash.toFixed(3); } else if (this.flash) { this.flash = 0; this.el.flashEl.style.opacity = '0'; }
       if (!this.wb || !this.vw || !this.vh) return;
       const v = this.view;
+      // Geri gelen bloğun arkasına aynı karede darbe gönderme.
+      this.stepPending();
       if (this.playing()) this.advancePlayer(dt);
       this.stepCam(dt);
       this.stepLight(dt);
       this.stepTarget(dt);
-      this.stepPending();
       // Son darbeyi ve geri alınan kazıları pusulaya bu karede yansıt.
       this.stepCompass(dt);
       this.stepParts(dt);

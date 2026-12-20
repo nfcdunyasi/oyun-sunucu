@@ -140,8 +140,9 @@ async function run(){
     // Both players finish the same diamond. The compass must move on the
     // break frame, but only the server's reply can change the score.
     const feedback=await page.evaluate(()=>{
-      const live=window.__BA._dbg().G,diamond=18*4096+7*64+5,iron=diamond+3;
-      return [0,1].map(winner=>{
+      const live=window.__BA._dbg().G,front=18*4096+7*64+5;
+      function setup(other){
+        const digs=[];
         const el=Object.fromEntries(Object.entries(live.el).map(([key,n])=>[key,n.cloneNode(true)]));
         Object.defineProperties(el.wrap,{clientWidth:{value:320},clientHeight:{value:568}});
         el.wrap.querySelector('.ba-pop')?.remove();
@@ -149,17 +150,23 @@ async function run(){
         const players=[{id:1,c:0,n:'A',s:0},{id:2,c:1,n:'B',s:0}];
         const view={...live.view,me:0,en:0,ev:[],players,got:[0,0,0,0,0,0],tool:0};
         const g=Object.assign(Object.create(live),{
-          el,view,failure:{hidden:true},net:live.net.cloneNode(),ctx:{serverNow:()=>view.startAt+1000,send(){},sendQuiet(){}},
-          X:null,cpu:false,emo:{sync(){},frame(){}},wb:new Uint8Array(live.wb.length),sites:new Set([diamond,iron]),
+          el,view,failure:{hidden:true},net:live.net.cloneNode(),
+          ctx:{serverNow:()=>view.startAt+1000,send(action,p){if(action==='dig')digs.push(p.i)},sendQuiet(){}},
+          X:null,cpu:false,emo:{sync(){},frame(){}},wb:new Uint8Array(live.wb.length),sites:new Set([front,other]),
           cam:{fp:true,yaw:0,pitch:0,ex:5.5,ey:18.5,ez:5.5},me:{x:5.5,y:17,z:5.5},
           applied:0,evFirst:false,evSeen:0,finds:null,pend:new Map(),fuses:[],signalTarget:null,signalEdge:[],detT:1,
-          digI:diamond,digT:.999,digging:true,dugOnce:true,digStart:null,uiT:0,lastT:1000,lbKey:null,
+          digI:front,digT:.999,digging:true,dugOnce:true,digStart:null,uiT:0,lastT:1000,lbKey:null,
           advancePlayer(){},stepCam(){},stepLight(){},stepParts(){},ambient(){},stepRemote(){},placeTags(){},
           flushMesh(){},adapt(){},draw(){},syncPlayers(){},renderBar(){},panel(){},sparkle(){},burst(){},pulse(){},
           snd:{play(){},silenceEffects(){}}
         });
-        g.wb[diamond]=8;g.wb[iron]=18;
         const frame=t=>{g.loop(t);cancelAnimationFrame(g.raf)};
+        return {g,el,view,players,frame,digs};
+      }
+      const races=[0,1].map(winner=>{
+        const diamond=front,iron=front+3;
+        const {g,el,view,players,frame}=setup(iron);
+        g.wb[diamond]=8;g.wb[iron]=18;
         g.ui();g.stepCompass(0);
         const before=g.signalTarget.i;
         frame(1050);
@@ -176,8 +183,28 @@ async function run(){
         const rival=el.posB.textContent==='0' && !pop && el.feed.textContent.includes('+12') && el.lb.textContent.includes('Fark · 12');
         return {switched,pending,score:!!(winner?rival:paid),confirmed:g.signalTarget?.i===iron && !g.pend.size};
       });
+      // Drop the first dig while the socket stays up. The last strike on
+      // the gold behind the iron coincides with the prediction timeout.
+      const back=front+64;
+      const {g,el,frame,digs}=setup(back);
+      g.wb[front]=18;g.wb[back]=7;
+      const t=performance.now();
+      g.lastT=t-150;
+      g.ui();g.stepCompass(0);
+      frame(t-100);frame(t-50);
+      const exposed=g.hit?.b===7 && g.signalTarget?.i===back;
+      g.digT=.999;
+      g.pend.get(front).t=performance.now()-3501;
+      frame(t);
+      const restored=g.wb[front]===18 && g.hit?.b===18 && g.signalTarget?.i===front &&
+        el.tgt.textContent.startsWith('Demir ') && el.ore.textContent==='Demir +2';
+      const clean=g.wb[back]===7 && !g.pend.size && g.digI===front && g.digT===0 &&
+        digs.length===1 && digs[0]===front && el.posB.textContent==='0';
+      return {races,rollback:{exposed,restored,clean}};
     });
-    for(const result of feedback)assert.deepEqual(result,{switched:true,pending:true,score:true,confirmed:true});
+    assert.deepEqual(feedback.rollback,{exposed:true,restored:true,clean:true});
+    console.log('PASS unconfirmed dig restored before the next strike, label and compass');
+    for(const result of feedback.races)assert.deepEqual(result,{switched:true,pending:true,score:true,confirmed:true});
     console.log('PASS contested diamond, immediate compass and confirmed score on the same frame as the notice');
     // Rejoin directly into play without receiving the final or ready screens.
     // Use the real incoming world, but keep the old HUD and clock off the live page.
