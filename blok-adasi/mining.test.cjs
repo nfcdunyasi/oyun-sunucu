@@ -440,6 +440,61 @@ function checkStartReplay(map,k) {
 for(let m=0;m<5;m++)for(let k=0;k<(process.env.EXTRA_SEEDS?20:1);k++)checkStartReplay(m,k);
 console.log('PASS delayed start, cancel, last guest, single clock and diamond score');
 
+function checkHostHandoff(map,k,legacy) {
+  const rng=Object.assign(Object.create(Math),{random:()=>(194813+k*17891231)/2e9});
+  const sim=build(loadModule,stubShared,rng,Date,()=>1,()=>{});
+  const online=new Set([1,2,3]);
+  let host=1;
+  const g=sim.create({...api,players:()=>players.slice(0,3),hostId:()=>host,
+    isConnected:id=>online.has(id),setTimer:()=>1});
+  const send=(id,action,p)=>g.handle(id,action,p,{isHost:id===host});
+  try {
+    g.start();
+    send(1,'map',{m:map});
+    const {seed,durVersion}=g.view(1);
+    const current=()=>({seed,durVersion,startVersion:g.view(host).startVersion});
+    send(1,'loaded',{seed});
+    send(2,'loaded',{seed});
+    send(1,'go',legacy?{seed}:current());
+    assert(g.view(1).requested);
+    const previous=current();
+    // The room replaces the host before notifying the game.
+    online.delete(1);
+    host=2;
+    g.playerLeft(1);
+    assert(!g.view(2).requested);
+    assert.deepEqual(g.view(2).waiting,['3']);
+    online.add(1);
+    g.playerJoined(1);
+    send(1,'loaded',{seed});
+    send(3,'loaded',{seed});
+    assert.equal(g.view(2).phase,'ready','the previous host cannot start on the last load');
+    if(!legacy){
+      online.delete(2);
+      host=1;
+      g.playerLeft(2);
+      send(1,'go',previous);
+      assert.equal(g.view(1).phase,'ready','old confirmation after regaining ownership');
+    }
+    send(host,'go',current());
+    const v=g.view(host);
+    assert.equal(v.phase,'play');
+    assert.equal(v.seed,seed);
+    assert.equal(g.view(3).startAt,v.startAt);
+    assert.equal(v.endsAt-v.startAt,300000);
+    const i=baGen(seed,map).b.indexOf(8);
+    assert(i>=0);
+    send(1,'pos',{seed,x:i%64+.5,y:Math.floor(i/4096)+1,z:Math.floor(i/64)%64+.5});
+    send(1,'dig',{seed,i,expected:8});
+    assert.equal(g.view(3).players[0].s,12);
+  } finally {g.dispose()}
+}
+for(let m=0;m<5;m++)for(let k=0;k<(process.env.EXTRA_SEEDS?20:1);k++){
+  checkHostHandoff(m,k,false);
+  checkHostHandoff(m,k,true);
+}
+console.log('PASS host handoff, legacy start, stale confirmation and rejoined miner');
+
 // A delayed edit packet must not slow down the next strike. A dropped
 // command, on the other hand, leaves a solid block in front of the diamond.
 for(let m=0;m<5;m++){

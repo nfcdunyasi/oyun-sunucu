@@ -590,6 +590,16 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - `mobile.test.cjs` kayıp komutları ve yeniden denemeyi, `room.test.cjs` yüklemenin iptalden önce ulaşmasını, `mining.test.cjs` gecikmiş komutları, tur saatini ve elmas puanını denetliyor. Mobil Chromium WebGL, Chromium CPU, WebKit, hareket, kazma, doku, su, ses, ışık, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti.
 - **Durum** V2 tamamlandı. Kayıplar yerel testte oluşturuldu. Fiziksel telefon, hücresel ağ ve pil tüketimi doğrulanmadı. Sırada misafir yüklenirken oda sahibinin bağlantısı kesildiğinde ve geri geldiğinde istemsiz başlangıç veya kilitli menü olup olmadığını denetle. Yalnız doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Yükleme sırasında oda sahibinin bağlantısı kesilirse
+
+`5e3c151` sürümünde üç oyunculu odada son oyuncu yüklenirken oda sahibinin bağlantısını kestik. Yeni sahibin ekranında ilk sahibin “İptal” düğmesi kaldı. Sıra numarası göndermeyen eski istemcinin başlatma isteğiyle son yüklemede tur kendiliğinden başladı. Güncel mobil Chromium'da diğer iki oyuncu ayrılınca yetkiyi geri alan ilk sahibin sekmesi de eski isteği otomatik onayladı.
+
+- Blok Adası sunucusu hazırlık sırasında oda sahibini izliyor. Yetki değiştiğinde veya sahip yeniden bağlandığında bekleyen başlangıcı kaldırıp eski onayları geçersiz kılıyor. İlk bildirimi kaçıran ekran için menüyü bir kez daha gönderiyor. Yalnızca misafirin ayrılması veya önceki sahibin misafir olarak dönmesi yeni sahibin kararını değiştirmiyor.
+- Beş haritada 20'şer tohumla (194814 + k × 17891231) aynı üç deneyi tekrarladık. Yetki devrinde bekleyen isteği temizleme, eski istemcinin son yüklemede kendiliğinden başlamasını önleme ve yetki geri geldiğinde gecikmiş onayı reddetme ayrı ayrı 0/100'den 100/100'e çıktı. Yeni sahibin “Oyna” komutuyla 100/100 tur aynı ada ve süreyle başladı. Geri dönen oyuncu her haritada 20 elmasla 240 puan aldı.
+- Mobil Chromium'da iki dokunmatik ekran (390 × 844, CPU) ve bir Socket.IO misafiriyle yetki devri, eski komut biçimi ve ilk sahibin geri dönüşünde tur yeni bir dokunuş bekledi. Yalnız misafir ayrıldığında mevcut başlatma isteği çalıştı. İlk devir bildirimini düşüren ek test bir kez lobi girişinde zaman aşımına uğradı. Aynı giriş süresiyle yapılan tekrar dahil iki deneme geçti.
+- `mining.test.cjs` gecikmiş onayı ve elmas puanını, `room.test.cjs` önceki sahibin dönüşü sırasında yeni sahibin başlatma isteğini denetliyor. Standart ve geniş maden testlerinin 22 ölçüm satırı aynı kaldı. 6.000 başlangıçta ortak hedef yoktu, 1.040/1.040 bot puan aldı. Mobil Chromium WebGL, Chromium CPU, WebKit, hareket, kazma, doku, su, ses, ışık, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti.
+- **Durum** V2 tamamlandı. Fiziksel telefon, hücresel ağ ve pil tüketimi doğrulanmadı. Sırada devam eden bir turda oda sahibinin maden kazdıktan sonra bağlantısı kesilip geri geldiğinde puanı, kalan süreyi ve dünya değişikliklerini karşılaştır. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

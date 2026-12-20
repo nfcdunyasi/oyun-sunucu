@@ -113,7 +113,45 @@ async function stressRound(party,code){
   for(const s of party)s.replica=null;
   return replayed;
 }
+async function checkHostHandoff(){
+  const owner=connect(),next=connect(),slow=connect();
+  const {code,token}=await owner.call('room:create',{nickname:'Ada'});
+  await next.call('room:join',{code,nickname:'Kaya'});
+  await slow.call('room:join',{code,nickname:'Deniz'});
+  await owner.call('game:select',{gameId:'blok-adasi'});
+  await until(()=>slow.view?.phase==='ready');
+  const start=s=>({startVersion:s.view.startVersion,durVersion:s.view.durVersion});
+  await owner.act('loaded');
+  await next.act('loaded');
+  await owner.act('go',start(owner));
+  await until(()=>next.view.requested);
+  const {seed,startVersion}=next.view;
+  owner.disconnect();
+  await until(()=>!next.view.players[0].on);
+  assert(!next.view.requested && next.view.startVersion>startVersion);
+  assert.deepEqual(next.view.waiting,['Deniz']);
+  // A fresh request belongs to the new owner, even when the old one rejoins.
+  await next.act('go',start(next));
+  const confirmation=start(next);
+  const back=connect();
+  await back.call('room:resume',{code,token});
+  await until(()=>back.view?.phase==='ready');
+  await back.act('loaded');
+  await slow.act('loaded');
+  await until(()=>!next.view.waiting.length);
+  assert(next.view.requested);
+  assert.deepEqual(start(next),confirmation);
+  await next.act('go',confirmation);
+  const party=[next,back,slow];
+  await until(()=>party.every(s=>s.view.phase==='play'));
+  for(const s of party)assert.deepEqual([s.view.seed,s.view.startAt,s.view.endsAt],
+    [seed,next.view.startAt,next.view.startAt+300000]);
+  await next.call('game:exit');
+  party.forEach(s=>s.disconnect());
+  console.log('PASS host handoff and new start while the previous host reconnects');
+}
 async function main(){
+  await checkHostHandoff();
   const host=connect(), guest=connect();
   const {code}=await host.call('room:create',{nickname:'Ada'});
   const {token}=await guest.call('room:join',{code,nickname:'Deniz'});

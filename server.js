@@ -10161,6 +10161,16 @@ var require_blokAdasi = __commonJS({
           s.requested = false;
           s.waitForHost = false;
         }
+        function resetStartOnHostChange(id) {
+          if (s.phase !== "ready") return false;
+          // playerLeft çağrılmadan önce oda sahipliği devredilmiş olabilir.
+          // Aynı sahip yeni bağlantıyla döndüğünde de eski Oyna geçersizdir.
+          const host = api.hostId();
+          if (host === s.readyHost && id !== host) return false;
+          s.readyHost = host;
+          cancelStart();
+          return true;
+        }
         function maybeStart() {
           if (s.phase === "ready") clear(); // Bu güncelleme bekleyen menü yanıtını da karşılar.
           if (s.phase === "ready" && s.requested && !s.waitForHost && loaded.has(api.hostId()) && !waiting().length) {
@@ -10441,7 +10451,7 @@ var require_blokAdasi = __commonJS({
           ids.forEach((id, k) => addPlayer(id, k, ids.length));
           loaded.clear();
           BOT.clear();
-          s = { phase: "ready", requested: false, durVersion: 0, startVersion: 0 };
+          s = { phase: "ready", readyHost: api.hostId(), requested: false, durVersion: 0, startVersion: 0 };
           api.update();
         }
         function addPlayer(id, k, n) {
@@ -10874,6 +10884,7 @@ var require_blokAdasi = __commonJS({
                 } else if (loaded.has(pid)) {
                   // Son yükleme ve kayıp İptal yarışırsa tarayıcıdan son kararı bekle.
                   // Herkes zaten hazırsa ve eski istemcilerde ek onay gerekmez.
+                  s.readyHost = pid;
                   s.waitForHost = p.startVersion != null && waiting().length > 0;
                   s.startVersion++;
                   s.requested = true;
@@ -10894,9 +10905,16 @@ var require_blokAdasi = __commonJS({
               idxOf.set(id, ids.length - 1);
               addPlayer(id, ids.length - 1, ids.length);
             }
+            const changed = resetStartOnHostChange(id);
             api.update();
+            if (changed) resendMenu();
           },
-          playerLeft(id) { loaded.delete(id); maybeStart(); },
+          playerLeft(id) {
+            loaded.delete(id);
+            const changed = resetStartOnHostChange(id);
+            maybeStart();
+            if (changed) resendMenu();
+          },
           dispose() { s.phase = "disposed"; clear(); stopLoop(); clearFuses(); },
           view
         };
