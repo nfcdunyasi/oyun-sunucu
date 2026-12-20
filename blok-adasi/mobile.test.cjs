@@ -151,7 +151,7 @@ async function run(){
         const view={...live.view,me:0,en:0,ev:[],players,got:[0,0,0,0,0,0],tool:0};
         const g=Object.assign(Object.create(live),{
           el,view,failure:{hidden:true},net:live.net.cloneNode(),
-          ctx:{serverNow:()=>view.startAt+1000,send(action,p){if(action==='dig')digs.push(p.i)},sendQuiet(){}},
+          ctx:{serverNow:()=>view.startAt+1000,send(action,p){if(action==='dig')digs.push(p)},sendQuiet(){}},
           X:null,cpu:false,emo:{sync(){},frame(){}},wb:new Uint8Array(live.wb.length),sites:new Set([front,other]),
           cam:{fp:true,yaw:0,pitch:0,ex:5.5,ey:18.5,ez:5.5},me:{x:5.5,y:17,z:5.5},
           applied:0,evFirst:false,evSeen:0,finds:null,pend:new Map(),fuses:[],signalTarget:null,signalEdge:[],detT:1,
@@ -199,10 +199,28 @@ async function run(){
       const restored=g.wb[front]===18 && g.hit?.b===18 && g.signalTarget?.i===front &&
         el.tgt.textContent.startsWith('Demir ') && el.ore.textContent==='Demir +2';
       const clean=g.wb[back]===7 && !g.pend.size && g.digI===front && g.digT===0 &&
-        digs.length===1 && digs[0]===front && el.posB.textContent==='0';
-      return {races,rollback:{exposed,restored,clean}};
+        digs.length===1 && digs[0].i===front && el.posB.textContent==='0';
+      // Finish both ores before the first timeout. A pending dig to the
+      // side must neither join the line of sight nor get rolled back with it.
+      const chain=setup(back),c=chain.g,side=front+1;
+      c.wb[front]=18;c.wb[back]=7;c.wb[side]=3;
+      c.predictBlock(side,0);
+      c.stepCompass(0);
+      chain.frame(1050);chain.frame(1100);
+      c.digT=.999;
+      chain.frame(1150);
+      const [first,second]=chain.digs;
+      const path=first.i===front && !first.through && second.i===back &&
+        second.through?.length===1 && second.through[0]===front && !c.wb[back];
+      c.pend.get(front).t=performance.now()-3501;
+      chain.frame(1200);
+      const recovered=c.wb[front]===18 && c.wb[back]===7 && c.signalTarget?.i===front &&
+        c.pend.size===1 && c.pend.has(side) && !c.wb[side];
+      return {races,rollback:{exposed,restored,clean},chain:{path,recovered}};
     });
     assert.deepEqual(feedback.rollback,{exposed:true,restored:true,clean:true});
+    assert.deepEqual(feedback.chain,{path:true,recovered:true});
+    console.log('PASS consecutive digs, selective rollback and compass');
     console.log('PASS unconfirmed dig restored before the next strike, label and compass');
     for(const result of feedback.races)assert.deepEqual(result,{switched:true,pending:true,score:true,confirmed:true});
     console.log('PASS contested diamond, immediate compass and confirmed score on the same frame as the notice');

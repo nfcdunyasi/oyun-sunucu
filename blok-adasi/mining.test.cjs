@@ -50,7 +50,7 @@ assert.equal(findSignal(testWorld,volcanicSites,origin,null,true).i,capped);
 // The eye determines signal range, but the depth label counts from the feet.
 const Compass=Function(shared+';return class {'+
   client.slice(client.indexOf('  syncing() {'),client.indexOf('  /* ---------- sunucudan gelen görünüm'))+
-  client.slice(client.indexOf('  setLocal(i, t)'),client.indexOf('  predictBlock(i, t)'))+
+  client.slice(client.indexOf('  setLocal(i, t)'),client.indexOf('  predictBlock('))+
   client.slice(client.indexOf('  detect() {'),client.indexOf('  pop(text, gem)'))+'}')();
 const compass=Object.assign(new Compass(),{
   el:{det:{style:{setProperty(){}}},ore:{},depth:{},bearing:{style:{}}},
@@ -181,6 +181,36 @@ for(const offset of [-1,0,50]){
 checkDeadline(-1,'replace');
 checkDeadline(-1,'stale');
 console.log('PASS deadline, delayed fuse, prior round packets and replaced ore');
+
+// A delayed edit packet must not slow down the next strike. A dropped
+// command, on the other hand, leaves a solid block in front of the diamond.
+for(let m=0;m<5;m++){
+  seed=194813;
+  const g=game.create({...api,players:()=>players.slice(0,2)});
+  try {
+    g.start();
+    g.handle(1,'map',{m},{isHost:true});
+    const init=g.view(1),{b}=baGen(init.seed,m);
+    const send=(id,act,data)=>g.handle(id,act,{seed:init.seed,...data},{isHost:id===1});
+    send(1,'loaded');send(2,'loaded');send(1,'go');
+    const i=b.findIndex((t,i)=>t===8 && Math.floor(i/64)%64>3 &&
+      b[i-64]===3 && b[i-128]===3);
+    assert(i>=0);
+    for(const id of [1,2])send(id,'pos',{x:i%64+.5,y:Math.floor(i/4096)-1,z:Math.floor(i/64)%64-2.5});
+    send(1,'dig',{i:i-128,expected:3});
+    const through=[i-128,i-64];
+    send(1,'dig',{i,expected:8,through});
+    assert.equal(g.view(1).players[0].s,0);
+    // A rival can also open the path while the first player's view is stale.
+    send(2,'dig',{i:i-64,expected:3});
+    for(const invalid of [[-1],[i+.1],null,Array(21).fill(i-64)])
+      send(1,'dig',{i,expected:8,through:invalid});
+    assert.equal(g.view(2).players[0].s,0);
+    send(1,'dig',{i,expected:8,through});
+    assert.equal(g.view(1).players[0].s,12);
+  } finally {g.dispose()}
+}
+console.log('PASS blocked and reopened dig paths on all five maps');
 
 // The earlier of the original fuse and the 220 ms chain wins. Neither callback
 // may ignite a replacement in the same cell or claim the next diamond.

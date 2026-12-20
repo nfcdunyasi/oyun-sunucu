@@ -10766,6 +10766,11 @@ var require_blokAdasi = __commonJS({
               return;
             }
             if (action === "dig") {
+              // Ön kazı kaybolduysa arkasındaki bloğu kırma. Onay yoldaysa
+              // dünyada zaten hava veya su vardır ve ikinci darbeyi bekletmeyiz.
+              const path = p.through;
+              if (path !== void 0 && (!Array.isArray(path) || path.length > 20 ||
+                path.some(j => !Number.isInteger(j) || (world.b[j] !== 0 && world.b[j] !== 10)))) return;
               // Rakip madeni kazıp yerine blok koymuşsa geciken vuruş yeni bloğu kırmasın.
               const i = Number(p.i);
               if (world.b[i] === p.expected && dig(pid, i, false)) lastPush = 0;

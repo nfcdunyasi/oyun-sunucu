@@ -2389,10 +2389,11 @@ class Game {
     this.cpuFrame=null;
     this.markDirty(i);
   }
-  predictBlock(i, t) {
+  predictBlock(i, t, through) {
     // Art arda tahminlerde ilk blok değerini ve varsa pusula hedefini koru.
     const pd=this.pend.get(i) ?? {old:this.wb[i],target:this.signalTarget?.i===i ? this.signalTarget : null};
     pd.t=performance.now();
+    pd.through=through;
     this.pend.set(i,pd);
     this.setLocal(i,t);
   }
@@ -3107,9 +3108,15 @@ class Game {
     const maxT = (this.cam.fp ? 0 : (this.cam.cur || 0)) + REACH + 0.5;
     // üçüncü kişide kamera ile karakter arasındaki blokları (ot, yaprak) hedefleme
     const minT = this.cam.fp ? 0 : Math.max(0, (this.cam.cur || 0) - 0.9);
+    let through;
     while (t < maxT) {
       const b = this.blk(x, y, z);
-      if (b && b !== 10 && t >= minT) return { x, y, z, n, t, b };
+      if (b && b !== 10 && t >= minT) return { x, y, z, n, t, b, through };
+      // Yalnızca nişan hattında tahminen açılan hücreler bu kazıyı etkiler.
+      if (this.pend.size && t>=minT && x>=0 && x<W && z>=0 && z<D && y>=0 && y<H) {
+        const j=I(x,y,z);
+        if (this.pend.has(j)) (through ??= []).push(j);
+      }
       if (tx < ty && tx < tz) { x += sx; t = tx; tx += tdx; n = [-sx, 0, 0]; }
       else if (ty < tz) { y += sy; t = ty; ty += tdy; n = [0, -sy, 0]; }
       else { z += sz; t = tz; tz += tdz; n = [0, 0, -sz]; }
@@ -3221,15 +3228,15 @@ class Game {
       this.digI = -1;
       const old = h.b;
       const wet = h.y <= SEA && [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]].some(([a, b, c]) => this.blk(h.x + a, h.y + b, h.z + c) === 10);
-      this.predictBlock(i, wet ? 10 : 0);
+      this.predictBlock(i, wet ? 10 : 0, h.through);
       if (h.y+1<H && isPlant(this.blk(h.x,h.y+1,h.z))) {
         const above=I(h.x,h.y+1,h.z);
-        this.predictBlock(above,0);
+        this.predictBlock(above,0,h.through);
       }
       this.burst(h.x, h.y, h.z, old, 12);
       this.snd.play('break', digMaterial(old), 1);
       if (!PTS[old]) this.pulse(10);
-      try { this.ctx.send('dig', { i, expected:old, seed:this.seed }); } catch { /* yok */ }
+      try { this.ctx.send('dig', { i, expected:old, seed:this.seed, through:h.through }); } catch { /* yok */ }
       if (!this.dugOnce) { this.dugOnce = true; if (!PTS[old]) this.hint('Taş ve toprak puan vermez. Maden damarını bul!', 3400); }
     }
   }
@@ -3265,12 +3272,16 @@ class Game {
   stepPending(reconnected=false) {
     if (!this.pend.size || this.offline) return;
     const now = performance.now();
+    let restored;
     for (const [i,pd] of this.pend) {
-      if (!reconnected && now-pd.t<=3500) continue;
+      // Ön blok geri gelirse onun açtığı yoldaki tahminleri de aynı karede geri al.
+      const blocked=restored && pd.through?.some(j=>restored.has(j));
+      if (!reconnected && !blocked && now-pd.t<=3500) continue;
       this.pend.delete(i);
       this.reconcileBlock(i,pd.old);
+      if (pd.old && pd.old!==10) (restored ??= new Set()).add(i);
       // detect() eski hedefi yeni konumdan yeniden değerlendirsin.
-      if (pd.target) this.signalTarget=pd.target;
+      if (pd.target && !blocked) this.signalTarget=pd.target;
     }
   }
 

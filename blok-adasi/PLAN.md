@@ -499,6 +499,16 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` ile 22 ölçüm satırı aynı kaldı. 6.000 başlangıçta ortak hedef yoktu, 1.040/1.040 bot puan aldı. Standart 80'er botun ilk puan ortancaları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye, toplamları 3.152 / 3.342 / 2.769 / 3.010 / 2.561 puan. Hareket, kazma, doku, su, ışık, ses, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti.
 - **Durum** V2 tamamlandı. Fiziksel telefon, hücresel ağ ve pil tüketimi ölçülmedi. Bu düzeltme geri alma karesini kapsıyor. Sıradaki kontrolde ilk kazı onaylanmadan ikinci madenin kazısı bekleme süresi içinde biterse iki işlemin puanlarını ve blok durumunu denetle. Yalnız doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Arka arkaya iki madenin puanı
+
+`6642ee9` sürümünde ilk kazı komutu kaybolduğunda, 3,5 saniyelik bekleme bitmeden ikinci madeni kırmak sunucuda öndeki bloğun arkasından puan kazandırıyordu.
+
+- İstemci son darbeyi gönderirken nişan hattında açılmış görünen, henüz onaylanmamış hücreleri bildiriyor. Sunucu bunlardan biri hâlâ kapalıysa kazıyı işlemiyor. Arayı başka bir oyuncu açmışsa veya hücreye su dolmuşsa kazı geçerli. İlk tahmin geri alındığında ona bağlı tahminler aynı karede geri alınıyor. Yandaki bağımsız kazı beklemeye devam ediyor. Yeni alanı göndermeyen eski istemciler önceki kontrolleri kullanıyor.
+- Beş haritada 20'şer tohum (194814 + k × 17891231, k=0…19), farklı türde bitişik madenler ve sırayla 20 / 30 / 60 / 120 Hz kullanıldı. İlk komut düşürülünce kapalı madenin kırıldığı deneme sayısı 100'den sıfıra, kazandırdığı toplam puan 348'den sıfıra indi. İlk zaman aşımı karesinde iki blok da 100/100 dünyada geri geldi. İki komut da ulaşıp onay gecikince her iki sürümde toplam 1.089 puan (216 / 216 / 232 / 253 / 172) ve ikinci madenin kırılmasına kadar ortalama 2,404 saniye ölçüldü.
+- Yerel mobil Chromium CPU testinde konum sabitken dokunarak elmas ve arkasındaki kömür kazıldı (tohum 413573938, hücreler 19431 ve 19495). WebSocket açıkken yalnız ilk kazı mesajını düşürünce iki maden de geri geldi, skor 0 kaldı. Yeniden basınca 13 puan kazanıldı. `mining.test.cjs` kapalı yol, geçersiz hücreler ve rakibin yolu açmasını, `mobile.test.cjs` iki kazının birlikte geri alınmasını, bağımsız kazıyı ve pusulayı denetliyor.
+- `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` ile 22 ölçüm satırı aynı kaldı. 6.000 başlangıçta ortak hedef yoktu, 1.040/1.040 bot puan aldı. Chromium WebGL, Chromium CPU, WebKit, hareket, kazma, doku, su, ses, ışık, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti.
+- **Durum** V2 tamamlandı. Fiziksel telefon, hücresel ağ ve pil tüketimi ölçülmedi. Sıradaki kontrolde rakip ilk madeni kazıp yerine blok koyarsa arka madenin istemciye ne zaman geri geldiğini ve puanı incele. Yalnız doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.
