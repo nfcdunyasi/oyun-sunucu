@@ -3270,19 +3270,21 @@ class Game {
   }
   // sunucu onaylamadıysa tahmini geri al
   stepPending(reconnected=false) {
-    if (!this.pend.size || this.offline) return;
+    // Sonraki sayfa arka kazıyı onaylayabilir veya geçidi yeniden açabilir.
+    if (!this.pend.size || this.offline || this.syncing()) return;
     const now = performance.now();
-    let restored;
+    let target;
     for (const [i,pd] of this.pend) {
-      // Ön blok geri gelirse onun açtığı yoldaki tahminleri de aynı karede geri al.
-      const blocked=restored && pd.through?.some(j=>restored.has(j));
+      // Rakibin koyduğu blok da zaman aşımıyla geri gelen blok gibi geçidi
+      // kapatır. Oyuncunun henüz onaylanmamış yerleştirmesine güvenme.
+      const blocked=pd.through?.some(j=>!this.pend.has(j) && this.wb[j] && this.wb[j]!==10);
       if (!reconnected && !blocked && now-pd.t<=3500) continue;
       this.pend.delete(i);
       this.reconcileBlock(i,pd.old);
-      if (pd.old && pd.old!==10) (restored ??= new Set()).add(i);
-      // detect() eski hedefi yeni konumdan yeniden değerlendirsin.
-      if (pd.target && !blocked) this.signalTarget=pd.target;
+      // Birlikte geri gelen madenlerden öndekinin pusula önceliğini koru.
+      if (pd.target && (!blocked || !target)) target=pd.target;
     }
+    if (target) this.signalTarget=target;
   }
 
   /* ---------- parçacıklar ---------- */

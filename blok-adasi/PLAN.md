@@ -509,6 +509,16 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` ile 22 ölçüm satırı aynı kaldı. 6.000 başlangıçta ortak hedef yoktu, 1.040/1.040 bot puan aldı. Chromium WebGL, Chromium CPU, WebKit, hareket, kazma, doku, su, ses, ışık, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti.
 - **Durum** V2 tamamlandı. Fiziksel telefon, hücresel ağ ve pil tüketimi ölçülmedi. Sıradaki kontrolde rakip ilk madeni kazıp yerine blok koyarsa arka madenin istemciye ne zaman geri geldiğini ve puanı incele. Yalnız doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Rakibin kapattığı geçidin arkasındaki maden
+
+`a830f01` sürümünde rakip ön madeni kazıp yerine blok koyduğunda sunucu arkadaki kazıya puan vermiyordu. İstemci ise rakibin bloğu görünmesine rağmen arka madeni ve pusula kaydını 3,5 saniyelik zaman aşımına kadar geri getirmiyordu.
+
+- İstemci artık sunucunun tüm değişiklik sayfaları geldikten sonra kazı yolunu kontrol ediyor. Yol kapanmışsa yalnızca o yola bağlı, henüz onaylanmamış kazıları ilk karede geri alıyor. Su, yeniden açılan geçit ve oyuncunun onaysız yerleştirmesi bu işlemi tetiklemiyor. Sunucu ve puan kuralları değişmedi.
+- Önceki sürümle aynı iki oyunculu denemeler beş haritada 20'şer tohumla (194814 + k × 17891231, k=0…19) ve sırayla 20 / 30 / 60 / 120 Hz ile çalıştırıldı. Rakibin kazısı ve yerleştirmesi denemelerin yarısında ayrı güncellemelerle geldi. İlk karede eksik kalan maden sayısı 100'den sıfıra, sonrasında ortalama bekleme 3.479 ms'den sıfıra indi. Kapalı geçitte 0 puan, rakibin toplam 741 puanı ve geçit kapanmadan kabul edilen 100 kazının 348 puanı korundu.
+- Yerel mobil Chromium CPU testinde dokunarak oynayan istemcinin iki kazı mesajı bekletildi. İkinci oyuncu elması kazıp yerine blok koydu (tohum 135023151, hücreler 18004 ve 18068, konum sabit). Güncellemenin ilk karesinde demir tekrar kayıtlıydı, tahminin yaşı 149 ms, puanlar 0 ve 12 idi. Yolu yeniden açıp demiri kazınca puanlar 2 ve 12 oldu.
+- `feedback.test.cjs` bölünmüş güncellemeleri ve geçit durumlarını, `mobile.test.cjs` nişan, pusula, bağımsız kazı ve skoru denetliyor. Chromium WebGL, Chromium CPU, WebKit, hareket, kazma, doku, su, ses, ışık, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti. `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` ile 22 ölçüm satırı değişmedi. 6.000 başlangıçta ortak hedef yoktu, 1.040/1.040 bot puan aldı.
+- **Durum** V2 tamamlandı. Fiziksel telefon, hücresel ağ ve pil tüketimi ölçülmedi. Sıradaki kontrolde rakip geçidi kapatıp açarken oyuncu kazmaya basılı tutarsa ilk darbenin doğru bloktan ve doğru zamandan başlayıp başlamadığını incele. Yalnız doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

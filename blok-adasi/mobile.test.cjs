@@ -202,25 +202,34 @@ async function run(){
         digs.length===1 && digs[0].i===front && el.posB.textContent==='0';
       // Finish both ores before the first timeout. A pending dig to the
       // side must neither join the line of sight nor get rolled back with it.
-      const chain=setup(back),c=chain.g,side=front+1;
-      c.wb[front]=18;c.wb[back]=7;c.wb[side]=3;
-      c.predictBlock(side,0);
-      c.stepCompass(0);
-      chain.frame(1050);chain.frame(1100);
-      c.digT=.999;
-      chain.frame(1150);
-      const [first,second]=chain.digs;
-      const path=first.i===front && !first.through && second.i===back &&
-        second.through?.length===1 && second.through[0]===front && !c.wb[back];
-      c.pend.get(front).t=performance.now()-3501;
-      chain.frame(1200);
-      const recovered=c.wb[front]===18 && c.wb[back]===7 && c.signalTarget?.i===front &&
-        c.pend.size===1 && c.pend.has(side) && !c.wb[side];
-      return {races,rollback:{exposed,restored,clean},chain:{path,recovered}};
+      const chains=[false,true].map(replaced=>{
+        const chain=setup(back),c=chain.g,side=front+1;
+        c.wb[front]=18;c.wb[back]=7;c.wb[side]=3;
+        c.predictBlock(side,0);
+        c.ui();c.stepCompass(0);
+        chain.frame(1050);chain.frame(1100);
+        c.digT=.999;
+        chain.frame(1150);
+        const [first,second]=chain.digs;
+        const path=first.i===front && !first.through && second.i===back &&
+          second.through?.length===1 && second.through[0]===front && !c.wb[back];
+        if(replaced){
+          const packet={...chain.view,e0:0,en:2,es:[front,0,front,21],ev:[[1,'o',1,18,front]],
+            players:chain.players.map((p,j)=>({...p,s:j*2}))};
+          c.update(null,{...c.ctx,view:packet});
+        }else c.pend.get(front).t=performance.now()-3501;
+        chain.frame(1200);
+        const recovered=c.wb[front]===(replaced?21:18) && c.wb[back]===7 &&
+          c.pend.size===1 && c.pend.has(side) && !c.wb[side];
+        const hud=c.signalTarget?.i===(replaced?back:front) && c.hit?.b===c.wb[front] &&
+          chain.el.ore.textContent===(replaced?'Altın +4':'Demir +2') && chain.el.posB.textContent==='0';
+        return {path,recovered,hud};
+      });
+      return {races,rollback:{exposed,restored,clean},chains};
     });
     assert.deepEqual(feedback.rollback,{exposed:true,restored:true,clean:true});
-    assert.deepEqual(feedback.chain,{path:true,recovered:true});
-    console.log('PASS consecutive digs, selective rollback and compass');
+    for(const chain of feedback.chains)assert.deepEqual(chain,{path:true,recovered:true,hud:true});
+    console.log('PASS consecutive digs, timeout, rival replacement and compass');
     console.log('PASS unconfirmed dig restored before the next strike, label and compass');
     for(const result of feedback.races)assert.deepEqual(result,{switched:true,pending:true,score:true,confirmed:true});
     console.log('PASS contested diamond, immediate compass and confirmed score on the same frame as the notice');

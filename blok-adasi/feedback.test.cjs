@@ -7,6 +7,7 @@ let now=10000;
 const Miner=Function('navigator','vibrate','clamp','performance',
   section('// ==GEN==','/* ============================ stil')+
   'return class Miner {static crackStage=crackStage;static hardness=HARD;'+section('  onEvents(','  onPhase(prev, v)')+
+  section('  syncing() {','  /* ---------- sunucudan gelen görünüm')+
   section('  sparkle(x, y, z, t)','  explode(')+section('  setLocal(i, t)','  syncPlayers(v)')+
   section('  pulse(pattern)','  placement(h)')+section('  tryPut()','  burst(x, y, z, t, n, nrm)')+
   section('  burst(x, y, z, t, n, nrm)','  ambient(dt)')+'}')(device,device.vibrate,(x,a,b)=>Math.min(b,Math.max(a,x)),{now:()=>now});
@@ -260,6 +261,38 @@ for(const edits of [[],[0],[0,20]]){
   assert.equal(g.pend.size,0);
 }
 console.log('PASS overlapping dig and placement rollback, partial and full confirmation');
+
+// A rival fills the passage before our second strike arrives. Wait for the
+// complete edit batch, since it may also confirm the diamond or reopen the path.
+for(const result of ['blocked','paid','open','water','local']){
+  const {g}=fixture(),front=(18*64+7)*64+5,back=front+64,side=front+1;
+  Object.assign(g,{applied:0,evFirstEdits:true,digging:false});
+  g.wb[front]=18;g.wb[back]=8;g.wb[side]=3;
+  g.predictBlock(front,0);
+  g.signalTarget={i:back};
+  g.predictBlock(back,0,[front]);
+  g.predictBlock(side,0);
+  g.signalTarget=null;
+  if(result==='local'){
+    g.predictBlock(front,21);
+    g.stepPending();
+    assert(g.pend.has(back),'a speculative placement cannot reject a dig');
+    continue;
+  }
+  const last=result==='paid'?[back,0]:result==='open'?[front,0]:result==='water'?[front,10]:[side+1,3];
+  g.view={phase:'play',en:3};
+  g.applyEdits({e0:0,es:[front,0,front,21],en:3});
+  g.stepPending();
+  assert(g.pend.has(back) && !g.wb[back],'do not roll back a partial edit page');
+  g.applyEdits({e0:2,es:last,en:3});
+  g.stepPending();
+  assert.equal(g.pend.has(back),result==='open' || result==='water',result);
+  assert.equal(g.wb[back],result==='blocked'?8:0,result);
+  assert.equal(g.sites.has(back),result==='blocked',result);
+  assert.equal(g.signalTarget?.i,result==='blocked'?back:undefined,result);
+  assert(g.pend.has(side) && !g.wb[side]);
+}
+console.log('PASS rival replacement, confirmed dig, reopened and flooded passages across edit pages');
 
 // Keep both kinds of sounds, selecting the nearest change independently of packet order.
 for(const reverse of [false,true]){
