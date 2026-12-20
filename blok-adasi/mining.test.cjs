@@ -49,6 +49,7 @@ testWorld[coal]=0;
 assert.equal(findSignal(testWorld,volcanicSites,origin,null,true).i,capped);
 // The eye determines signal range, but the depth label counts from the feet.
 const Compass=Function(shared+';return class {'+
+  client.slice(client.indexOf('  syncing() {'),client.indexOf('  /* ---------- sunucudan gelen görünüm'))+
   client.slice(client.indexOf('  detect() {'),client.indexOf('  pop(text, gem)'))+'}')();
 const compass=Object.assign(new Compass(),{
   el:{det:{style:{setProperty(){}}},ore:{},depth:{},bearing:{style:{}}},
@@ -445,7 +446,8 @@ function checkEditRecovery(){
     }
     // A lost dig must not transfer the compass preference to an equally
     // distant diamond just because the restored block is last in the set.
-    {
+    // The disconnect can arrive just before or after the next frame.
+    for(const frameBeforeLoss of [false,true]){
       const r=replica(11),i=18*4096+7*64+5,other=i+2*4096+2*64;
       r.me={x:5.5,y:19,z:7.5};
       r.wb[i]=r.wb[other]=8;
@@ -453,14 +455,19 @@ function checkEditRecovery(){
       r.stepCompass(.25);
       assert.equal(r.signalTarget.i,i);
       r.predictBlock(i,0);
+      if(frameBeforeLoss){
+        r.stepCompass(.01);
+        assert.equal(r.signalTarget.i,other);
+      }
       r.offline=true;
       r.stepCompass(.01);
-      assert.equal(r.signalTarget.i,other);
+      assert(r.el.det.hidden);
       r.pend.get(i).t-=3600;
       r.stepPending();
       assert.equal(r.pend.size,1,'wait for server data during a long outage');
       r.receive();
       r.stepCompass(.01);
+      assert(!r.el.det.hidden);
       assert.equal(r.signalTarget.i,i);
       assert.equal(r.el.depth.textContent,'Altında · 1 blok');
     }
@@ -475,32 +482,47 @@ function checkEditRecovery(){
     }
     assert.equal(active.receive(),3000);
     const diamond=blocks.indexOf(8),gold=blocks.indexOf(7);
+    active.me={x:diamond%64-.5,y:Math.floor(diamond/4096),z:Math.floor(diamond/64)%64+.5};
+    active.stepCompass(1/60);
+    assert.equal(active.signalTarget.i,diamond);
     dig(2,diamond);
     game.view(1); // packet not delivered
     dig(3,gold);
     active.receive();
     const gapPlayable=active.playing();
+    active.stepCompass(1/60);
+    assert(active.el.det.hidden,'hide a rival’s mined target while the edit is missing');
     active.applyEdits(active.view);
     assert.equal(active.requests,1,'duplicate gap should not generate a second request');
     const replay=active.receive();
     if(active.applied<active.view.en)active.receive();
+    active.stepCompass(1/60);
+    assert(!active.el.det.hidden);
+    assert.notEqual(active.signalTarget.i,diamond);
+    assert.equal(active.wb[active.signalTarget.i],active.signalTarget.type);
     // The coal request was lost. The rival's diamond edit is on the second page.
     const coal=blocks.indexOf(17);
     returned.predictBlock(coal,0);
     returned.predictBlock(diamond,0);
     returned.offline=true;
     returned.update(null,{...returned.ctx,view:returned.view});
+    returned.stepCompass(1/60);
+    assert(returned.el.det.hidden,'cached view cannot resume the compass');
     assert.equal(returned.pend.size,2,'cached view cannot resolve pending digs');
     game.playerJoined(12);
     // Clear the normal update flag before observing the next page.
     tick();
     assert.equal(returned.receive(),3000);
+    returned.stepCompass(1/60);
+    assert(returned.el.det.hidden,'do not scan a partially restored world');
     const partialPlayable=returned.playing();
     assert.equal(returned.pend.size,2,'wait for every page of the resumed world');
     pushes=0;
     const start=now;
     while(!pushes && now-start<1200){now+=120;tick()}
     returned.receive();
+    returned.stepCompass(1/60);
+    assert(!returned.el.det.hidden);
     assert.equal(returned.pend.size,0,'resolve lost digs before movement resumes');
     assert.equal(returned.wb[coal],17);
     assert(returned.sites.has(coal),'lost coal must return to the compass');

@@ -429,6 +429,16 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` önceki sürümle aynı 22 ölçüm satırını verdi. 6.000 başlangıçta ortak hedef yoktu ve 1.040/1.040 bot puan aldı. Standart 80'er botun ilk puan ortancaları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye. Hareket, kazma, doku, su, ışık, ses, kısa performans, üç mobil yapılandırma ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti.
 - **Durum** V2 tamamlandı. Fiziksel telefon, hücresel ağ ve pil tüketimi doğrulanmadı. Sıradaki kontrolde pusulanın gösterdiği madeni rakip kazdığında, paket kaybı ve yeniden eşitleme sonrasında okun yeni ve geçerli hedefe dönüşünü karşılaştır. Yalnız doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Rakibin kazdığı madene yönelten pusula
+
+`81fe596` sürümünde rakibin kazı güncellemesi kaybolduğunda oyun hareketi durduruyor ama pusula eski madeni göstermeyi sürdürüyordu. Eksik bloklar gelince yön zaten düzeliyordu.
+
+- İstemci bağlantı kesikken veya bloklar eksikken pusulayı gizliyor ve hedef taramasına ara veriyor. Veri tamamlanınca ilk karede geçerli hedefi yeniden hesaplıyor. Önceki hedef hâlâ geçerliyse eşit uzaklıktaki madenler arasında tercih korunuyor. Sunucu, puan ve hedef seçim kuralları değişmedi.
+- Beş haritada 20'şer tohumla (194814 + k × 17891231, k=0…19) 12 oyuncunun her birinin ilk hedefini bir rakip kazdı. İstemcilerde bu paket düşürülüp sonraki güncellemeyle eksik bloklar istendi. 30 / 60 / 120 Hz adımlarında 500 ms beklerken eski hedefi gösteren pusula sayısı 1.200'den sıfıra indi. Her iki sürüm de eşitleme sonrasındaki ilk karede 1.200 geçerli yeni hedef buldu. İstemci başına bir istek ve harita sırasıyla 419 / 681 / 577 / 572 / 482 puan korundu.
+- `mining.test.cjs` rakibin elması kazdığı kayıp paketi, çok sayfalı eşitlemeyi ve tahmini kazıdan sonraki ilk kareden önce veya sonra kopmayı denetliyor. `mobile.test.cjs` gerçek yerel odada eksik paket sırasında pusulanın görünmediğini ve eşitleme sonrasında döndüğünü doğruluyor. Ayrıca 320×568 Chromium WebGL, Chromium CPU ve WebKit emülasyonunda 18 kontrollü denemede elmas oku bekleme sırasında gizlendi ve ardından 180 derece dönerek demiri gösterdi.
+- `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` ile 22 ölçüm satırı aynı kaldı. 6.000 başlangıçta ortak hedef yoktu. 1.040/1.040 bot puan aldı. Standart 80'er botun ilk puan ortancaları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye. Hareket, kazma, doku, su, ışık, ses, kısa performans, üç mobil yapılandırma ve 12 oyuncuyla 15 yeniden bağlantı testi geçti.
+- **Durum** V2 tamamlandı. Fiziksel telefon, gerçek hücresel ağ ve pil tüketimi ölçülmedi. Sıradaki kontrolde rakip menzildeki son madeni kazınca pusulanın sandığa veya “Sinyal yok” durumuna geçişini ve tekrar menzile girince yönü karşılaştır. Yalnız doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

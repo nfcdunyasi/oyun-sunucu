@@ -491,19 +491,22 @@ async function run(){
               stage=1;
               mine(diamond);
             }else if(stage===2 && this.syncing()){
-              gap=[this.playing(),this.wb[diamond],this.digging];
+              this.stepCompass(0);
+              gap=[this.playing(),this.wb[diamond],this.digging,getComputedStyle(this.el.det).display];
               stage=3;
             }else if(stage===3 && !this.syncing()){
               clearTimeout(timeout);
+              this.stepCompass(0);
               resolve({gap,offset:v.e0-start,count:v.es.length/2,block:this.wb[diamond],
-                playing:this.playing(),points:v.players[v.me].s-points});
+                playing:this.playing(),points:v.players[v.me].s-points,
+                compass:getComputedStyle(this.el.det).display!=='none' && this.signalTarget?.i!==diamond});
             }
           };
           mine(coal);
         });
       } finally {g.update=update}
     });
-    assert.deepEqual(recovered,{gap:[false,8,false],offset:1,count:1,block:0,playing:true,points:13});
+    assert.deepEqual(recovered,{gap:[false,8,false,'none'],offset:1,count:1,block:0,playing:true,points:13,compass:true});
     console.log('PASS missing diamond delta, sync and resumed play');
     // Lose only the game connection. The browser stays online and the finger stays down.
     const before=await page.evaluate(()=>{

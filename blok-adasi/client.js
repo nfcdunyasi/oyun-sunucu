@@ -761,6 +761,7 @@ html.ba-active,html.ba-active body{overscroll-behavior:none;overflow:hidden!impo
  #ky.ba{--bs:clamp(44px,calc(51px * var(--size)),60px)}
 }
 #ky.ba .ba-det{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 58px);transform:translateX(-50%);font-weight:900;pointer-events:none;z-index:4;white-space:nowrap;opacity:0;display:flex;align-items:center;gap:7px;min-height:30px;padding:3px 11px 3px 5px;background:#071d31ed;color:#fff;border:1px solid #ffffff55;line-height:1;font-size:12px;letter-spacing:0;font-variant-numeric:tabular-nums;transition:opacity .2s,border-color .2s}
+#ky.ba .ba-det[hidden]{display:none}
 #ky.ba .ba-det.on{opacity:1}
 #ky.ba .ba-det.l3{box-shadow:0 0 11px #71ffe452;border-color:var(--ore)}
 #ky.ba .ba-det b{color:var(--ore,#fff);font-weight:900}
@@ -2746,6 +2747,16 @@ class Game {
     this.turnSignal();
   }
   stepCompass(dt) {
+    // Eksik dünyada eski oku gösterme. Geçerli hedef tercihini dönüşe kadar koru.
+    const det=this.el.det;
+    if (this.offline || this.syncing()) {
+      if (!det.hidden) det.hidden=true;
+      return;
+    }
+    if (det.hidden) {
+      det.hidden=false;
+      this.detT=1;
+    }
     // Dikey kazıda da yeni bloğa girilen karede derinliği güncelle.
     const p=this.me;
     const cell=p && this.view?.phase==='play'
