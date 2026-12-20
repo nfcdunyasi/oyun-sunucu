@@ -1038,6 +1038,27 @@ function checkEditRecovery(){
     assert.deepEqual(stopped.players,held.players);
     assert.equal(stopped.en,held.en);
     console.log('PASS expired actions, retained water posture and active miner heartbeat');
+
+    // A reconnect can occur before the idle timeout, even without a prior leave.
+    for(const flags of [1,2,4,7,8,15]){
+      const posture=[12,6,7,1,flags&8];
+      send(1,'pos',{...stationary,f:flags});
+      assert.equal(game.view(3).ps[0][4],flags);
+      game.playerLeft(1);
+      assert.deepEqual(game.view(3).ps[0],posture);
+      game.playerJoined(1);
+      const resumed=game.view(3);
+      assert.deepEqual(resumed.ps[0],posture);
+      assert.equal(resumed.ps[1][4],2);
+      assert.deepEqual(resumed.players,stopped.players);
+      assert.equal(resumed.en,stopped.en);
+      assert.equal(resumed.endsAt,stopped.endsAt);
+      send(1,'pos',{...stationary,f:flags});
+      assert.equal(game.view(3).ps[0][4],flags);
+      game.playerJoined(1);
+      assert.deepEqual(game.view(3).ps[0],posture);
+    }
+    console.log('PASS released controls on leave and socket replacement');
   } finally {game.dispose()}
 }
 checkEditRecovery();

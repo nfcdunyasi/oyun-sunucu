@@ -600,6 +600,17 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - `mining.test.cjs` gecikmiş onayı ve elmas puanını, `room.test.cjs` önceki sahibin dönüşü sırasında yeni sahibin başlatma isteğini denetliyor. Standart ve geniş maden testlerinin 22 ölçüm satırı aynı kaldı. 6.000 başlangıçta ortak hedef yoktu, 1.040/1.040 bot puan aldı. Mobil Chromium WebGL, Chromium CPU, WebKit, hareket, kazma, doku, su, ses, ışık, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti.
 - **Durum** V2 tamamlandı. Fiziksel telefon, hücresel ağ ve pil tüketimi doğrulanmadı. Sırada devam eden bir turda oda sahibinin maden kazdıktan sonra bağlantısı kesilip geri geldiğinde puanı, kalan süreyi ve dünya değişikliklerini karşılaştır. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Kazıdan sonra oda sahibinin bağlantısı kesilirse
+
+`5d8fbea` sürümünde oda sahibi elmas kazıp kazma düğmesi basılıyken bağlantısını kaybetti. Rakip bu sırada altın kazdı. Puanlar, süre ve kazılmış bloklar doğru kaldı ama rakibin ekranında geri dönen oyuncu ilk güncellemede hâlâ kazma sallıyordu. Yeni konum gelmeyince sunucuda eski hareket 3,5 saniyelik bekleme süresine kadar kalabiliyordu.
+
+- Blok Adası sunucusu oyuncu ayrıldığında ve bağlantısı yenilendiğinde yalnız o oyuncunun yürüme, kazma ve blok koyma hareketlerini durduruyor. Konumu, baktığı yön ve sudaki duruşu korunuyor. Yeniden kazmak için yeni basış gerekiyor.
+- Beş haritada aynı 20'şer tohumla (194814 + k × 17891231) 450–2540 ms kesintileri tekrarladık. Eski hareketlerin hem kopuşta hem dönüşte temizlendiği deneme sayısı 0/100'den 100/100'e çıktı. İki sürümde de 100/100 denemede aynı ada, başlangıç ve bitiş zamanı, iki kazı, 12 ve 4 puan korundu. Yeni basışlar çalıştı. Oda sahibi her haritada toplam 240 puan aldı.
+- Beş haritada ayrı Socket.IO odalarında ve iki mobil Chromium oturumunda (390 × 844, CPU) rakibe gelen ilk güncellemede eski kazma hareketi 5/5'ten 0/5'e indi. İlk haritada WebGL ile de doğrulandı. Mobil oturumlarda iki ekranın puanları, iki madenin durumu ve sunucudaki tur saatleri eşleşti.
+- `mining.test.cjs` bağlantı değişimini ve sudaki duruşu, `room.test.cjs` ilk güncellemeyi ve iki kazının geri yüklenmesini denetliyor. Yeni hareket testi eski sürümde hatayı yakaladı. İki sürümde standart ve geniş maden testlerinin 22 ölçüm satırı aynıydı. 6.000 başlangıçta ortak hedef yoktu. 1.040/1.040 bot puan aldı. Harita sırasıyla 80'er botun ilk puan ortancaları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye, toplam puanları 3.152 / 3.342 / 2.769 / 3.010 / 2.561 oldu.
+- Mobil Chromium WebGL ve CPU, WebKit, hareket, darbe, doku, su, ses, ışık, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti.
+- **Durum** V2 tamamlandı. Fiziksel telefon, hücresel ağ ve pil tüketimi doğrulanmadı. Sırada dinamit kuran oda sahibinin bağlantısı patlama anında kesikken puanı ve kalan dinamit sayısının dönüşte iki oyuncunun gördüğü dünyayla tutarlılığını denetle. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

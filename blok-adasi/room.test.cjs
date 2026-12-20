@@ -38,6 +38,11 @@ async function until(fn){
   }
   assert.fail('Timeout: '+fn.toString());
 }
+// Avoid a second edit from water or a plant above the ore.
+function isolatedOre(blocks,type){
+  return blocks.findIndex((t,i)=>t===type && blocks[i+4096]===3 &&
+    [1,-1,64,-64,4096,-4096].every(d=>blocks[i+d]!==10));
+}
 // Reconstruct each socket's world from its own stream, including new sockets
 // after room:resume. Delay actions in the harness, not in the game server.
 async function stressRound(party,code){
@@ -48,9 +53,7 @@ async function stressRound(party,code){
   const watch=s=>{s.replica={seed,wb:blocks.slice(),n:0}};
   party.forEach(watch);
   const pick=type=>{
-    // Avoid a second edit from water or a plant above the ore.
-    const i=expected.findIndex((t,i)=>t===type && expected[i+4096]===3 &&
-      [1,-1,64,-64,4096,-4096].every(d=>expected[i+d]!==10));
+    const i=isolatedOre(expected,type);
     assert(i>=0,'missing ore '+type+' in map '+map+' seed '+seed);
     expected[i]=0;
     return i;
@@ -150,7 +153,54 @@ async function checkHostHandoff(){
   party.forEach(s=>s.disconnect());
   console.log('PASS host handoff and new start while the previous host reconnects');
 }
+async function checkHostResumeDuringPlay(){
+  const owner=connect(),rival=connect();
+  const {code,token}=await owner.call('room:create',{nickname:'Ada'});
+  await rival.call('room:join',{code,nickname:'Kaya'});
+  await owner.call('game:select',{gameId:'blok-adasi'});
+  await until(()=>rival.view?.phase==='ready' && owner.view?.phase==='ready');
+  await owner.act('loaded');
+  await rival.act('loaded');
+  await owner.act('go');
+  await until(()=>rival.view.phase==='play');
+  const {seed,map,startAt,endsAt}=rival.view;
+  const blocks=baGen(seed,map).b;
+  const diamond=isolatedOre(blocks,8),gold=isolatedOre(blocks,7);
+  assert(diamond>=0 && gold>=0);
+  const mining=i=>({x:i%64+.5,y:Math.floor(i/4096)+1,z:Math.floor(i/64)%64+.5,r:1,f:2});
+  await owner.act('pos',mining(diamond));
+  await owner.act('dig',{i:diamond,expected:8});
+  await until(()=>rival.view.players[0].s===12);
+  const pose=rival.view.ps[0].slice();
+  assert.equal(pose[4],2);
+  owner.disconnect();
+  await until(()=>!rival.view.players[0].on);
+  await rival.act('pos',mining(gold));
+  await rival.act('dig',{i:gold,expected:7});
+  await until(()=>rival.view.players[1].s===4);
+  let first;
+  rival.on('game:state',({view})=>{
+    if(!first && view?.phase==='play' && view.players[0].on)first=view;
+  });
+  const back=connect();
+  await back.call('room:resume',{code,token});
+  await until(()=>first && back.snapshot?.en===2);
+  assert.deepEqual(back.snapshot.es,[diamond,0,gold,0]);
+  for(const v of [first,back.snapshot]){
+    assert.deepEqual([v.seed,v.map,v.startAt,v.endsAt],[seed,map,startAt,endsAt]);
+    assert.deepEqual(v.players.map(p=>p.s),[12,4]);
+    assert.deepEqual(v.ps[0],[...pose.slice(0,4),0]);
+    assert.equal(v.ps[1][4],2);
+  }
+  await back.act('pos',mining(diamond));
+  await until(()=>rival.view.ps[0][4]===2);
+  await rival.call('game:exit');
+  rival.disconnect();
+  back.disconnect();
+  console.log('PASS host resume preserves both ores, points and clock without replaying a held dig');
+}
 async function main(){
+  await checkHostResumeDuringPlay();
   await checkHostHandoff();
   const host=connect(), guest=connect();
   const {code}=await host.call('room:create',{nickname:'Ada'});

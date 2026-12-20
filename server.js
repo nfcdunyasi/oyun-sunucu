@@ -10187,6 +10187,12 @@ var require_blokAdasi = __commonJS({
         let ids = [], idxOf = new Map();
         const colors = new Map();
         const P = new Map();      // pid -> { x, y, z, r, f, t, inv:{}, pts, gold, gem, chest, dug, put, bot }
+        function resetPlayerConnection(id) {
+          loaded.delete(id);
+          // Yeni bağlantı eski dokunuşları devralmasın. Konum ve su duruşu korunur.
+          const p = P.get(id);
+          if (p) p.f &= ~7;
+        }
         const BLAST_WINDOW_MS = 450;
         let evlog = [], evSeq = 0, impacts = [];
         let timer = null, loopT = null, dirty = false, lastPush = 0;
@@ -10897,7 +10903,8 @@ var require_blokAdasi = __commonJS({
             if (action === "restart" && isHost && s.phase === "final") newGame();
           },
           playerJoined(id) {
-            loaded.delete(id); needFull.add(id);
+            resetPlayerConnection(id);
+            needFull.add(id);
             colorOf(id);
             scores.add(id, 0);
             if ((s.phase === "ready" || s.phase === "play") && !idxOf.has(id)) {
@@ -10910,7 +10917,7 @@ var require_blokAdasi = __commonJS({
             if (changed) resendMenu();
           },
           playerLeft(id) {
-            loaded.delete(id);
+            resetPlayerConnection(id);
             const changed = resetStartOnHostChange(id);
             maybeStart();
             if (changed) resendMenu();
