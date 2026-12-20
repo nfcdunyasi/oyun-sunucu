@@ -2319,6 +2319,7 @@ class Game {
     if (v.phase === 'play') this.page = '';
     this.warned = false;
     this.lastS = null;
+    this.resultSyncAt = null;
     this.hint('', 0);
     this.el.feed.replaceChildren();
     this.el.wrap.querySelectorAll('.ba-pop').forEach(node => node.remove());
@@ -3735,6 +3736,15 @@ class Game {
     if (this.net.textContent!==status) this.net.textContent=status;
     if (v.phase === 'play') {
       const s = Math.max(0, Math.ceil((v.endsAt - now) / 1000));
+      // Sekme süre dolmadan hemen önce dönmüşse son paket hâlâ kaybolabilir.
+      // Sayaç sıfırda kalırsa yalnız bir kez sonuçları iste.
+      if (s === 0 && !this.offline) {
+        this.resultSyncAt ??= now + 1500;
+        if (now >= this.resultSyncAt) {
+          this.resultSyncAt = Infinity;
+          this.signal('sync');
+        }
+      }
       const t = `⏱ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
       if (this.el.tm.textContent !== t) this.el.tm.textContent = t;
       this.el.tm.classList.toggle('warn', s <= 20);

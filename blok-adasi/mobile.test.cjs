@@ -283,9 +283,20 @@ async function run(){
       clearTimeout(g.hintT);
       now=g.view.endsAt-9990;
       g.ui();g.ui();
-      return {same,clean,playing:g.playing(),warned,ticks};
+      const playing=g.playing(),requests=[];
+      g.ctx.sendQuiet=(action,p)=>requests.push([action,p.seed===g.seed]);
+      now=g.view.endsAt;
+      g.ui();
+      now+=1499;
+      g.ui();
+      const early=requests.length;
+      now++;
+      g.ui();
+      now+=3000;
+      g.ui();
+      return {same,clean,playing,warned,ticks,early,requests};
     });
-    assert.deepEqual(rejoin,{same:true,clean:true,playing:true,warned:true,ticks:1});
+    assert.deepEqual(rejoin,{same:true,clean:true,playing:true,warned:true,ticks:1,early:0,requests:[['sync',true]]});
     console.log('PASS same-round settings and clean direct rejoin across rounds');
     // Press 1 ms before the next 50 ms frame. Replay on a copy so no real dig is sent.
     const held=await page.evaluate(()=>{
@@ -696,9 +707,33 @@ async function run(){
       await page.waitForFunction(()=>!!window.__BA._dbg().G.cpu && window.__BA._dbg().G.playing());
       await snap('lost');
     }
-    await page.evaluate(()=>window.__BA._dbg().G.ctx.send('end',{}));
+    // Drop the first final view without disconnecting or triggering room:resume.
+    const finalScore=await page.evaluate(async()=>{
+      const g=window.__BA._dbg().G,update=g.update;
+      Object.defineProperty(document,'hidden',{configurable:true,value:true});
+      g.visibility();
+      try {
+        return await new Promise((resolve,reject)=>{
+          const timeout=setTimeout(()=>reject(Error('missing final view')),5000);
+          g.update=function(root,ctx){
+            if(ctx.view?.phase!=='final')return update.call(this,root,ctx);
+            clearTimeout(timeout);
+            resolve(ctx.view.results.find(r=>r.id===ctx.me).total);
+          };
+          g.ctx.send('end',{});
+        });
+      } finally {
+        g.update=update;
+        delete document.hidden;
+        g.visibility();
+      }
+    });
     await page.waitForFunction(()=>window.__BA._dbg().G.view.phase==='final');
     await page.locator('.mine-score').waitFor();
+    assert(finalScore>=13);
+    assert.equal(await page.locator('.ba-summary b').innerText(),finalScore+' puan');
+    assert.equal(await page.locator('.ba-res tr.me .t').innerText(),String(finalScore));
+    console.log('PASS missed final while hidden, restored score on return');
     assert.doesNotMatch(await page.locator('.card .tt').innerText(),/kazandı/);
     // Render a populated twelve-player result using only local fixture data.
     await page.evaluate(()=>{
@@ -753,6 +788,10 @@ async function run(){
     console.log('12-player standings, fixed actions and personal score');
     await tap('[data-game-action="restart"]');
     await waitLoaded();
+    assert(await page.evaluate(()=>{
+      const g=window.__BA._dbg().G;
+      return g.view.players[g.view.me].s===0 && g.resultSyncAt==null && !document.querySelector('.ba-results');
+    }));
     await tap('[aria-label="Lobiye dön"]');
     await page.waitForFunction(()=>!document.querySelector('#ky')&&!document.documentElement.classList.contains('ba-active'));
     assert.deepEqual(errors,[]);

@@ -539,6 +539,16 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - `mobile.test.cjs` gizlenme, ayarlar, tekrar eden odak kaybı ve yeni basışı, `mining.test.cjs` kayıp durma mesajını, su durumunu ve konumunu yenileyen oyuncuyu denetliyor. Chromium WebGL, Chromium CPU, WebKit, hareket, kazma, doku, su, ses, ışık, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti. `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` ile 22 ölçüm satırı aynı kaldı. 6.000 başlangıçta ortak hedef yoktu, 1.040/1.040 bot puan aldı.
 - **Durum** V2 tamamlandı. Fiziksel telefon, işletim sisteminin uygulamayı askıya alması, hücresel ağ ve pil tüketimi doğrulanmadı. Sıradaki kontrolde sekme gizliyken süre bittiğinde son puanın, sonuç ekranının ve yeni tur başlangıcının tutarlılığını incele. Yalnız doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Süre dolduğunda kaybolan sonuç ekranı
+
+`6c0969e` sürümünde sonuç mesajı normal ulaştığında son elmasın 12 puanı görünüyordu. Bağlantı açıkken ilk sonuç mesajını bilerek düşürünce sayaç 0:00'da kaldı. Sekmeye dönen oyuncunun `sync` isteği sunucuya ulaştı, ancak tur bitince güncellemeleri gönderen döngü de durmuştu. Ekranı açık kalan oyuncu ise tekrar istemiyordu.
+
+- Sunucu artık aynı turun kayıtlı sonuçlarını gönderiyor. 120 ms içinde gelen istekler tek gönderimde birleşiyor. Yeni ada açıldığında bekleyen gönderim iptal ediliyor. Ekran açıkken sayaç 1,5 saniye sıfırda kalırsa istemci bir kez sonuç istiyor. Puanlar yeniden hesaplanmıyor.
+- Yerel mobil Chromium'da iki sürümde de üçer dakikalık turlar kendiliğinden bitti. İlk sonuç mesajını WebSocket üzerinden düşürdük. Önceki sürümde hem açık hem gizli sekmede 6,7 saniyelik gözlem sonunda “Bağlantı bekleniyor” yazıyordu. Yeni sürümde sonuç mesajı gizlenmeyi taklit ettiğimiz sekmeye dönüşten 128 ms, açık sekmede ilk kayıptan 1.892 ms sonra geldi. Bunlar tekil ölçümler. İki ekranda da 12 puan göründü ve yeni tur 3:00'da sıfır puanla başladı.
+- `mining.test.cjs` ile beş haritada 20'şer tohumda (194814 + k × 17891231) son milisaniyede elmas kazıldı. Sonucu yeniden alan tur sayısı 0/100'den 100/100'e çıktı. Her haritada toplam 240 puan korundu. Eski tohum, tekrarlanan istekler ve yeniden başlatma da denetlendi. Standart ve geniş testlerde 22 ölçüm satırı iki sürümde aynıydı. 6.000 başlangıçta ortak hedef yoktu, 1.040/1.040 bot puan aldı.
+- Mobil Chromium WebGL ve CPU ile WebKit testleri geçti. Hareket, kazma, doku, su, ses, ışık, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti. Ek yerel Socket.IO kontrolünde beş haritanın her birinde 12 oyuncu aynı anda sonuç istedi. Her oyuncuya tek ek sonuç geldi, sıralama ve puanlar değişmedi.
+- **Durum** V2 tamamlandı. Fiziksel telefon, işletim sisteminin sekmeyi askıya alması, hücresel ağ ve pil ölçülmedi. Sırada ev sahibi yeni adayı açarken hazırlık mesajını kaçıran oyuncunun geri dönüşünü kontrol et. Yalnız doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

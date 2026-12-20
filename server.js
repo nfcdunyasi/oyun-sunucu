@@ -10788,6 +10788,12 @@ var require_blokAdasi = __commonJS({
             if (action === "put") { put(pid, Number(p.i), p.b, false); return; }
             if (action === "sync") {
               if (p?.seed != null && p.seed !== seed) return;
+              // Sonuç paketini kaçıran sekme geri döndüğünde oyun döngüsü
+              // durmuş olur. Aynı anda dönenler için tek sonuç yayını yeter.
+              if (s.phase === "final") {
+                if (!timer) after(() => { timer = null; api.update(); }, 120);
+                return;
+              }
               // Kayıp sayfayla birlikte fitil başlangıçları da kaybolmuş olabilir.
               const player = P.get(pid);
               if (player) player.evSent = null;

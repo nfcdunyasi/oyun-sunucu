@@ -182,6 +182,59 @@ checkDeadline(-1,'replace');
 checkDeadline(-1,'stale');
 console.log('PASS deadline, delayed fuse, prior round packets and replaced ore');
 
+function checkResultSync(m,k) {
+  let now=1000,end,deliveries=0,last;
+  const rng=Object.assign(Object.create(Math),{random:()=>(194813+k*17891231)/2e9});
+  const sim=build(loadModule,stubShared,rng,{now:()=>now},()=>1,()=>{});
+  const g=sim.create({...api,players:()=>players.slice(0,2),
+    setTimer(fn,ms){
+      const due=now+ms;
+      end=()=>{end=null;now=due;fn()};
+      return 1;
+    },
+    clearTimer(){end=null},
+    update(){deliveries++;last=g.view(2)}
+  });
+  try {
+    g.start();
+    g.handle(1,'map',{m},{isHost:true});
+    const {seed}=last, i=baGen(seed,m).b.indexOf(8);
+    assert(i>=0);
+    const send=(id,action,p={})=>g.handle(id,action,{seed,...p},{isHost:id===1});
+    send(1,'loaded');send(2,'loaded');send(1,'go');
+    now=last.endsAt-1;
+    send(2,'pos',{x:i%64+.5,y:Math.floor(i/4096)+1,z:Math.floor(i/64)%64+.5});
+    send(2,'dig',{i,expected:8});
+    end();
+    const original=structuredClone(last.results);
+    assert.equal(original[0].total,12);
+    assert.equal(original[0].id,2);
+    // The socket stays open, but this client misses the one final update.
+    deliveries=0;
+    send(2,'sync',{seed:seed-1});
+    assert.equal(deliveries,0);
+    assert(!end);
+    for(let n=0;n<12;n++)send(1+n%2,'sync',{from:0});
+    const finishedAt=now;
+    assert.equal(deliveries,0);
+    assert(end,'no result reply scheduled');
+    end();
+    assert.equal(now-finishedAt,120);
+    assert.equal(deliveries,1);
+    assert.deepEqual(last.results,original);
+    assert(!end);
+    now+=5000;
+    send(2,'sync');
+    assert(end);
+    send(1,'restart');
+    assert(!end,'no deferred final in the next round');
+    assert.equal(last.phase,'ready');
+    assert.deepEqual(last.players.map(p=>p.s),[0,0]);
+  } finally {g.dispose()}
+}
+for(let m=0;m<5;m++)for(let k=0;k<(process.env.EXTRA_SEEDS?20:1);k++)checkResultSync(m,k);
+console.log('PASS last-millisecond diamond, missed results, batched sync and restart');
+
 // A delayed edit packet must not slow down the next strike. A dropped
 // command, on the other hand, leaves a solid block in front of the diamond.
 for(let m=0;m<5;m++){
