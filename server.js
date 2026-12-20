@@ -10456,6 +10456,14 @@ var require_blokAdasi = __commonJS({
             if (!inTime()) { stopLoop(); return; }
             const now = Date.now();
             flow();
+            // Telefon son bildirimi göndermeden donabilir. Etkin istemci
+            // sabitken de yaklaşık 1,5 saniyede bir konumunu yeniler.
+            for (const [id, p] of P) {
+              if ((p.f & 7) && now - p.t > 3500 && !bots.has(id)) {
+                p.f &= ~7; // su durumunu koru
+                dirty = true;
+              }
+            }
             if (dirty || now - lastPush > 700) { dirty = false; lastPush = now; api.update(); }
           } catch (e) {
             console.error("[blok]", e);

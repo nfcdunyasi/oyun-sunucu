@@ -706,6 +706,25 @@ function checkEditRecovery(){
     assert.equal(paused.wb[i],0);
     assert.equal(paused.fuses.length,0);
     console.log('PASS replacement, live fuse and expired blast on reconnect');
+
+    // The tab can freeze before the stop packet leaves the phone. Keep
+    // underwater posture and a stationary miner's refreshed animation.
+    const stationary={x:12,y:6,z:7,r:1};
+    send(1,'pos',{...stationary,f:15});
+    send(2,'pos',{...stationary,f:2});
+    const held=game.view(3);
+    now+=3000;
+    tick();
+    assert.equal(game.view(3).ps[0][4],15);
+    send(2,'pos',{...stationary,f:2});
+    now+=600;
+    tick();
+    const stopped=game.view(3);
+    assert.deepEqual(stopped.ps[0],[12,6,7,1,8]);
+    assert.equal(stopped.ps[1][4],2);
+    assert.deepEqual(stopped.players,held.players);
+    assert.equal(stopped.en,held.en);
+    console.log('PASS expired actions, retained water posture and active miner heartbeat');
   } finally {game.dispose()}
 }
 checkEditRecovery();

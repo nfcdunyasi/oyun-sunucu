@@ -2196,6 +2196,14 @@ class Game {
       lookTouches.clear();
       this.el.joy.style.display = 'none';
       for (const b of this.el.btns.children) { b.classList.remove('on'); delete b.dataset.pointer; }
+      // Menüde ve arka planda normal konum bildirimleri durur. Rakip de
+      // son yürüyüş, kazma veya yerleştirme hareketinin bittiğini görsün.
+      if (this.me) {
+        this.me.walk=this.me.run=false;
+        this.me.placeT=-Infinity;
+        this.me.f &= ~7;
+        if ((this.lastPos?.f & 7) && this.playing() && this.view.seed===this.seed) this.sendPosition();
+      }
     };
     this.visibility = () => {
       this.onBlur();
@@ -2220,7 +2228,7 @@ class Game {
       width=next; landscape=wide;
     };
     window.addEventListener('resize', this.onResize);
-    this.onOffline=()=>{this.onBlur(); this.offline=true;};
+    this.onOffline=()=>{this.offline=true; this.onBlur();};
     this.onOnline=()=>{this.ackAt=0; if(this.view?.phase==='play') this.signal('sync');};
     window.addEventListener('offline', this.onOffline);
     window.addEventListener('online', this.onOnline);
@@ -3909,6 +3917,21 @@ class Game {
   }
   emoName(pid) { const v = this.view || {}; const p = (v.players || []).find((x) => x.id === pid); return p ? p.n : ''; }
 
+  sendPosition() {
+    const p=this.me, last=this.lastPos, now=performance.now();
+    const r2=x=>Math.round(x*100)/100;
+    const x=r2(p.x), y=r2(p.y), z=r2(p.z), r=r2(p.face ?? this.cam.yaw), f=p.f|0;
+    if (last && last.seed===this.seed && last.x===x && last.y===y && last.z===z &&
+        last.r===r && last.f===f && now-this.posAt<=1500) return;
+    const pl={seed:this.seed,x,y,z,r,f};
+    try {
+      if (this.ctx.sendQuiet) this.ctx.sendQuiet('pos',pl);
+      else this.ctx.send('pos',pl);
+      this.lastPos=pl;
+      this.posAt=now;
+    } catch { /* sonraki konum güncellemesinde tekrar dene */ }
+  }
+
   loop(now) {
     if (this.dead || document.hidden) return;
     this.raf = requestAnimationFrame(this.frameB);
@@ -3976,14 +3999,7 @@ class Game {
       this.sendT += dt;
       if (this.playing() && this.sendT > 0.125) {
         this.sendT = 0;
-        const p = this.me, r2 = (x) => Math.round(x * 100) / 100;
-        const k = `${r2(p.x)},${r2(p.y)},${r2(p.z)},${r2(p.face == null ? this.cam.yaw : p.face)},${p.f}`;
-        if (k !== this.lastPos || performance.now() - (this.posAt || 0) > 1500) {
-          this.lastPos = k;
-          this.posAt = performance.now();
-          const pl = { seed:this.seed, x: r2(p.x), y: r2(p.y), z: r2(p.z), r: r2(p.face == null ? this.cam.yaw : p.face), f: p.f };
-          try { this.ctx.sendQuiet ? this.ctx.sendQuiet('pos', pl) : this.ctx.send('pos', pl); } catch { /* yok */ }
-        }
+        this.sendPosition();
       }
       // Bekleyen bir görüntüyü korumanın maliyeti kalite artışı için ölçüt olmasın.
       if (measure) this.adapt(raw);

@@ -313,6 +313,44 @@ async function run(){
       });
     });
     assert.deepEqual(held,[[0,['dig']],[0,['dig']]],'diamond needs 1500 ms after pointerdown');
+    // A final release can fall between two position updates. The observer
+    // must see one stop even when the local action flag has already cleared.
+    const pause=await page.evaluate(()=>{
+      const g=window.__BA._dbg().G,button=g.el.btns.querySelector('[data-b="dig"]');
+      const saved={me:g.me,ctx:g.ctx,lastPos:g.lastPos,posAt:g.posAt};
+      const press=(type,id)=>button.dispatchEvent(new PointerEvent(type,{pointerType:'touch',pointerId:id}));
+      const flags=[];
+      try {
+        g.ctx={...g.ctx,sendQuiet(action,p){if(action==='pos')flags.push(p.f)}};
+        g.lastPos=null;
+        g.me={...g.me,f:10}; // underwater, digging
+        press('pointerdown',87);
+        g.digT=.95;
+        g.sendPosition();
+        Object.defineProperty(document,'hidden',{configurable:true,value:true});
+        g.visibility();
+        g.onBlur();
+        const stopped=!g.digging && !g.digT && g.me.f===8 && !button.dataset.pointer;
+        delete document.hidden;
+        g.visibility();
+        press('pointerup',87);
+        const idle=!g.digging && !g.digT;
+        press('pointerdown',88);
+        const fresh=g.digging;
+        g.me.f=10;
+        g.sendPosition();
+        press('pointerup',88);
+        g.me.f=8;
+        g.el.wrap.querySelector('.ba-gear').click();
+        g.el.panel.querySelector('[aria-label="Kapat"]').click();
+        return {flags,stopped,idle,fresh};
+      } finally {
+        delete document.hidden;
+        Object.assign(g,saved);
+      }
+    });
+    assert.deepEqual(pause,{flags:[10,8,10,8],stopped:true,idle:true,fresh:true});
+    console.log('PASS hidden tab and settings stop remote mining, fresh press after resume');
     await tap('.ba-gear');
     await page.locator('.sheet').waitFor();
     assert.equal(await page.inputValue('[data-opt="sense"]'),'104');

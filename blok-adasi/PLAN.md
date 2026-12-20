@@ -529,6 +529,16 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - `feedback.test.cjs` nişan hattını ve süreyi, `mobile.test.cjs` sıradaki karenin açılmadan önce zaman damgası almasını denetliyor. Chromium WebGL, Chromium CPU, WebKit, hareket, kazma, doku, su, ses, ışık, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti. `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` ile 22 ölçüm satırı aynı kaldı. 6.000 başlangıçta ortak hedef yoktu, 1.040/1.040 bot puan aldı.
 - **Durum** V2 tamamlandı. Fiziksel telefon, hücresel ağ ve pil tüketimi ölçülmedi. Sıradaki kontrolde kazma basılıyken tarayıcı arka plana alınıp yeniden açıldığında yeni dokunuş olmadan darbe veya puan oluşup oluşmadığını incele. Yalnız doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Sekme gizlendiğinde rakibe görünen kazı
+
+`7c47281` sürümünde sekme gizlendiğinde veya ayarlar açıldığında oyuncunun kendi kazısı duruyordu. Yeni basış olmadan puan kazanılmadı. Ancak konum bildirimleri de durduğu için ikinci oyuncuya gönderilen durumda kazma hareketi açık kalıyordu.
+
+- İstemci son bildirdiği yürüyüş, kazma ve yerleştirme hareketlerini kontroller bırakıldığında tek konum mesajıyla durduruyor. Mesaj ulaşmazsa Blok Adası sunucusu son konumdan 3,5 saniye sonra ilk döngüde bu hareketleri temizliyor. Eşik, sabit oyuncunun yaklaşık 1,5 saniyelik iki olağan bildirim aralığından uzun. Su durumu, konum, bloklar, puan kuralları ve bot hareketleri korunuyor.
+- Beş haritada 20'şer tohum (194814 + k × 17891231, k=0…19), 20 / 30 / 60 / 120 Hz, iki oyuncu ve kontrollü görünürlük olayıyla elmas kazısı birinci saniyede kesildi. Rakibe ilk 120 ms kontrolünde kazıyor görünen oyuncu sayısı 100'den sıfıra indi. Son mesajı düşürüp 4,22 saniye sonra yapılan kontrolde de 100'den sıfıra indi. Her iki sürümde 200 dönüşte istemsiz kazı ve puan yoktu. Yeniden basınca 100/100 elmas, harita başına 240 puan alındı.
+- Yerel iki oyunculu odada mobil Chromium CPU ve dokunma girdisiyle ikinci istemciye gelen durum ölçüldü. Güncel sürümde görünürlük olayını taklit edince 27 ms, ayarları açınca 69 ms, gerçek sekme geçişinde odak kaybıyla 114 ms sonra hareket durmuştu. Son bildirimi bilerek düşürünce 3.524 ms ölçüldü. Bunlar ayrı yerel örnekler. Sekme geçişi tek başına `document.hidden` değerini değiştirmedi. Gizlenme ayrı olarak emüle edildi.
+- `mobile.test.cjs` gizlenme, ayarlar, tekrar eden odak kaybı ve yeni basışı, `mining.test.cjs` kayıp durma mesajını, su durumunu ve konumunu yenileyen oyuncuyu denetliyor. Chromium WebGL, Chromium CPU, WebKit, hareket, kazma, doku, su, ses, ışık, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti. `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` ile 22 ölçüm satırı aynı kaldı. 6.000 başlangıçta ortak hedef yoktu, 1.040/1.040 bot puan aldı.
+- **Durum** V2 tamamlandı. Fiziksel telefon, işletim sisteminin uygulamayı askıya alması, hücresel ağ ve pil tüketimi doğrulanmadı. Sıradaki kontrolde sekme gizliyken süre bittiğinde son puanın, sonuç ekranının ve yeni tur başlangıcının tutarlılığını incele. Yalnız doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.
