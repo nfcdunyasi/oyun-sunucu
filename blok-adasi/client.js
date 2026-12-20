@@ -2185,6 +2185,7 @@ class Game {
       this.keys.clear();
       this.jumpHeld = this.mouseDig = this.digging = false;
       this.digStart=null;
+      this.digPlacements?.clear();
       this.placing=false; this.preview=null;
       this.digI=-1; this.stroke=0;
       this.digT = this.jumpBuffer = 0;
@@ -2404,7 +2405,8 @@ class Game {
     }
     const n = es.length / 2;
     // İlk basış henüz işlenmediyse digI yerine nişangâhtaki blok geçerlidir.
-    const h=(this.digging || this.mouseDig) && this.hit;
+    const held=this.digging || this.mouseDig;
+    const h=held && this.hit;
     const aimed=h ? I(h.x,h.y,h.z) : -1;
     // Dinamitte aynı pakette onlarca blok değişebilir. Her işlem için en yakını duyulsun.
     let broken=0, breakVol=0, placed=0, placeVol=0;
@@ -2416,6 +2418,8 @@ class Game {
       if (old !== t) {
         // Rakibin açtığı yüzeye, güncellemeden önceki kare süresini yazma.
         if (i===aimed) this.digStart=performance.now();
+        // Araya konan bloklardan hangisinin hedef olduğu sonraki ışında belli olur.
+        else if (held && t && t!==10) (this.digPlacements ??= new Map()).set(i,performance.now());
         this.setLocal(i, t);
         // başkasının kazdığı/koyduğu blok: parçacık + ses (uzaklığa göre)
         if (!pd && !this.offline && !this.evFirstEdits && n<=130) {
@@ -3138,13 +3142,18 @@ class Game {
     // kazma
     const can = this.playing();
     const want = (this.digging || this.mouseDig) && can && h && !h.bed && h.b!==33;
+    const i=h ? I(h.x,h.y,h.z) : -1;
+    if (this.digPlacements?.size) {
+      const placedAt=this.digPlacements.get(i);
+      if (want && placedAt!=null) this.digStart=Math.max(this.digStart ?? 0,placedAt);
+      this.digPlacements.clear();
+    }
     if (!want) {
-      this.digT=h && I(h.x,h.y,h.z)===this.digI ? Math.max(0,this.digT-dt*3) : 0;
+      this.digT=h && i===this.digI ? Math.max(0,this.digT-dt*3) : 0;
       this.stroke=0;
       this.el.x.style.setProperty('--dig','0deg');
       return;
     }
-    const i=I(h.x,h.y,h.z);
     if (i!==this.digI) { this.digI=i; this.digT=0; }
     // Kare zamanı basıştan veya hedefi değiştiren güncellemeden önce kalabilir.
     if (this.digStart!=null) {

@@ -73,39 +73,45 @@ for(const [block,seconds] of Object.entries(Miner.hardness)){
   assert.deepEqual(sent,['dig']);
 }
 console.log('PASS mining completion across materials, tools and frame rates');
-// A rival clears the stone 1 ms before the next frame. The diamond behind
-// it may only accumulate time after the edit, even on a queued older frame.
-for(const hz of [20,30,60,120])for(const mouse of [false,true])for(const firstPress of [false,true]){
+// A rival reveals a diamond or places a block in front of it, 1 ms before
+// the next frame. Only time spent on the new face counts toward its break.
+for(const placing of [false,true])for(const hz of [20,30,60,120])
+for(const mouse of [false,true])for(const firstPress of [false,true]){
   const {g,sent}=fixture(),front=(18*64+7)*64+5,back=front+64,dt=1/hz;
-  g.wb[front]=3;
+  const target=placing ? front : back, hardMs=placing ? 600 : 1500;
+  const edit=placing ? 21 : 0, heldMs=placing ? 1200 : 700;
+  g.wb[front]=placing ? 0 : 3;
   g.wb[back]=8;
   g.ray=()=>({x:5,y:18,z:g.wb[front]?7:8,b:g.wb[front]||8,n:[0,0,-1]});
   g.applied=0;
   g.evFirstEdits=true;
   g.digging=false;
   g.stepTarget(dt);
-  g.beginDig({timeStamp:now-(firstPress ? 1000*dt : 800)},mouse);
+  g.beginDig({timeStamp:now-(firstPress ? 1000*dt : heldMs+100)},mouse);
   if(!firstPress){
     g.lastT=now-1000*dt+1;
-    for(let n=0;n<Math.round(.7*hz);n++)g.stepTarget(dt);
+    for(let n=0;n<Math.round(heldMs*hz/1000);n++)g.stepTarget(dt);
     assert(g.digT>.7);
   }
-  g.applyEdits({e0:0,es:[front,0]});
-  assert.equal(g.digT,0);
+  const editedAt=now;
+  g.applyEdits({e0:0,es:[front,edit]});
+  if(!placing)assert.equal(g.digT,0);
+  // A second placement beside the face and an unchanged edit arrive later.
+  now+=.5;
+  g.applyEdits({e0:0,es:[front,edit,front+1,22,front,edit]});
   if(mouse){
-    g.lastT=now-2;
+    g.lastT=editedAt-2;
     g.stepTarget(dt);
-    assert.equal(g.digT,0,'queued frame predates the revealed ore');
+    assert.equal(g.digT,0,'queued frame predates the new face');
   }
-  g.lastT=now+1;
+  g.lastT=editedAt+1;
   g.stepTarget(mouse ? .003 : dt);
-  assert.equal(g.digI,back);
-  assert(Math.abs(g.digT-1/1500)<1e-10,'only 1 ms on the new face');
-  // A replay, an edit beside the target and an unchanged target must not
-  // restart the timer or charge a partial frame a second time.
-  g.applyEdits({e0:0,es:[front,0,back+1,3,back,8]});
+  assert.equal(g.digI,target);
+  assert(Math.abs(g.digT-1/hardMs)<1e-10,'only 1 ms on the new face');
+  // Replays and nearby edits must not charge a partial frame a second time.
+  g.applyEdits({e0:2,es:[front,edit,back+1,3,target,g.wb[target]]});
   assert.equal(g.digStart,null);
-  for(let n=1;n<1.5*hz;n++){
+  for(let n=1;n<hardMs*hz/1000;n++){
     g.lastT+=1000*dt;
     g.stepTarget(dt);
   }
@@ -113,9 +119,24 @@ for(const hz of [20,30,60,120])for(const mouse of [false,true])for(const firstPr
   g.lastT+=1000*dt-1;
   g.stepTarget(dt-.001);
   assert.deepEqual(sent,['dig']);
-  assert.equal(g.wb[back],0);
+  assert.equal(g.wb[front],0);
+  assert.equal(g.wb[back],placing ? 8 : 0);
 }
-console.log('PASS rival removal, held input, first press and queued frame');
+// A fresh press after placement takes priority over the earlier edit.
+{
+  const {g}=fixture(),front=(18*64+7)*64+5;
+  g.applied=0;
+  g.evFirstEdits=true;
+  g.ray=()=>({x:5,y:18,z:7,b:g.wb[front]});
+  g.applyEdits({e0:0,es:[front,21]});
+  g.digging=false;
+  now+=10;
+  g.beginDig({timeStamp:now});
+  g.lastT=now+1;
+  g.stepTarget(.05);
+  assert(Math.abs(g.digT-1/600)<1e-10,'only 1 ms since the fresh press');
+}
+console.log('PASS rival removal and placement, held input, fresh press and queued frame');
 // A queued animation frame can have a timestamp older than the pointer event.
 {
   const {g,sent}=fixture();

@@ -459,6 +459,16 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` ile 22 ölçüm satırı aynı kaldı. 6.000 başlangıçta ortak hedef yoktu, 1.040/1.040 bot puan aldı. Standart 80'er botun ilk puan ortancaları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye ve toplamları 3.152 / 3.342 / 2.769 / 3.010 / 2.561 puan. Hareket, kazma, doku, su, ışık, ses, kısa performans, üç mobil yapılandırma ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti.
 - **Durum** V2 tamamlandı. Fiziksel telefon, hücresel ağ ve pil tüketimi ölçülmedi. Sıradaki kontrolde rakibin nişangâh ile maden arasına blok koyması hâlinde yeni bloğun çatlama ve kırılma süresini farklı kare hızlarında karşılaştır. Yalnız doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Kazı sırasında araya konan blok
+
+`b2ea11f` sürümünde rakip elmasın önüne renkli blok koyduğunda yeni hedefe ilk karenin tamamı sayılıyordu. Güncelleme kareden 1 ms önce geldiğinde 20 Hz'de blok için 600 ms dolmadan, 551 ms'de kırma isteği gidiyordu.
+
+- Kazma basılıyken istemci yeni blokların geliş anını sonraki hedef kontrolüne kadar tutuyor. Yalnız nişangâha giren bloğun süresini sınırlıyor. Oyuncu bu sırada bırakıp tekrar basmışsa son basış geçerli. Ek ışın taraması yok. Kazma hızları ve puanlama değişmedi.
+- Beş haritada 20'şer tohum (194814 + k × 17891231, k=0…19), iki oyuncu ve 20 / 30 / 60 / 120 Hz ile aynı deneme tekrarlandı. Rakip blok koymadan önce elmas 1,2 saniye kazıldı. Kırma isteği 551 / 567,67 / 584,33 / 592,67 ms'den dört hızda da ilk uygun kareye (601 ms) geldi. 400 denemede erken istek 400'den, ilk 1 ms'de çatlama eşiğini aşan deneme 300'den sıfıra indi. Her dünyada sunucuya bir kez iletilen kazı dizisinde yalnız elmas 12 puan verdi. Harita başına 240 puan korundu.
+- `feedback.test.cjs` rakibin blok koymasını ve kaldırmasını, komşu blokları, tekrar gelen paketleri, kuyruktaki kareyi ve yeniden basışı kapsıyor. 10–144 Hz'de üç kazma seviyesi, üç blok rengi, altı farklı kare içi zaman ve iki basış senaryosuyla ek 864 denemede erken istek 312'den sıfıra indi. Geç istek yoktu. 320×568 mobil emülasyonda kontrollü saatle Chromium WebGL, Chromium CPU ve WebKit'in her birinde 32 erken istek sıfıra indi.
+- `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` ile 22 ölçüm satırı önceki sürümle aynı. 6.000 başlangıçta ortak hedef yoktu, 1.040 botun tamamı puan aldı. Standart 80'er botun ilk puan ortancaları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye, toplamları 3.152 / 3.342 / 2.769 / 3.010 / 2.561 puan. Hareket, kazma, doku, su, ışık, ses, kısa performans, üç mobil yapılandırma ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti.
+- **Durum** V2 tamamlandı. Fiziksel telefon, hücresel ağ ve pil tüketimi ölçülmedi. Sıradaki kontrolde oyuncu kazarken parmağını sürükleyip iki bitişik maden arasında hedef değiştirdiğinde çatlama, kırılma süresi ve puanları karşılaştır. Yalnız doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.
