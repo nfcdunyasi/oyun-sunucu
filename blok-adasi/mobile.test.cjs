@@ -640,7 +640,7 @@ async function run(){
     // Replay pointer packets, including an up event with no matching last move.
     const input=await page.evaluate(async()=>{
       const g=window.__BA._dbg().G, cv=g.el.cv, c=g.cam;
-      const send=(type,pointerId,clientX,clientY=180)=>cv.dispatchEvent(new PointerEvent(type,{
+      const send=(type,pointerId,clientX,clientY=180,target=cv)=>target.dispatchEvent(new PointerEvent(type,{
         pointerType:'touch',pointerId,clientX,clientY,bubbles:true,cancelable:true
       }));
       const yaw=c.yaw, pitch=c.pitch, k=.0062*g.opts.sense/100;
@@ -652,13 +652,14 @@ async function run(){
       const bearing=Math.atan2(c.tx-c.ex,c.tz-c.ez);
       const firstFrame=Math.atan2(Math.sin(yaw-bearing),Math.cos(yaw-bearing))/k;
       const fixed=[c.yaw,c.pitch];
-      // Simultaneous contacts in the look zone must neither rotate nor transfer control.
+      // A pinch and normal release must neither rotate nor transfer control.
       for(const ownerFirst of [true,false]){
         send('pointerdown',71,500);
         send('pointerdown',72,600);
         send('pointermove',71,455,156);
         send('pointermove',72,660,210);
         send('pointerup',ownerFirst?71:72,655);
+        if(ownerFirst)send('pointermove',72,645,210);
         send('pointerup',ownerFirst?72:71,450);
       }
       for(const cancel of ['pointercancel','lostpointercapture']){
@@ -675,6 +676,28 @@ async function run(){
       send('pointermove',71,465);
       send('pointerup',71,465);
       const resumed=(fixed[0]-c.yaw)/k;
+      // If the system cancels the original look contact, only a new swipe
+      // from the surviving finger's last position should move the camera.
+      const dig=g.el.btns.querySelector('[data-b="dig"]'), interruptions=[];
+      for(const cancel of ['pointercancel','lostpointercapture']){
+        const start=c.yaw;
+        send('pointerdown',73,75,280);
+        send('pointermove',73,75,222);
+        send('pointerdown',74,750,300,dig);
+        send('pointerdown',71,480);
+        send('pointerdown',72,600);
+        send('pointermove',71,440);
+        send('pointermove',72,640,160);
+        send(cancel,71,0,0);
+        if(cancel==='pointercancel')send('lostpointercapture',71,0,0);
+        const still=c.yaw===start && c.pitch===fixed[1];
+        send('pointermove',72,675,160);
+        send('pointerup',72,675,160);
+        interruptions.push([still,Math.round((start-c.yaw)/k),c.pitch===fixed[1],
+          !!g.joy?.run,g.digging,!g.look]);
+        send('pointercancel',73,0,0);
+        send('pointercancel',74,0,0,dig);
+      }
       const wheel=(deltaY,ctrlKey=false)=>{
         const e=new WheelEvent('wheel',{ctrlKey,deltaY,deltaX:10,bubbles:true,cancelable:true});
         cv.dispatchEvent(e);
@@ -682,11 +705,12 @@ async function run(){
       };
       const slots=[wheel(14,true),wheel(0),wheel(14),wheel(-14)];
       c.yaw=yaw; c.pitch=pitch;
-      return {dx,dy,firstFrame,stable,resumed,slots};
+      return {dx,dy,firstFrame,stable,resumed,interruptions,slots};
     });
     assert(Math.abs(input.dx-45)<1e-6 && Math.abs(input.dy+10)<1e-6);
     assert(Math.abs(input.firstFrame-45)<1e-6,'camera did not apply the full swipe on the next frame');
     assert(input.stable && Math.abs(input.resumed-10)<1e-6);
+    for(const state of input.interruptions)assert.deepEqual(state,[true,35,true,true,true,true]);
     assert.deepEqual(input.slots,[[true,0],[true,0],[true,1],[true,0]]);
     console.log('touch release, competing fingers, cancellation and wheel',input.dx,input.dy);
 

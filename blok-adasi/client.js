@@ -2139,7 +2139,7 @@ class Game {
     this.el.bar.addEventListener('click',e=>{if (!e.detail) selectSlot(e);});
     // dokunma: sol alt yarım = yürüme kolu, gerisi = bakış
     const cv = this.el.cv;
-    const lookTouches = new Set();
+    const lookTouches = new Map();
     cv.addEventListener('contextmenu', (e) => e.preventDefault());
     cv.addEventListener('pointerdown', (e) => {
       if (!this.playing()) return;
@@ -2160,15 +2160,17 @@ class Game {
       }
       if (e.pointerType === 'mouse' && e.button === 2) { this.tryPut(); return; }
       // Yalnız bakış alanında başlayan temasları say. Kol ve kazma ayrı çalışır.
+      const look = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, mouse: e.pointerType === 'mouse' };
       if (e.pointerType==='touch') {
-        lookTouches.add(e.pointerId);
+        lookTouches.set(e.pointerId,look);
         if (lookTouches.size>1) {
+          look.multi=true;
           if (this.look) this.look.multi=true;
           return;
         }
       }
       if (!this.look) {
-        this.look = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, mouse: e.pointerType === 'mouse' };
+        this.look = look;
         if (e.pointerType === 'mouse' && e.button === 0) this.beginDig(e,true);
       }
     });
@@ -2199,14 +2201,21 @@ class Game {
         return;
       }
       if (this.look?.id===e.pointerId) turn(this.look,e);
+      else {
+        const other=lookTouches.get(e.pointerId);
+        if (other) { other.x=e.clientX; other.y=e.clientY; }
+      }
     });
     const end = e => {
-      lookTouches.delete(e.pointerId);
+      const wasLookTouch=lookTouches.delete(e.pointerId);
       if (this.joy?.id===e.pointerId) { this.joy=null; this.el.joy.style.display='none'; }
       if (this.look?.id===e.pointerId) {
         // Hızlı kaydırmada son konum yalnızca pointerup ile gelebilir.
         if (e.type==='pointerup' && e.pointerType==='touch' && !this.look.multi) turn(this.look,e);
-        this.look=null;
+        // Sistem ilk teması iptal ederse kalan parmağın son konumundan devam et.
+        // Normal bırakışta sıkıştırma hareketini diğer parmağa aktarma.
+        this.look=wasLookTouch && e.type!=='pointerup' && lookTouches.size
+          ? lookTouches.values().next().value : null;
         this.mouseDig=false;
       }
     };

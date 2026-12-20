@@ -661,6 +661,16 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - Standart ve geniş tohum serilerindeki 22 ölçüm satırı önceki sürümle aynı. 6.000 başlangıçta ortak hedef yoktu. Tekrarlanan seriyi bir kez sayınca 1.040/1.040 bot puan aldı. Harita başına 80 botun toplamları 3.152, 3.342, 2.769, 3.010 ve 2.561 puan, ilk puan medyanları 10,08, 11,34, 10,50, 11,20 ve 13,30 saniyeydi.
 - **Durum** V2 tamamlandı. Yarım dönüşü Chromium emülasyonunda doğruladım. Fiziksel telefon, pil tüketimi ve hücresel ağ doğrulanmadı. Sırada sistem hareketiyle yalnızca bir parmak iptal edildiğinde diğer parmakların yürüyüş, bakış ve kazı kontrolünü koruduğunu denetle. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Bakış alanında tek temasın iptali
+
+`ff6beb6` sürümünde yürüme, bakış ve kazma parmaklarından birini iptal ettiğim 30 denemede diğer iki kontrol korundu. Ancak bakış alanına ikinci bir parmak eklediğimde sistem ilk bakış temasını iptal ederse kalan parmakla kamera dönmüyordu. Kazma basılıyken oyuncu nişangâhı taştan madene kaydıramıyordu.
+
+- İstemci artık bakış temaslarının son konumlarını saklıyor. Sistem bir teması iptal ettiğinde veya tarayıcı o parmağı izlemeyi bıraktığında kalan parmağın yeni hareketiyle devam ediyor. İki parmakla yapılan hareket ve normal bırakış kamerayı döndürmüyor. Yürüme, kazma, sunucu ve puan kuralları değişmedi.
+- Mobil Chromium'da beş haritada aynı girdileri kullandım. Her haritada 10 `pointercancel` ve 10 `lostpointercapture` denemesinde ilk bakış teması kesilince 35 piksellik kaydırmanın doğru işlendiği deneme sayısı toplamda 0/100'den 100/100'e çıktı. İkinci temas kesildiğinde iki sürüm de 100/100 geçti. İptal anında kamera sıçramadı. Chromium dokunma sürücüsüyle dört eşzamanlı parmak ve `releasePointerCapture` denemesinde de 35 pikselin tamamı işlendi.
+- Ayrı kazı denemelerinde yerel oyuncuyu açıkta duran cevherin üzerine yerleştirdim. Harita sırasıyla 1300039956, 84431089, 1624008498, 1324295719 ve 26068376 tohumlarında ilk bakış teması iptal edilince kalan parmağı 120 piksel aşağı kaydırdım. Önceki sürüm beşinde de taşı hedefledi ve 0 puan aldı. Yeni sürüm aynı konumlarda dört elmas ve bir altın kazarak 52 puan aldı.
+- `mobile.test.cjs` yeni kontrolle eski sürümde 35 yerine 0 piksel ölçerek başarısız oldu. Düzeltilmiş sürümde Chromium CPU, WebGL ve WebKit geçti. Hareket, kazma, doku, su, ses, ışık, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri de geçti. Beş haritanın standart ve geniş serilerinde 22 ölçüm satırı değişmedi. 6.000 başlangıçta ortak hedef yoktu. Tekrarlanan seriyi bir kez sayınca 1.040/1.040 bot puan aldı. Harita başına 80 botluk toplamlar 3.152, 3.342, 2.769, 3.010 ve 2.561 puan, ilk puan medyanları 10,08–13,30 saniyeydi.
+- **Durum** V2 tamamlandı. Sistem iptali emüle edildi. Fiziksel telefondaki sistem hareketleri, pil ve hücresel ağ doğrulanmadı. Sırada kazma düğmesinden dışarı kaydırıp aynı bloğa tekrar basıldığında kazı ilerlemesini ve darbe zamanını farklı kare hızlarında karşılaştır. Yalnız doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.
