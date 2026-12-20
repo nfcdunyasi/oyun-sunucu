@@ -2404,8 +2404,10 @@ class Game {
     if (this.digging || this.mouseDig) {
       const h=this.hit;
       if (h && i===I(h.x,h.y,h.z)) this.digStart=performance.now();
-      // Araya giren bloklardan hangisinin hedef olduğu sonraki ışında belli olur.
+      // İki kare arasında araya girip kaldırılan bloğun son açılma anını da tut.
       else if (t && t!==10) (this.digPlacements ??= new Map()).set(i,performance.now());
+      else if (this.wb[i] && this.wb[i]!==10 && this.digPlacements?.has(i))
+        this.digPlacements.set(i,performance.now());
     }
     this.setLocal(i,t);
   }
@@ -3108,14 +3110,17 @@ class Game {
     const maxT = (this.cam.fp ? 0 : (this.cam.cur || 0)) + REACH + 0.5;
     // üçüncü kişide kamera ile karakter arasındaki blokları (ot, yaprak) hedefleme
     const minT = this.cam.fp ? 0 : Math.max(0, (this.cam.cur || 0) - 0.9);
-    let through;
+    const placements=this.digPlacements?.size ? this.digPlacements : null;
+    let through, openedAt;
     while (t < maxT) {
       const b = this.blk(x, y, z);
-      if (b && b !== 10 && t >= minT) return { x, y, z, n, t, b, through };
-      // Yalnızca nişan hattında tahminen açılan hücreler bu kazıyı etkiler.
-      if (this.pend.size && t>=minT && x>=0 && x<W && z>=0 && z<D && y>=0 && y<H) {
+      if (b && b !== 10 && t >= minT) return { x, y, z, n, t, b, through, openedAt };
+      // Yalnız nişan hattında, hedefin önünde kalan değişiklikler kazıyı etkiler.
+      if ((this.pend.size || placements) && t>=minT && x>=0 && x<W && z>=0 && z<D && y>=0 && y<H) {
         const j=I(x,y,z);
         if (this.pend.has(j)) (through ??= []).push(j);
+        const at=placements?.get(j);
+        if (at!=null) openedAt=Math.max(openedAt ?? 0,at);
       }
       if (tx < ty && tx < tz) { x += sx; t = tx; tx += tdx; n = [-sx, 0, 0]; }
       else if (ty < tz) { y += sy; t = ty; ty += tdy; n = [0, -sy, 0]; }
@@ -3183,7 +3188,10 @@ class Game {
     }
     if (this.digPlacements?.size) {
       const placedAt=this.digPlacements.get(i);
-      if (want && placedAt!=null) this.digStart=Math.max(this.digStart ?? 0,placedAt);
+      // Aradaki kare çizilmese de kapalı geçitten kazı ilerlemesi taşıma.
+      if (h?.openedAt!=null) this.digT=0;
+      if (want && (placedAt!=null || h.openedAt!=null))
+        this.digStart=Math.max(this.digStart ?? 0,placedAt ?? 0,h.openedAt ?? 0);
       this.digPlacements.clear();
     }
     if (!want) {

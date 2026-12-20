@@ -9,7 +9,8 @@ const Miner=Function('navigator','vibrate','clamp','performance',
   'return class Miner {static crackStage=crackStage;static hardness=HARD;'+section('  onEvents(','  onPhase(prev, v)')+
   section('  syncing() {','  /* ---------- sunucudan gelen görünüm')+
   section('  sparkle(x, y, z, t)','  explode(')+section('  setLocal(i, t)','  syncPlayers(v)')+
-  section('  pulse(pattern)','  placement(h)')+section('  tryPut()','  burst(x, y, z, t, n, nrm)')+
+  section('  blk(x, y, z) {','\n')+section('  camDir() {','  stepCam(dt) {')+
+  section('  ray() {','  placement(h)')+section('  tryPut()','  burst(x, y, z, t, n, nrm)')+
   section('  burst(x, y, z, t, n, nrm)','  ambient(dt)')+'}')(device,device.vibrate,(x,a,b)=>Math.min(b,Math.max(a,x)),{now:()=>now});
 const el={style:{setProperty(){}},classList:{toggle(){}}};
 function fixture(tool=0){
@@ -138,6 +139,41 @@ for(const mouse of [false,true])for(const firstPress of [false,true]){
   assert(Math.abs(g.digT-1/600)<1e-10,'only 1 ms since the fresh press');
 }
 console.log('PASS rival removal and placement, held input, fresh press and queued frame');
+// A short obstruction can fall entirely between two rendered frames. Use
+// the real ray so edits beside or behind the diamond cannot interrupt it.
+for(const offset of [-64,1,64])for(const opened of [0,10])for(const queued of [false,true]){
+  const {g,sent}=fixture(),back=(18*64+8)*64+5,cell=back+offset;
+  delete g.ray;delete g.blk;delete g.reachOk;
+  Object.assign(g,{applied:0,evFirstEdits:true,me:{x:5.5,y:17,z:5.5},
+    cam:{fp:true,ex:5.5,ey:18.5,ez:5.5,yaw:0,pitch:0},digI:-1,digT:0});
+  g.wb[back]=8;
+  const frame=ms=>{now+=ms;g.lastT=now;g.stepTarget(ms/1000)};
+  for(let n=0;n<12;n++)frame(100);
+  now+=5;
+  g.applyEdits({e0:0,es:[cell,21]});
+  now+=85;
+  g.applyEdits({e0:1,es:[cell,opened]});
+  // Air and water are both transparent. A later transition between them
+  // must not restart the clock, nor may a duplicate of the original edits.
+  now+=.5;
+  g.applyEdits({e0:0,es:[cell,21,cell,opened,cell,10-opened]});
+  if(queued){
+    g.lastT=now-1.5;
+    g.stepTarget(.089);
+    if(offset===-64)assert.equal(g.digT,0);
+  }
+  now+=.5;
+  g.lastT=now;
+  g.stepTarget(queued ? .002 : .091);
+  assert.equal(g.digI,back);
+  const elapsed=offset===-64?1:1291;
+  assert(Math.abs(g.digT-elapsed/1500)<1e-10,'only a crossed block restarts the strike');
+  for(let left=1499-elapsed;left>0;left-=100)frame(Math.min(left,100));
+  assert.deepEqual(sent,[]);
+  frame(1);
+  assert.deepEqual(sent,['dig']);
+}
+console.log('PASS obstructions between frames, queued frame and transparent transitions');
 // Drag from coal to the adjacent diamond while the other finger holds dig.
 // Sample the actual look handler, including multiple moves within a frame.
 const swipe=Function('clamp','return function(L,e){const lookTouches=new Set([1]);'+

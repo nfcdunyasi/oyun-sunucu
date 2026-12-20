@@ -519,6 +519,16 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - `feedback.test.cjs` bölünmüş güncellemeleri ve geçit durumlarını, `mobile.test.cjs` nişan, pusula, bağımsız kazı ve skoru denetliyor. Chromium WebGL, Chromium CPU, WebKit, hareket, kazma, doku, su, ses, ışık, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti. `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` ile 22 ölçüm satırı değişmedi. 6.000 başlangıçta ortak hedef yoktu, 1.040/1.040 bot puan aldı.
 - **Durum** V2 tamamlandı. Fiziksel telefon, hücresel ağ ve pil tüketimi ölçülmedi. Sıradaki kontrolde rakip geçidi kapatıp açarken oyuncu kazmaya basılı tutarsa ilk darbenin doğru bloktan ve doğru zamandan başlayıp başlamadığını incele. Yalnız doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — İki kare arasında kapanıp açılan geçitte kazı
+
+`4e3ee7d` sürümünde kazma basılıyken rakip nişan hattına blok koyup kaldırdığında, kapalı geçidin ekrana çizilip çizilmemesi kazı süresini değiştiriyordu. Aradaki kare atlanırsa elmasın önceki ilerlemesi korunuyor ve kapalı geçen süre de sayılıyordu.
+
+- İstemci geçidin tekrar açılma zamanını bir sonraki hedef kontrolüne kadar saklıyor. Mevcut nişan ışını hedefin önündeki son açılma anını buluyor. Kazı o andan veya daha sonra yapılan yeni basıştan başlıyor. Yandaki ve hedefin arkasındaki düzenlemeler, aynı paketin tekrarı ve hava ile su arasındaki geçişler ilerlemeyi kesmiyor. Ek ışın taraması yok. Sunucu, kazma hızları ve puan kuralları değişmedi.
+- Beş haritada 20'şer tohum (194814 + k × 17891231, k=0…19), iki oyuncu ve 20 / 30 / 60 / 120 Hz ile önceki sürümle aynı girdiler denendi. Elmas 1,2 saniye kazıldı, rakip geçidi 85 ms kapattı. Açılıştan 1 ms sonra ilk kare işlendi. Aradaki kare atlandığında erken kazı isteği 400'den sıfıra indi. Açılıştan isteğe süre 251 / 234,33 / 217,67 / 217,67 ms'den dört hızda da 1.501 ms'ye çıktı. Kapalı geçidin çizildiği 400 kontrol denemesi iki sürümde de 1.501 ms sürdü. Her dünyada sunucuya bir kez iletilen kazıyla harita başına 240 puan korundu.
+- Beş cevher, üç kazma seviyesi, iki kamera, dört yön ve 10–144 Hz aralığında yedi hızla 3.360 ek denemede erken istek 3.360'tan sıfıra indi. Geç veya yanlış hedefe giden istek yoktu. Yerel iki oyunculu mobil Chromium CPU testinde dokunma basılı tutuldu (tohum 1289330407, elmas 12887, konum sabit). Geçit kapalıyken yedi hedef güncellemesi atlatıldı. Açılıştan sonraki ilk karede ilerleme %54,45'ten %0,45'e indi. Kazı 1.506,6 ms sonra tamamlandı, puanlar 12 ve 0 oldu.
+- `feedback.test.cjs` nişan hattını ve süreyi, `mobile.test.cjs` sıradaki karenin açılmadan önce zaman damgası almasını denetliyor. Chromium WebGL, Chromium CPU, WebKit, hareket, kazma, doku, su, ses, ışık, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti. `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` ile 22 ölçüm satırı aynı kaldı. 6.000 başlangıçta ortak hedef yoktu, 1.040/1.040 bot puan aldı.
+- **Durum** V2 tamamlandı. Fiziksel telefon, hücresel ağ ve pil tüketimi ölçülmedi. Sıradaki kontrolde kazma basılıyken tarayıcı arka plana alınıp yeniden açıldığında yeni dokunuş olmadan darbe veya puan oluşup oluşmadığını incele. Yalnız doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

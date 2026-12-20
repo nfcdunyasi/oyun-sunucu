@@ -155,7 +155,7 @@ async function run(){
           X:null,cpu:false,emo:{sync(){},frame(){}},wb:new Uint8Array(live.wb.length),sites:new Set([front,other]),
           cam:{fp:true,yaw:0,pitch:0,ex:5.5,ey:18.5,ez:5.5},me:{x:5.5,y:17,z:5.5},
           applied:0,evFirst:false,evSeen:0,finds:null,pend:new Map(),fuses:[],signalTarget:null,signalEdge:[],detT:1,
-          digI:front,digT:.999,digging:true,dugOnce:true,digStart:null,uiT:0,lastT:1000,lbKey:null,
+          digI:front,digT:.999,digging:true,dugOnce:true,digStart:null,digPlacements:new Map(),uiT:0,lastT:1000,lbKey:null,
           advancePlayer(){},stepCam(){},stepLight(){},stepParts(){},ambient(){},stepRemote(){},placeTags(){},
           flushMesh(){},adapt(){},draw(){},syncPlayers(){},renderBar(){},panel(){},sparkle(){},burst(){},pulse(){},
           snd:{play(){},silenceEffects(){}}
@@ -225,10 +225,27 @@ async function run(){
           chain.el.ore.textContent===(replaced?'Altın +4':'Demir +2') && chain.el.posB.textContent==='0';
         return {path,recovered,hud};
       });
-      return {races,rollback:{exposed,restored,clean},chains};
+      // The last strike was queued before the rival closed and reopened
+      // the passage. Both updates arrive before that frame is drawn.
+      const gap=setup(back),miner=gap.g;
+      miner.wb[back]=8;
+      miner.sites.delete(front);
+      const queued=performance.now()-1;
+      miner.lastT=queued-100;
+      gap.frame(queued-50);
+      miner.digT=.99;
+      miner.applyEdits({e0:0,es:[front,21]});
+      miner.applyEdits({e0:1,es:[front,0]});
+      gap.frame(queued);
+      const interrupted=miner.digI===back && miner.digT===0 && miner.wb[back]===8 && !gap.digs.length;
+      const reopened=miner.digStart;
+      gap.frame(reopened+1);
+      const resumed=Math.abs(miner.digT-1/1500)<1e-9 && miner.hit?.b===8 && !gap.digs.length;
+      return {races,rollback:{exposed,restored,clean},chains,interrupted,resumed};
     });
     assert.deepEqual(feedback.rollback,{exposed:true,restored:true,clean:true});
     for(const chain of feedback.chains)assert.deepEqual(chain,{path:true,recovered:true,hud:true});
+    assert(feedback.interrupted && feedback.resumed,'reopening between frames restarts the diamond strike');
     console.log('PASS consecutive digs, timeout, rival replacement and compass');
     console.log('PASS unconfirmed dig restored before the next strike, label and compass');
     for(const result of feedback.races)assert.deepEqual(result,{switched:true,pending:true,score:true,confirmed:true});
