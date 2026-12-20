@@ -701,7 +701,12 @@ html.ba-active,html.ba-active body{overscroll-behavior:none;overflow:hidden!impo
 #ky.ba .ba-hint,#ky.ba .ba-joyhint,#ky.ba .ba-tool{pointer-events:none}
 #ky.ba .ba-gear{margin-left:auto}
 @media(orientation:landscape) and (max-height:520px){
- #ky.ba{--bs:clamp(44px,calc(14dvh * var(--size)),62px)}
+ #ky.ba{
+   --bs:clamp(44px,calc(14dvh * var(--size)),62px);
+   --buttons-x:calc(env(safe-area-inset-right,0px) + 14px);
+   /* İki sütun, büyük kazma düğmesi (1,14 kat), 7px aralık ve 3px boşluk. */
+   --buttons-space:calc(var(--buttons-x) + 2.14 * var(--bs) + 10px);
+ }
  #ky.ba .ba-btns{gap:7px}
  #ky.ba .ba-slot{width:clamp(34px,7.4vw,44px);height:clamp(34px,7.4vw,44px)}
  #ky.ba .ba-joyhint{height:76px;width:76px}
@@ -714,17 +719,28 @@ html.ba-active,html.ba-active body{overscroll-behavior:none;overflow:hidden!impo
 }
 @media(max-width:660px) and (orientation:landscape){
  #ky.ba .ba-bar{gap:2px;padding:3px}
- #ky.ba .ba-btns{right:calc(env(safe-area-inset-right,0px) + 7px)}
+ #ky.ba{--buttons-x:calc(env(safe-area-inset-right,0px) + 7px)}
+ #ky.ba .ba-btns{right:var(--buttons-x)}
  #ky.ba .ba-got{display:none}
 }
 @media(orientation:landscape) and (max-width:660px) and (max-height:520px){
+ #ky.ba .ba-tgt{font-size:11px;padding:2px 3px;top:calc(50% + 14px)}
  #ky.ba .ba-feed{bottom:calc(env(safe-area-inset-bottom,0px) + 138px)}
  #ky.ba .ba-feed div{flex-direction:column;gap:0;font-size:clamp(11px,2.3vw,12.5px);line-height:1.2;padding:2px 5px;white-space:normal}
 }
-@media(orientation:landscape) and (min-width:431px) and (max-width:570px) and (max-height:520px){
- #ky.ba{--bs:clamp(44px,calc(14dvh * var(--size)),min(11vw,62px))}
- #ky.ba .ba-joyhint{left:calc(env(safe-area-inset-left,0px) + 10px)}
- #ky.ba .ba-bar{left:calc(50% - 16px)}
+@media(orientation:landscape) and (min-width:431px) and (max-width:760px) and (max-height:520px){
+ #ky.ba{
+   --play-width:calc(100vw - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px));
+   --bs:clamp(44px,14dvh * var(--size),min(var(--play-width) * .11,62px));
+   --stick:clamp(50px,var(--play-width) - 350px,76px);
+   --stick-x:calc(env(safe-area-inset-left,0px) + clamp(4px,var(--play-width) - 430px,26px));
+   --label-space:calc(50vw - env(safe-area-inset-left,0px) - 89px);
+ }
+ /* Envanter, yürüme alanı ile eylem düğmeleri arasında ortalanır. */
+ #ky.ba .ba-bar{left:calc(var(--stick-x) + var(--stick) + 3px);right:var(--buttons-space);margin-inline:auto;max-width:max-content;transform:none}
+ #ky.ba .ba-joyhint{left:var(--stick-x);width:var(--stick);height:var(--stick);font-size:clamp(9px,var(--stick) * .16,12px);line-height:1.2}
+ #ky.ba .ba-tool{font-size:clamp(10px,var(--label-space) / 13,12px);padding-inline:4px;white-space:nowrap}
+ #ky.ba .ba-got{font-size:clamp(10px,var(--label-space) / 17,12.5px)}
 }
 @media(max-width:430px),(orientation:portrait) and (max-width:500px){
  #ky.ba .hud .r1{gap:4px}
@@ -744,8 +760,16 @@ html.ba-active,html.ba-active body{overscroll-behavior:none;overflow:hidden!impo
  #ky.ba .ba-feed div:not(:last-child){display:none}
  #ky.ba .ba-feed div{overflow-wrap:anywhere;line-height:1.25}
 }
+@media(orientation:portrait) and (max-width:500px) and (max-height:660px){
+ /* Düğmeleri hedef etiketinin sağında veya altında tut. */
+ #ky.ba .ba-btns{
+   right:calc(env(safe-area-inset-right,0px) + 7px);
+   --bs:clamp(44px,51px * var(--size),max(23vw - 29px,(50dvh - 150px - env(safe-area-inset-bottom,0px)) / 2.14));
+ }
+ #ky.ba .ba-tgt{top:calc(50% + 14px);font-size:11px;padding:2px 3px}
+ #ky.ba .ba-tool{max-width:calc(50vw - 64px);font-size:11px;line-height:1.2;padding:3px 5px;text-wrap:balance}
+}
 @media(orientation:portrait) and (max-height:540px){
- #ky.ba .ba-btns{right:calc(env(safe-area-inset-right,0px) + 7px);--bs:clamp(44px,calc(51px * var(--size)),55px)}
  #ky.ba .ba-hint{top:calc(env(safe-area-inset-top,0px) + 149px);line-height:1.2;padding:3px 9px}
  #ky.ba .ba-feed{top:calc(env(safe-area-inset-top,0px) + 189px)}
  #ky.ba .ba-feed div{padding:2px 6px;font-size:12px}
@@ -759,10 +783,12 @@ html.ba-active,html.ba-active body{overscroll-behavior:none;overflow:hidden!impo
 @media(orientation:landscape) and (max-height:300px){
  #ky.ba .ba-hint{font-size:11px;top:calc(env(safe-area-inset-top,0px) + 85px);padding:3px 6px}
  #ky.ba .ba-tool{max-width:35vw;bottom:calc(env(safe-area-inset-bottom,0px) + 101px)}
- #ky.ba .ba-feed{left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 66px);max-width:46vw}
- #ky.ba .ba-feed div{font-size:11px;line-height:1.2;padding:2px 4px;text-align:center}
 }
-@media(orientation:landscape) and (max-width:660px) and (max-height:300px){
+@media(orientation:landscape) and (max-height:320px){
+ #ky.ba .ba-feed{left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 66px);max-width:min(46vw,100vw - 2 * var(--buttons-space) - 4px)}
+ #ky.ba .ba-feed div{font-size:11px;line-height:1.2;padding:2px 4px;text-align:center;flex-direction:row;gap:4px;white-space:nowrap}
+}
+@media(orientation:landscape) and (max-width:660px) and (max-height:320px){
  #ky.ba .ba-feed{bottom:calc(env(safe-area-inset-bottom,0px) + 60px)}
 }
 @media(orientation:landscape) and (max-height:480px) {
@@ -801,6 +827,18 @@ html.ba-active,html.ba-active body{overscroll-behavior:none;overflow:hidden!impo
 @media(max-height:360px){#ky.ba .hero p{display:block;margin:10px 0 0;font-size:11px}}
 @media(max-height:520px){#ky.ba .ba-det{top:calc(env(safe-area-inset-top,0px) + 53px)}}
 @media(min-width:431px){#ky.ba .ba-lb div{max-width:min(23vw,calc(50vw - 142px - env(safe-area-inset-left,0px)))}}
+@media(orientation:landscape) and (min-width:431px) and (max-height:520px){
+ #ky.ba .ba-lb div{line-height:1.2;max-width:min(23vw,26vw - 14px - env(safe-area-inset-left,0px),50vw - var(--compass-space,142px) - env(safe-area-inset-left,0px))}
+}
+@media(orientation:landscape) and (min-width:431px) and (max-width:550px) and (max-height:520px){
+ #ky.ba .hud .pos{flex-shrink:0}
+ #ky.ba .hud .pos small{display:none}
+ #ky.ba .ba-det{font-size:11px;gap:4px;padding-right:7px}
+ #ky.ba .ba-det span{padding-left:4px}
+ #ky.ba .ba-lb div{--compass-space:124px;gap:3px;font-size:11px;padding:2px 4px}
+ #ky.ba .ba-lb div i{width:9px;height:9px}
+ #ky.ba .ba-lb .gap{padding:4px}
+}
 @media(max-width:430px),(orientation:portrait) and (max-width:500px){#ky.ba .ba-lb div{max-width:44vw}}
 @media(max-width:375px){#ky.ba .ba-det{left:calc(50% - 16px);font-size:11px;gap:4px;padding-right:7px}#ky.ba .ba-det span{padding-left:4px}}
 @media(prefers-reduced-motion:reduce){#ky.ba *{animation:none!important;transition:none!important}}

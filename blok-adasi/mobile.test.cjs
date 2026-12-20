@@ -482,9 +482,24 @@ async function run(){
       assert.equal(await page.evaluate(()=>scrollY),0);
     }
     await close();
-    for(const [width,height] of [[320,480],[320,568],[375,667],[390,844],[440,785],[480,270],[480,320],[480,375],[568,320],[667,375],[844,390]]){
+    const safeArea=safari ? null : await page.context().newCDPSession(page);
+    for(const [width,height,left=0,right=0,bottom=0] of [
+      [320,480],[320,568],[375,667],[390,844],[440,785],[480,270],[480,320],[480,375],[568,320],[667,375],
+      [320,568,0,0,34],[480,270,24,24,16],[480,320,44,44,21],[480,320,0,44,21],[568,320,44,0,21],
+      [568,320,44,44,21],[667,375,44,44,21],[852,393,59,59,21],[844,390]
+    ]){
       await page.setViewportSize({width,height});
       await page.waitForFunction(w=>document.querySelector('#ky').clientWidth===w,width);
+      const insets={top:0,left,right,bottom};
+      let override;
+      if(bottom){
+        // WebKit has no CDP inset override. Substitute only the game's environment values.
+        if(safeArea)await safeArea.send('Emulation.setSafeAreaInsetsOverride',{insets});
+        else{
+          const css=await page.locator('#ba-style').textContent();
+          override=await page.addStyleTag({content:css.replace(/env\(safe-area-inset-(\w+),0px\)/g,(_,k)=>insets[k]+'px')});
+        }
+      }
       if(width===320){
         for(const k of [5,0]){
           await tap('[data-k="'+k+'"]');
@@ -523,7 +538,7 @@ async function run(){
       assert(Math.abs(gestures.turn-40*.0062*1.04)<1e-6);
       assert(gestures.states[0][0]===0);
       assert.deepEqual(gestures.states.map(s=>s[1]),[false,false,true,true,false]);
-      const collisions=await page.evaluate(()=>{
+      const collisions=await page.evaluate(({left,right,bottom})=>{
         // Stress the widest compass labels alongside another player's score.
         const det=document.querySelector('.ba-det'), lb=document.querySelector('.ba-lb');
         const saved=[...det.childNodes];
@@ -541,8 +556,11 @@ async function run(){
         const rects=[...document.querySelectorAll('.ba-b,.ba-bar,.ba-view,.ba-gear,.ba-det,.hud .ib,.hud .tm,.hud .pos,.ba-lb div')].filter(e=>e.offsetWidth);
         const bad=[];
         const g=window.__BA._dbg().G;
-        const labels=[g.el.got,g.el.tool,g.el.hint];
+        const labels=[g.el.got,g.el.tool,g.el.hint,g.el.tgt];
         const old=labels.map(el=>el.textContent);
+        g.el.tgt.textContent='Zümrüt  +7 puan';
+        const joyDisplay=g.el.joyhint.style.display;
+        g.el.joyhint.style.display='';
         g.el.got.textContent='💎99  🟢87  🪙123  🟠90  ⚫234  🎁12';
         g.el.tool.textContent='💎 Elmas kazma · çok hızlı';
         g.el.hint.textContent='↑ ile yüksel. Dalmak için aşağı bakıp ilerle.';
@@ -552,8 +570,16 @@ async function run(){
         g.el.feed.append(event);
         if(event.scrollWidth>event.clientWidth+1 || event.offsetWidth>g.el.feed.clientWidth+1)
           bad.push('rival score overflow');
-        rects.push(g.el.x,event,...labels.filter(e=>e.offsetWidth));
-        const minSlot=innerWidth<430 ? 44 : innerWidth<550 ? 34 : 40;
+        rects.push(g.el.x,g.el.joyhint,event,...labels.filter(e=>e.offsetWidth));
+        if(gap.scrollWidth>gap.clientWidth+1 || example.scrollWidth>example.clientWidth+1)
+          bad.push('leader score clipped');
+        for(const el of document.querySelectorAll('.ba-slot,.ba-b')){
+          const r=el.getBoundingClientRect();
+          if(r.left<left-1 || r.right>innerWidth-right+1 || r.bottom>innerHeight-bottom+1 ||
+            !el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))
+            bad.push('blocked control '+(el.dataset.b || el.dataset.k));
+        }
+        const minSlot=innerWidth<430 ? 44 : innerWidth-left-right<550 ? 34 : 40;
         if([...document.querySelectorAll('.ba-slot')].some(b=>Math.min(b.offsetWidth,b.offsetHeight)<minSlot))
           bad.push('small inventory button');
         const box=digits.parentNode.getBoundingClientRect(),value=digits.getBoundingClientRect();
@@ -596,16 +622,21 @@ async function run(){
           pop.remove();
         }
         event.remove();
+        g.el.joyhint.style.display=joyDisplay;
         labels.forEach((el,i)=>el.textContent=old[i]);
         gap.remove();
         example.remove();
         digits.textContent=score;
         det.replaceChildren(...saved);
         return bad;
-      });
-      if(width===320 || width===568 || width===844) await snap('game'+width);
-      assert.deepEqual(collisions,[],String(width)+' '+JSON.stringify(collisions));
+      },insets);
+      if(bottom){
+        if(safeArea)await safeArea.send('Emulation.setSafeAreaInsetsOverride',{insets:{}});
+        else await override.evaluate(el=>el.remove());
+      }else if(width===320 || width===568 || width===844) await snap('game'+width);
+      assert.deepEqual(collisions,[],[width,height,left,right,bottom].join(' ')+' '+JSON.stringify(collisions));
     }
+    await safeArea?.detach();
     // Replay pointer packets, including an up event with no matching last move.
     const input=await page.evaluate(async()=>{
       const g=window.__BA._dbg().G, cv=g.el.cv, c=g.cam;

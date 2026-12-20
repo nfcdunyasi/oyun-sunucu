@@ -641,6 +641,16 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - Standart ve geniş maden testlerinin 22 ölçüm satırı değişmedi. 6.000 başlangıçta ortak hedef yoktu, 1.040/1.040 bot puan aldı. Harita başına 80 botun toplam puanları sırasıyla 3.152, 3.342, 2.769, 3.010 ve 2.561 oldu. İlk puan medyanı haritaya göre 10,08–13,30 saniyeydi.
 - **Durum** V2 tamamlandı. Fiziksel telefon, hücresel ağ ve pil tüketimi doğrulanmadı. Sırada yatay ekranda çentik ve alt sistem çubuğu için güvenli alan ayrıldığında dinamit, envanter ve maden hedefinin görünürlüğünü ve dokunma alanlarını denetle. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Çentik, alt sistem çubuğu ve kazı hedefi
+
+`daf0897` sürümünde %120 düğme boyutuyla 480 × 320 yatay ekranda sağda 44, altta 21 piksel boşluk varken dinamit düğmesinin merkezindeki dokunuş envantere gidiyordu. Soldaki boşluk hem 0 hem 44 pikselken tekrarladım. 320 × 480 dikey ekranda da zümrüdün puanı, kazma bilgisi ve blok koyma düğmesi birbiriyle çakışıyordu.
+
+- Yatay ekranda envanter artık çentik payı çıkarıldıktan sonra yürüyüş alanıyla eylem düğmeleri arasına sığıyor. Kısa ekranlarda madenin puanı, kazma bilgisi, rakip bildirimi ve liderle fark için yer ayırdım. Oyun kuralları, sunucu ve puan hesabı değişmedi.
+- Yerel mobil Chromium'da aynı 30 yatay düzende envanter ve dinamit çakışması 12'den 0'a, testte herhangi bir çakışma görülen düzen sayısı 17'den 0'a indi. Dinamit merkezine yapılan dokunuşların 28/30'u komuta ulaşıyordu, şimdi 30/30'u ulaşıyor. Bu ölçümde patlatma yerine komut çağrısını saydım. 30 ek yatay ve 17 dikey denemeyle birlikte 77/77 komut ve 770/770 düğme merkezi doğruydu. Önceden denenen 11 dikey düzenin altısındaki çakışma da giderildi.
+- `mobile.test.cjs` sekiz güvenli alan örneğiyle birlikte 19 ekran düzenini, maden etiketini, uzun skorları ve dokunma alanlarını denetliyor. Chromium'da tarayıcının güvenli alan emülasyonunu, WebKit'te oyunun stilinde eşdeğer piksel değerlerini kullandım. Mobil Chromium CPU ve WebGL, WebKit, hareket, kazma, doku, su, ses, ışık, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti.
+- Beş haritada standart ve geniş tohum serilerinin 22 ölçüm satırı önceki sürümle aynı kaldı. 6.000 başlangıçta ortak hedef yoktu, 1.040/1.040 bot puan aldı. Harita başına 80 botun toplam puanları 3.152, 3.342, 2.769, 3.010 ve 2.561 oldu. İlk puan medyanları 10,08–13,30 saniye arasındaydı.
+- **Durum** V2 tamamlandı. Fiziksel cihazda çentik ve sistem hareketleri, pil tüketimi ve hücresel ağ doğrulanmadı. Sırada kazma veya yürüme basılıyken ekran döndüğünde eski dokunuşun takılı kalıp kalmadığını ve hedefin yeni ekranda doğru blokta kaldığını kontrol et. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.
