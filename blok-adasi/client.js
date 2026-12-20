@@ -2567,6 +2567,8 @@ class Game {
     const prev=this.rewardSnapshot;
     const eventGap=!this.evFirst && v.ev[0]?.[0]>this.evSeen+1;
     const gap=eventGap && v.got && prev && prev.me===v.me;
+    // Geçmişten düşen bir buluntu da sıralamayı değiştirebilir.
+    if (eventGap) this.scoreDirty=true;
     const record=(t,count)=>{
       // Zincir patlamaları 220 ms arayla ayrı paketlerde de gelebilir.
       if (!reward) {
@@ -2602,6 +2604,7 @@ class Game {
       this.evSeen = e[0];
       if (this.evFirst) continue;
       if (e[1] === 'o') {
+        this.scoreDirty=true;
         const who = v.players[e[2]], t = e[3], L = ORE_LBL[t] || ['', ''];
         const x = e[4] % W, z = Math.floor(e[4] / W) % D, y = Math.floor(e[4] / (W * D));
         if (e[2] === v.me) {
@@ -3896,7 +3899,8 @@ class Game {
       this.vw = this.el.wrap.clientWidth;
       this.vh = this.el.wrap.clientHeight;
       this.uiT += dt;
-      if (this.uiT > 0.12) { this.uiT = 0; this.ui(); }
+      // Puan ve sıralama, buluntu bildirimiyle aynı karede görünsün.
+      if (this.scoreDirty || this.uiT > 0.12) { this.scoreDirty=false; this.uiT = 0; this.ui(); }
       const muted=sfx.isMuted() || !this.snd.fx;
       if (muted!==this.effectsMuted) {
         this.effectsMuted=muted;
@@ -3911,11 +3915,12 @@ class Game {
       if (!this.wb || !this.vw || !this.vh) return;
       const v = this.view;
       if (this.playing()) this.advancePlayer(dt);
-      this.stepCompass(dt);
       this.stepCam(dt);
       this.stepLight(dt);
       this.stepTarget(dt);
       this.stepPending();
+      // Son darbeyi ve geri alınan kazıları pusulaya bu karede yansıt.
+      this.stepCompass(dt);
       this.stepParts(dt);
       this.ambient(dt);
       this.stepRemote(dt);

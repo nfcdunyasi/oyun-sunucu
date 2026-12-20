@@ -137,6 +137,48 @@ async function run(){
     });
     assert.deepEqual(race,[true,false,20,0,false,8]);
     console.log('play, contested block and deadline');
+    // Both players finish the same diamond. The compass must move on the
+    // break frame, but only the server's reply can change the score.
+    const feedback=await page.evaluate(()=>{
+      const live=window.__BA._dbg().G,diamond=18*4096+7*64+5,iron=diamond+3;
+      return [0,1].map(winner=>{
+        const el=Object.fromEntries(Object.entries(live.el).map(([key,n])=>[key,n.cloneNode(true)]));
+        Object.defineProperties(el.wrap,{clientWidth:{value:320},clientHeight:{value:568}});
+        el.wrap.querySelector('.ba-pop')?.remove();
+        el.feed.replaceChildren();
+        const players=[{id:1,c:0,n:'A',s:0},{id:2,c:1,n:'B',s:0}];
+        const view={...live.view,me:0,en:0,ev:[],players,got:[0,0,0,0,0,0],tool:0};
+        const g=Object.assign(Object.create(live),{
+          el,view,failure:{hidden:true},net:live.net.cloneNode(),ctx:{serverNow:()=>view.startAt+1000,send(){},sendQuiet(){}},
+          X:null,cpu:false,emo:{sync(){},frame(){}},wb:new Uint8Array(live.wb.length),sites:new Set([diamond,iron]),
+          cam:{fp:true,yaw:0,pitch:0,ex:5.5,ey:18.5,ez:5.5},me:{x:5.5,y:17,z:5.5},
+          applied:0,evFirst:false,evSeen:0,finds:null,pend:new Map(),fuses:[],signalTarget:null,signalEdge:[],detT:1,
+          digI:diamond,digT:.999,digging:true,dugOnce:true,digStart:null,uiT:0,lastT:1000,lbKey:null,
+          advancePlayer(){},stepCam(){},stepLight(){},stepParts(){},ambient(){},stepRemote(){},placeTags(){},
+          flushMesh(){},adapt(){},draw(){},syncPlayers(){},renderBar(){},panel(){},sparkle(){},burst(){},pulse(){},
+          snd:{play(){},silenceEffects(){}}
+        });
+        g.wb[diamond]=8;g.wb[iron]=18;
+        const frame=t=>{g.loop(t);cancelAnimationFrame(g.raf)};
+        g.ui();g.stepCompass(0);
+        const before=g.signalTarget.i;
+        frame(1050);
+        const switched=before===diamond && g.signalTarget?.i===iron && el.ore.textContent==='Demir +2';
+        const pending=!el.wrap.querySelector('.ba-pop') && el.posB.textContent==='0';
+        g.digging=false;
+        frame(1100);frame(1150);
+        const packet={...view,e0:0,en:1,es:[diamond,0],ev:[[1,'o',winner,8,diamond]],
+          players:players.map((p,j)=>({...p,s:j===winner?12:0})),got:[winner?0:1,0,0,0,0,0]};
+        g.update(null,{...g.ctx,view:packet});
+        frame(1200);
+        const pop=el.wrap.querySelector('.ba-pop');
+        const paid=el.posB.textContent==='12' && el.got.textContent.includes('💎1') && pop?.textContent.startsWith('+12 ');
+        const rival=el.posB.textContent==='0' && !pop && el.feed.textContent.includes('+12') && el.lb.textContent.includes('Fark · 12');
+        return {switched,pending,score:!!(winner?rival:paid),confirmed:g.signalTarget?.i===iron && !g.pend.size};
+      });
+    });
+    for(const result of feedback)assert.deepEqual(result,{switched:true,pending:true,score:true,confirmed:true});
+    console.log('PASS contested diamond, immediate compass and confirmed score on the same frame as the notice');
     // Rejoin directly into play without receiving the final or ready screens.
     // Use the real incoming world, but keep the old HUD and clock off the live page.
     const rejoin=await page.evaluate(()=>{

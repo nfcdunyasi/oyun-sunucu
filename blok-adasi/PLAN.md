@@ -479,6 +479,16 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` ile 22 ölçüm satırı aynı kaldı. 6.000 başlangıçta ortak hedef yoktu, 1.040/1.040 bot puan aldı. Standart 80'er botun ilk puan ortancaları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye, toplamları 3.152 / 3.342 / 2.769 / 3.010 / 2.561 puan. Hareket, kazma, doku, su, ışık, ses, kısa performans, üç mobil yapılandırma ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti.
 - **Durum** V2 tamamlandı. Fiziksel telefon, hücresel ağ ve pil tüketimi ölçülmedi. Sıradaki kontrolde iki oyuncu aynı madeni hedeflerken birinin son darbesiyle diğerinin pusulasının yeni madene geçişini ve puan bildirimini gecikmeli bağlantıda karşılaştır. Yalnız doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Aynı elması kazarken pusula ve puan bildirimi
+
+`5124d5a` sürümünde iki oyuncu aynı elması kırdığında sunucu yalnızca kazanana 12 puan veriyordu. Pusula ise son darbenin işlendiği karede kırılan elması gösteriyordu. Yeni puan bildirimi göründükten sonra kişisel puan, maden sayısı ve rakibin gördüğü puan farkı 117 ms daha eski kalabiliyordu.
+
+- Pusula artık her karede kazı ve geri alma işlemlerinden sonra çalışıyor. Sunucudan yeni bir buluntu veya olay geçmişinde boşluk gelince ilk karede puanlar ve sıralama yenileniyor. Aynı karede birden çok bildirim gelse de tek yenileme yeterli. Yerel kazı tahmini puan vermiyor. Sunucu ve puanlama kuralları değişmedi.
+- Beş haritada 20'şer tohum (194814 + k × 17891231, k=0…19), 20 / 30 / 60 / 120 Hz ve 80 / 190 / 340 / 620 ms gecikmeli yanıtlarla iki oyuncunun son darbeleri karşılaştırıldı. 400 yarışta eski hedefi gösteren oyuncu ekranı 800'den, bildirimle ilk karede uyuşmayan skor tablosu görülen yarış 375'ten sıfıra indi. Her dünyada sunucuya iki kazı iletildi, bir elmas ödülü verildi. Harita başına 240 puan korundu. Kazı olayı geçmişten düşmüş gibi gönderilen 400 ek yanıtta da puanlar ilk karede doğruydu. Tekrar gelen paketler ikinci ödül oluşturmadı.
+- `mobile.test.cjs` kontrollü karelerle iki oyuncunun ekranını, elmas kırılınca demire geçişi, onay öncesi sıfır puanı, kazananın bildirimini ve rakibin gördüğü farkı sınadı. Chromium WebGL, Chromium CPU ve WebKit geçti. Hareket, kazma, doku, ışık, su, ses, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri de geçti.
+- `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` ile 22 ölçüm satırı aynı kaldı. 6.000 başlangıçta ortak hedef yoktu. 1.040/1.040 bot puan aldı. Standart 80'er botun ilk puan ortancaları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye, toplamları 3.152 / 3.342 / 2.769 / 3.010 / 2.561 puan.
+- **Durum** V2 tamamlandı. Fiziksel telefon, hücresel ağ ve pil tüketimi ölçülmedi. Sıradaki kontrolde bağlantı açıkken sunucunun onaylamadığı kazı geri alındığında pusula ve hedef etiketinin aynı karede doğru bloğu gösterip göstermediğini sına. Yalnız doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.
