@@ -1705,7 +1705,6 @@ class Game {
     const send = this.ctx.sendQuiet || this.ctx.send;
     const payload={seed:this.seed};
     if (action==='sync') payload.from=this.applied;
-    if (action==='go') payload.durVersion=this.view.durVersion;
     send.call(this.ctx, action, payload);
   }
   showProgress() {
@@ -2271,12 +2270,18 @@ class Game {
     const v = ctx.view;
     const prev = this.view;
     this.view = v;
-    const choice=this.menuRequest;
-    if (choice) {
-      const {action,params}=choice;
-      if (!ctx.isHost || v?.phase!=='ready' || v.seed!==params.seed ||
-          (action==='map' ? v.mapOpt===params.m : v.dur===params.m &&
-            (params.durVersion==null || v.durVersion>params.durVersion))) {
+    if (!ctx.isHost || v?.phase!=='ready' || v.seed!==prev?.seed) {
+      this.menuRequest=null;
+      this.autoStart=null;
+    } else if (this.menuRequest) {
+      const {action,params}=this.menuRequest;
+      if (action==='go' || action==='cancel') {
+        if (v.startVersion!==params.startVersion || v.requested===(action==='go') && params.startVersion==null) {
+          this.menuRequest=null;
+          if (action==='go' && v.requested && v.startVersion===params.startVersion+1) this.autoStart=v.startVersion;
+        }
+      } else if (action==='map' ? v.mapOpt===params.m : v.dur===params.m &&
+                 (params.durVersion==null || v.durVersion>params.durVersion)) {
         this.menuRequest=null;
       }
     }
@@ -3740,6 +3745,16 @@ class Game {
   }
 
   /* ---------- arayüz ---------- */
+  requestMenu(action,params) {
+    this.autoStart=null;
+    this.menuRequest={action,params,retryAt:this.ctx.serverNow()+1500};
+    this.sendMenuChoice();
+    this.panel();
+  }
+  requestStart(action) {
+    const {seed,durVersion,startVersion}=this.view;
+    this.requestMenu(action,{seed,durVersion,startVersion});
+  }
   sendMenuChoice() {
     const send=this.ctx.sendQuiet || this.ctx.send;
     send.call(this.ctx,this.menuRequest.action,this.menuRequest.params);
@@ -3755,6 +3770,12 @@ class Game {
         request.failed=true;
         this.panel();
       }
+    }
+    // Sadece bu sekmenin onaylanmış Oyna isteğini tamamla. İptal'e
+    // dokunulduğunda yanıt gelmeden de otomatik başlatma durur.
+    if (!request && v.requested && v.loaded && !v.waiting.length &&
+        this.autoStart!=null && this.autoStart===v.startVersion && !this.offline && !this.page) {
+      this.requestStart('go');
     }
     // Misafir harita değişikliğini kaçırdıysa yeni tohumu öğrenemez.
     // Oda sahibi hazırken bekleyenler için görünümü bir kez tazele.
@@ -3819,14 +3840,13 @@ class Game {
       this.snd.play('tick','wood',.48);
       // Yeni ada mesajı kaybolursa adayı tekrar oluşturmadan menüyü iste.
       if (b.dataset.gameAction==='restart') this.restartSyncAt=this.ctx.serverNow()+1500;
-      if (b.dataset.ba) this.signal(b.dataset.ba);
+      if (b.dataset.ba) this.requestStart(b.dataset.ba);
       if (b.dataset.map || b.dataset.dur) {
         const {seed,mapOpt,durVersion}=this.view;
         const action=b.dataset.map?'map':'dur';
         const params=action==='map'?{m:Number(b.dataset.map),seed,fromMap:mapOpt}:
           {m:Number(b.dataset.dur),seed,durVersion};
-        this.menuRequest={action,params,retryAt:this.ctx.serverNow()+1500};
-        this.sendMenuChoice();
+        this.requestMenu(action,params);
       }
       if (b.dataset.quality) {
         this.opts.quality=Number(b.dataset.quality);
@@ -3894,9 +3914,13 @@ class Game {
     }
     const loading=!this.prepared || !v.loaded;
     const choice=this.menuRequest, duration=choice?.action==='dur';
+    const starting=choice?.action==='go', cancelling=choice?.action==='cancel';
+    const waiting=v.requested && v.waiting.length;
     const subject=duration?'Süre':'Harita';
-    const status=choice?.failed?subject+' seçimi doğrulanamadı.':choice?subject+' seçiliyor…':
-      v.requested?'Yüklenmesi bekleniyor · '+v.waiting.map(esc).join(', '):this.cpu?'Uyumluluk modu · WebGL kapalı':v.mapOpt===-1?'Bu tur · '+BA_MAPS[v.map][1]:'';
+    const status=starting?(choice.failed?'Başlatma doğrulanamadı.':'Tur başlatılıyor…'):
+      cancelling?(choice.failed?'İptal doğrulanamadı.':'İptal ediliyor…'):
+      choice?.failed?subject+' seçimi doğrulanamadı.':choice?subject+' seçiliyor…':
+      waiting?'Yüklenmesi bekleniyor · '+v.waiting.map(esc).join(', '):this.cpu?'Uyumluluk modu · WebGL kapalı':v.mapOpt===-1?'Bu tur · '+BA_MAPS[v.map][1]:'';
     return `<div class="landing">
       <div class="nav">
         ${host?`<button class="icon" aria-label="Lobiye dön" data-act="exit-game">${icon('back')}</button>`:''}
@@ -3907,12 +3931,13 @@ class Game {
       <div class="hero"><h1>BLOK<span>ADASI</span></h1><p>Maden kaz, en çok puanı topla!</p></div>
       <div class="ba-status" role="status">${status}</div>
       <div class="dock">
-        <button class="chooser" data-page="maps" ${host&&(!choice||choice.failed&&!duration)?'':'disabled'}><img alt="" src="${thumbnail(v.map)}"><span><small>HARİTA</small>${selected}</span>${host?next:''}</button>
+        <button class="chooser" data-page="maps" ${host&&(!choice||choice.failed&&choice.action==='map')?'':'disabled'}><img alt="" src="${thumbnail(v.map)}"><span><small>HARİTA</small>${selected}</span>${host?next:''}</button>
         <button class="duration" data-page="duration" ${host&&(!choice||choice.failed&&duration)?'':'disabled'}>${icon('time')}<span><small>SÜRE</small>${v.dur} dk</span>${host?next:''}</button>
-        ${choice?.failed?`<button class="gold" data-page="${duration?'duration':'maps'}">Tekrar seç</button>`:
-          choice?'<button class="gold" disabled>Oyna</button>':
+        ${choice?.failed && (starting||cancelling)?`<button class="gold" data-ba="${choice.action}">Tekrar dene</button>`:
+          choice?.failed?`<button class="gold" data-page="${duration?'duration':'maps'}">Tekrar seç</button>`:
+          choice?`<button class="gold" disabled>${cancelling?'İptal':'Oyna'}</button>`:
           loading?`<button class="gold" disabled><span>Ada yükleniyor<progress max="100" value="${this.progress||0}"></progress></span></button>`:host?
-          `<button class="gold" data-ba="${v.requested?'cancel':'go'}">${v.requested?'İptal':icon('play')+'Oyna'}</button>`:
+          `<button class="gold" data-ba="${waiting?'cancel':'go'}">${waiting?'İptal':icon('play')+'Oyna'}</button>`:
           '<button disabled>Oda sahibi bekleniyor</button>'}
       </div></div>`;
   }

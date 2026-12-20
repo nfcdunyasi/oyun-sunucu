@@ -580,6 +580,16 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - `mobile.test.cjs` iki kayıp sonrası yeniden seçimi ve tur saatini, `room.test.cjs` hazır misafirin kaçırdığı süreyi, `mining.test.cjs` eski seçim ve başlatma mesajlarını denetliyor. Mobil Chromium WebGL, Chromium CPU, WebKit, hareket, kazma, doku, su, ses, ışık, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti.
 - **Durum** V2 tamamlandı. Kayıplar yerel testte oluşturuldu. Fiziksel telefon, hücresel ağ ve pil tüketimi doğrulanmadı. Sırada misafir yüklenirken “Oyna” veya “İptal” mesajı kaybolduğunda iki ekranın ve sunucunun başlangıç kararını karşılaştır. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Misafir yüklenirken Oyna ve İptal
+
+`801984f` ile iki mobil Chromium oturumunda (390 × 844, CPU) misafirin yükleme bildirimi bekletildi. İlk “Oyna” komutunu düşürdüğümüzde iki oyuncu da hazır olmasına rağmen tur başlamadı. İlk “İptal” kaybolduğunda yüklemeyi tamamlayan misafir turu başlattı. Yalnız oda sahibine dönen yanıtı düşürünce 2,6 saniye sonra iki ekran hâlâ farklı başlatma kararları gösteriyordu.
+
+- İstemci eksik onay için 1,5 saniye sonra aynı isteği bir kez yineliyor. İki kayıptan sonra “Tekrar dene” gösteriyor. Sunucu aynı adadaki eski başlatma ve iptal komutlarını sıra numarasıyla ayırt ediyor. Güncel istemciyle misafir beklenen turlarda son yüklemenin ardından oda sahibinin sekmesi başlatma kararını otomatik doğruluyor. İptale dokunulduğu anda bu doğrulama duruyor. Herkes zaten hazırsa tur tek istekle başlıyor. Sıra numarası göndermeyen eski istemciler önceki akışı kullanıyor.
+- Aynı girdilerle ilk “Oyna” veya “İptal” komutu kaybolduğunda iki ekran sırasıyla 1.558 ve 1.586 ms sonra aynı kararı gösterdi. Yalnız oda sahibine giden ilk yanıt kaybolduğunda süreler 130 ve 145 ms oldu. Misafir iptalden 65 ms sonra hazır olduğunda iki oyuncu da menüde kaldı. İki iptali art arda düşürünce tur kendiliğinden başlamadı ve “Tekrar dene” çalıştı. Son yükleme yanıtını veya otomatik başlatma onayını tek tek düşürdüğümüzde iki oyuncu da aynı başlangıç ve bitiş zamanlarıyla oyuna girdi. Bunlar yerel ölçümler.
+- Beş haritada 20'şer tohumla (194814 + k × 17891231) eski “Oyna” sonrasında iptali koruyan ve eski “İptal” sonrasında yeni başlatma kararını koruyan denemeler ayrı ayrı 0/100'den 100/100'e çıktı. Misafir her haritada 20 elmasla 240 puan kazandı. Standart ve geniş testlerin 22 ölçüm satırı değişmedi. 6.000 başlangıçta ortak hedef yoktu, 1.040/1.040 bot puan aldı. Harita sırasıyla 80'er botun toplam puanları 3.152, 3.342, 2.769, 3.010 ve 2.561 oldu.
+- `mobile.test.cjs` kayıp komutları ve yeniden denemeyi, `room.test.cjs` yüklemenin iptalden önce ulaşmasını, `mining.test.cjs` gecikmiş komutları, tur saatini ve elmas puanını denetliyor. Mobil Chromium WebGL, Chromium CPU, WebKit, hareket, kazma, doku, su, ses, ışık, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti.
+- **Durum** V2 tamamlandı. Kayıplar yerel testte oluşturuldu. Fiziksel telefon, hücresel ağ ve pil tüketimi doğrulanmadı. Sırada misafir yüklenirken oda sahibinin bağlantısı kesildiğinde ve geri geldiğinde istemsiz başlangıç veya kilitli menü olup olmadığını denetle. Yalnız doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

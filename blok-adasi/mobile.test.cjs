@@ -47,10 +47,11 @@ async function run(){
     await page.locator('[data-opt="sense"]').fill('104');
     await close();
     const initial=transport;
-    let mapCommands=0,durationCommands=0;
+    let mapCommands=0,durationCommands=0,startCommands=0;
     initial.socket.onMessage(data=>{
       if(typeof data==='string'){
         if(data.includes('"action":"dur"') && ++durationCommands<=3)return;
+        if(data.includes('"action":"go"') && ++startCommands<=3)return;
         if(data.includes('"action":"map"') && ++mapCommands<=3)return;
       }
       initial.peer.send(data);
@@ -134,8 +135,34 @@ async function run(){
       })), 'menu outside '+width);
       if (width===320 || width===568) await snap(width);
     }
+    // The guest completes loading while the cancel message is in flight.
+    const actions=await page.evaluate(()=>{
+      const g=Object.create(window.__BA._dbg().G),sent=[];
+      const v=g.view={...g.view,startVersion:2,requested:true,waiting:['Ada']};
+      g.ctx={...g.ctx,serverNow:()=>0,sendQuiet:(action,p)=>sent.push([action,p.startVersion])};
+      g.panel=()=>{};
+      g.autoStart=2;
+      g.requestStart('cancel');
+      v.waiting=[];
+      for(const now of [100,1500,3000,4500])g.checkMenuChoice(v,now);
+      const failed=g.menuRequest.failed;
+      // A confirmed start proceeds once without another tap.
+      g.menuRequest=null;
+      g.autoStart=2;
+      g.checkMenuChoice(v,0);
+      g.checkMenuChoice(v,100);
+      return {failed,sent};
+    });
+    assert.deepEqual(actions,{failed:true,sent:[['cancel',2],['cancel',2],['go',2]]});
+    await tap('[data-ba="go"]');
+    assert(await page.locator('.dock .gold').isDisabled());
+    await page.locator('[data-ba="go"]').waitFor();
+    assert.equal(startCommands,2);
+    assert.equal(await page.locator('.dock .gold').textContent(),'Tekrar dene');
     await tap('[data-ba="go"]');
     await page.waitForFunction(()=>window.__BA._dbg().G.playing());
+    assert.equal(startCommands,4);
+    console.log('PASS lost start, explicit retry and cancellation while the last guest loads');
     assert.equal(await page.evaluate(()=>{
       const {startAt,endsAt}=window.__BA._dbg().G.view;
       return endsAt-startAt;

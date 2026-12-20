@@ -10156,10 +10156,19 @@ var require_blokAdasi = __commonJS({
         let dur = 5;
         const loaded = new Set(), bots = new Set();
         const waiting = () => ids.filter(id => api.isConnected(id) && !bots.has(id) && !loaded.has(id));
+        function cancelStart() {
+          s.startVersion++;
+          s.requested = false;
+          s.waitForHost = false;
+        }
         function maybeStart() {
           if (s.phase === "ready") clear(); // Bu güncelleme bekleyen menü yanıtını da karşılar.
-          if (s.phase === "ready" && s.requested && loaded.has(api.hostId()) && !waiting().length) startPlay();
-          else api.update();
+          if (s.phase === "ready" && s.requested && !s.waitForHost && loaded.has(api.hostId()) && !waiting().length) {
+            startPlay();
+            return;
+          }
+          api.update();
+          if (s.phase === "ready" && s.waitForHost) resendMenu();
         }
         let world = null, seed = 0;
         let mapOpt = 0, curMap = 0, gameNo = Math.floor(Math.random() * BA_MAPS.length);   // -1: sırayla
@@ -10432,7 +10441,7 @@ var require_blokAdasi = __commonJS({
           ids.forEach((id, k) => addPlayer(id, k, ids.length));
           loaded.clear();
           BOT.clear();
-          s = { phase: "ready", requested: false, durVersion: 0 };
+          s = { phase: "ready", requested: false, durVersion: 0, startVersion: 0 };
           api.update();
         }
         function addPlayer(id, k, n) {
@@ -10711,6 +10720,7 @@ var require_blokAdasi = __commonJS({
           if (s.phase === "ready") {
             v.waiting = waiting().map(id => api.nickname(id));
             v.durVersion = s.durVersion;
+            v.startVersion = s.startVersion;
             v.requested = s.requested;
             v.loaded = loaded.has(pid);
           }
@@ -10822,7 +10832,8 @@ var require_blokAdasi = __commonJS({
                 return;
               }
               const want = m >= 0 ? m : gameNo % BA_MAPS.length;
-              s.requested = false; mapOpt = m;
+              cancelStart();
+              mapOpt = m;
               if (want !== curMap) nextReady(); else api.update();
               return;
             }
@@ -10836,7 +10847,7 @@ var require_blokAdasi = __commonJS({
               }
               const changed = dur !== m;
               s.durVersion++;
-              s.requested = false;
+              cancelStart();
               dur = m;
               api.update();
               // Süre değişince ada yeniden yüklenmez. Hazır misafir ilk yanıtı
@@ -10850,13 +10861,24 @@ var require_blokAdasi = __commonJS({
                 else resendMenu(); // İlk yükleme onayı istemciye ulaşmamış olabilir.
               } else if (action === "unload") {
                 if (loaded.delete(pid)) api.update();
-              } else if (action === "go" && isHost && loaded.has(pid)) {
-                if (p.durVersion != null && p.durVersion !== s.durVersion) { resendMenu(); return; }
-                s.requested = true;
-                maybeStart();
-              } else if (action === "cancel" && isHost) {
-                s.requested = false;
-                api.update();
+              } else if (isHost && (action === "go" || action === "cancel")) {
+                if ((p.startVersion != null && p.startVersion !== s.startVersion) ||
+                    (p.durVersion != null && p.durVersion !== s.durVersion)) {
+                  resendMenu();
+                  return;
+                }
+                if (action === "cancel") {
+                  cancelStart();
+                  api.update();
+                  if (p.startVersion != null) resendMenu();
+                } else if (loaded.has(pid)) {
+                  // Son yükleme ve kayıp İptal yarışırsa tarayıcıdan son kararı bekle.
+                  // Herkes zaten hazırsa ve eski istemcilerde ek onay gerekmez.
+                  s.waitForHost = p.startVersion != null && waiting().length > 0;
+                  s.startVersion++;
+                  s.requested = true;
+                  maybeStart();
+                }
               }
               return;
             }

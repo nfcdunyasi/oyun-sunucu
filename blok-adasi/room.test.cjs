@@ -148,13 +148,23 @@ async function main(){
   await guest.act('loaded',{seed:old});
   await host.act('dur',{m:3});
   await host.act('loaded');
-  await host.act('go');
+  const start=()=>({startVersion:host.view.startVersion,durVersion:host.view.durVersion});
+  const first=start();
+  await host.act('go',first);
   assert.equal(host.view.phase,'ready');
   assert.deepEqual(host.view.waiting,['Deniz']);
-  await host.act('cancel');
+  const stop=start();
+  // The guest arrives before the cancellation. A duplicate go is not a confirmation.
   await guest.act('loaded');
   await until(()=>!host.view.waiting.length);
+  await host.act('go',first);
   assert.equal(host.view.phase,'ready');
+  assert(host.view.requested);
+  await host.act('cancel',stop);
+  await until(()=>!guest.view.requested);
+  await host.act('go',first);
+  assert.equal(host.view.phase,'ready');
+  assert(!host.view.requested);
   // Both players are loaded. No further loading event can repair a missed duration.
   guest.skipDuration=8;
   const previous={m:8,durVersion:host.view.durVersion};
