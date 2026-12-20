@@ -405,7 +405,16 @@ function oreIndex(blocks) {
   return sites;
 }
 
-function findSignal(blocks,sites,p,previous,surface=true) {
+const SIGNAL_RADIUS=15;
+// Aynı hücre içinde gözün yer değiştirmesi iki bloktan azdır.
+const CELL_MARGIN=2, SIGNAL_WATCH=SIGNAL_RADIUS+CELL_MARGIN;
+function inSignalRange(i,p) {
+  const dx=i%W+.5-p.x, dz=Math.floor(i/W)%D+.5-p.z;
+  const dy=Math.floor(i/(W*D))+.5-(p.y+1.5);
+  return dx*dx+dy*dy+dz*dz<=SIGNAL_RADIUS*SIGNAL_RADIUS;
+}
+
+function findSignal(blocks,sites,p,previous,surface=true,edge) {
   // Benzer uzaklıkta daha değerli madeni yeğle. Hedefin titrememesi
   // için önceki bloğa küçük bir avantaj ver.
   const eye=p.y+1.5;
@@ -414,10 +423,14 @@ function findSignal(blocks,sites,p,previous,surface=true) {
     const type=blocks[i];
     if (!PTS[type]) continue;
     const dx=i%W+.5-p.x, dz=Math.floor(i/W)%D+.5-p.z;
-    if (Math.abs(dx)>15 || Math.abs(dz)>15) continue;
+    if (Math.abs(dx)>SIGNAL_WATCH || Math.abs(dz)>SIGNAL_WATCH) continue;
     const dy=Math.floor(i/(W*D))+.5-eye;
     const d2=dx*dx+dy*dy+dz*dz;
-    if (d2>225) continue;
+    if (d2>SIGNAL_RADIUS*SIGNAL_RADIUS) {
+      // Maden yoksa yalnızca bu hücreden menzile girebilecek adayları izle.
+      if (edge && (!best || best.type===14) && d2<=SIGNAL_WATCH*SIGNAL_WATCH) edge.push(i);
+      continue;
+    }
     const distance=Math.sqrt(d2);
     // Sandık ancak 15 blok içinde hiç maden kalmadığında gösterilir.
     let score=distance + (type===14 ? 40 : -Math.log2(PTS[type])*.56) - (previous===i ? .8 : 0);
@@ -435,10 +448,10 @@ function findSignal(blocks,sites,p,previous,surface=true) {
   return best;
 }
 
-function compassTarget(game,previous) {
+function compassTarget(game,previous,edge) {
   const {me,map,hgt,wb,sites}=game;
   const column=Math.floor(me.z)*W+Math.floor(me.x);
-  return findSignal(wb,sites,me,previous,map===3 && me.y>=hgt[column]+1);
+  return findSignal(wb,sites,me,previous,map===3 && me.y>=hgt[column]+1,edge);
 }
 
 function bearing(dx,dz,yaw) {
@@ -2718,7 +2731,10 @@ class Game {
       el.className='ba-det';
       return;
     }
-    const target=compassTarget(this,this.signalTarget?.i);
+    const edge=this.signalEdge ??= [];
+    edge.length=0;
+    this.detX=this.me.x; this.detY=this.me.y; this.detZ=this.me.z;
+    const target=compassTarget(this,this.signalTarget?.i,edge);
     this.signalTarget=target;
     if (!target) {
       el.className='ba-det on quiet';
@@ -2762,11 +2778,22 @@ class Game {
     const cell=p && this.view?.phase==='play'
       ? I(Math.floor(p.x),Math.floor(p.y+.001),Math.floor(p.z)) : -1;
     this.detT=(this.detT||0)+dt;
-    if (this.detT>.2 || cell!==this.detCell) {
+    if (this.detT>.2 || cell!==this.detCell || (cell>=0 && this.signalRangeChanged())) {
       this.detCell=cell;
       this.detT=0;
       this.detect();
     } else if (cell>=0) this.turnSignal();
+  }
+  signalRangeChanged() {
+    const spot=this.signalTarget, p=this.me;
+    if (!this.signalEdge || (p.x===this.detX && p.y===this.detY && p.z===this.detZ)) return false;
+    if (spot && spot.distance>SIGNAL_RADIUS-CELL_MARGIN && !inSignalRange(spot.i,p)) return true;
+    if (spot && spot.type!==14) return false;
+    for (const i of this.signalEdge) {
+      if (spot && this.wb[i]===14) continue;
+      if (inSignalRange(i,p)) return true;
+    }
+    return false;
   }
   turnSignal() {
     const spot=this.signalTarget;

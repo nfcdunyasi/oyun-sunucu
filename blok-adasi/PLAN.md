@@ -439,6 +439,16 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` ile 22 ölçüm satırı aynı kaldı. 6.000 başlangıçta ortak hedef yoktu. 1.040/1.040 bot puan aldı. Standart 80'er botun ilk puan ortancaları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye. Hareket, kazma, doku, su, ışık, ses, kısa performans, üç mobil yapılandırma ve 12 oyuncuyla 15 yeniden bağlantı testi geçti.
 - **Durum** V2 tamamlandı. Fiziksel telefon, gerçek hücresel ağ ve pil tüketimi ölçülmedi. Sıradaki kontrolde rakip menzildeki son madeni kazınca pusulanın sandığa veya “Sinyal yok” durumuna geçişini ve tekrar menzile girince yönü karşılaştır. Yalnız doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Aynı blokta pusula menziline girip çıkma
+
+`512f116` sürümünde rakip son madeni kazdığında sandık veya “Sinyal yok” doğru görünüyordu. Ancak oyuncu aynı blok içinde ilerleyip yeni bir madene 15 blok mesafeye girdiğinde ok yaklaşık 200 ms gecikiyor, kısa geçişlerde maden hiç görünmüyordu. Menzilden çıkışta da eski ok kalıyordu.
+
+- Pusula aynı hücrede hareket ederken gösterdiği hedefin menzilden çıkışını kontrol ediyor. Sandıkta veya sinyal yokken yalnızca son taramada sınırın hemen dışında kalan adayları izliyor. Konum değişmediyse bu kontrolü atlıyor. Menzil 15 blok, sandık önceliği, puanlama ve sunucu aynı kaldı.
+- Beş haritada 20'şer tohum (194814 + k × 17891231, k=0…19) tarandı. Son maden kaldırıldıktan sonra aynı hücrede 0,2 blokluk hareketle başka madene erişen 42 konum bulundu. 21'inde sandık, 21'inde “Sinyal yok” görünüyordu. 30 / 60 / 120 Hz'de giriş ve çıkış sırasıyla 7 / 13 / 25 kareden ilk kareye indi. 100 ms'lik geçişte kaçan sinyal sayısı 126'dan sıfıra düştü. Aynı konumlarda değişken kare süreli 5.250 adımda tam taramaya göre yanlış hedef türü veya menzil dışı ok görülen adım sayısı 964'ten sıfıra indi.
+- 320×568 Chromium WebGL, Chromium CPU ve WebKit emülasyonunda her yapılandırmada aynı 126 geçişte ok ilk karede göründü ve menzilden çıkınca önceki göstergeye döndü. Hareketsiz 50.400 adımda periyodik tarama sayısı iki sürümde de 2.058 oldu. Bu örnekte en çok 25 sınır adayı tutuldu. `mining.test.cjs` artık tam 15 blok sınırında maden, sandık, sessiz durum ve okun yönünü denetliyor.
+- `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` ile 22 ölçüm satırı aynı kaldı. 6.000 başlangıçta ortak hedef yoktu, 1.040/1.040 bot puan aldı. Standart 80'er botun ilk puan ortancaları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye, puan toplamları 3.152 / 3.342 / 2.769 / 3.010 / 2.561 oldu. Hareket, kazma, doku, su, ışık, ses, kısa performans, üç mobil yapılandırma ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti.
+- **Durum** V2 tamamlandı. Fiziksel telefon, hücresel ağ ve pil tüketimi ölçülmedi. Sıradaki kontrolde kazma tuşu basılıyken rakip hedef bloğu kaldırırsa çatlama ve kazı süresinin arkadaki bloğa aktarılıp aktarılmadığını farklı kare hızlarında karşılaştır. Yalnız doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

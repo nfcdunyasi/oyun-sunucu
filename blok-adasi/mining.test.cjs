@@ -50,6 +50,7 @@ assert.equal(findSignal(testWorld,volcanicSites,origin,null,true).i,capped);
 // The eye determines signal range, but the depth label counts from the feet.
 const Compass=Function(shared+';return class {'+
   client.slice(client.indexOf('  syncing() {'),client.indexOf('  /* ---------- sunucudan gelen görünüm'))+
+  client.slice(client.indexOf('  setLocal(i, t)'),client.indexOf('  predictBlock(i, t)'))+
   client.slice(client.indexOf('  detect() {'),client.indexOf('  pop(text, gem)'))+'}')();
 const compass=Object.assign(new Compass(),{
   el:{det:{style:{setProperty(){}}},ore:{},depth:{},bearing:{style:{}}},
@@ -79,6 +80,37 @@ compass.stepCompass(1/60);
 assert.equal(compass.el.depth.textContent,'Altında · 1 blok');
 assert.equal(compass.el.bearing.textContent,'↓');
 console.log('PASS compass depth during jumps and descent');
+
+// Losing the last ore can reveal a chest or leave no signal. Cross the
+// 15-block boundary and back inside one cell, before the next periodic scan.
+for(const hz of [30,60,120])for(const chestNearby of [false,true])for(const type of [17,14]){
+  const last=11*4096+30*64+18, edge=last+13, nearby=last-6;
+  const wb=new Uint8Array(64*64*40);
+  wb[last]=8;
+  wb[edge]=type;
+  if(chestNearby)wb[nearby]=14;
+  const r=Object.assign(new Compass(),{
+    wb,sites:oreIndex(wb),map:0,me:{x:16.45,y:10,z:30.5},view:{phase:'play'},
+    el:{det:{style:{setProperty(){}}},ore:{},depth:{},bearing:{style:{}}},
+    snd:{play(){}},cam:{yaw:0},markDirty(){}
+  });
+  const step=()=>r.stepCompass(1/hz);
+  step();
+  assert.equal(r.signalTarget.i,last);
+  r.setLocal(last,0);
+  step();
+  const fallback=chestNearby?'Sandık +5':'Sinyal yok';
+  assert.equal(r.el.ore.textContent,fallback);
+  r.me.x=16.5;
+  step();
+  assert.equal(r.signalTarget?.i,chestNearby && type===14?nearby:edge,'enter range on the first frame');
+  assert(!r.el.det.className.includes('quiet'));
+  assert.equal(r.el.bearing.style.transform,chestNearby && type===14?'rotate(0deg)':'rotate(-180deg)');
+  r.me.x=16.45;
+  step();
+  assert.equal(r.el.ore.textContent,fallback,'leave range on the first frame');
+}
+console.log('PASS last ore, chest fallback and same-cell range crossings at 30/60/120 Hz');
 
 function checkSpawns(v,w) {
   for(const [k,[x,y,z]] of v.ps.entries()){
