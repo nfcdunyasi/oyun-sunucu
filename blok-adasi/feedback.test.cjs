@@ -73,6 +73,49 @@ for(const [block,seconds] of Object.entries(Miner.hardness)){
   assert.deepEqual(sent,['dig']);
 }
 console.log('PASS mining completion across materials, tools and frame rates');
+// A rival clears the stone 1 ms before the next frame. The diamond behind
+// it may only accumulate time after the edit, even on a queued older frame.
+for(const hz of [20,30,60,120])for(const mouse of [false,true])for(const firstPress of [false,true]){
+  const {g,sent}=fixture(),front=(18*64+7)*64+5,back=front+64,dt=1/hz;
+  g.wb[front]=3;
+  g.wb[back]=8;
+  g.ray=()=>({x:5,y:18,z:g.wb[front]?7:8,b:g.wb[front]||8,n:[0,0,-1]});
+  g.applied=0;
+  g.evFirstEdits=true;
+  g.digging=false;
+  g.stepTarget(dt);
+  g.beginDig({timeStamp:now-(firstPress ? 1000*dt : 800)},mouse);
+  if(!firstPress){
+    g.lastT=now-1000*dt+1;
+    for(let n=0;n<Math.round(.7*hz);n++)g.stepTarget(dt);
+    assert(g.digT>.7);
+  }
+  g.applyEdits({e0:0,es:[front,0]});
+  assert.equal(g.digT,0);
+  if(mouse){
+    g.lastT=now-2;
+    g.stepTarget(dt);
+    assert.equal(g.digT,0,'queued frame predates the revealed ore');
+  }
+  g.lastT=now+1;
+  g.stepTarget(mouse ? .003 : dt);
+  assert.equal(g.digI,back);
+  assert(Math.abs(g.digT-1/1500)<1e-10,'only 1 ms on the new face');
+  // A replay, an edit beside the target and an unchanged target must not
+  // restart the timer or charge a partial frame a second time.
+  g.applyEdits({e0:0,es:[front,0,back+1,3,back,8]});
+  assert.equal(g.digStart,null);
+  for(let n=1;n<1.5*hz;n++){
+    g.lastT+=1000*dt;
+    g.stepTarget(dt);
+  }
+  assert.deepEqual(sent,[]);
+  g.lastT+=1000*dt-1;
+  g.stepTarget(dt-.001);
+  assert.deepEqual(sent,['dig']);
+  assert.equal(g.wb[back],0);
+}
+console.log('PASS rival removal, held input, first press and queued frame');
 // A queued animation frame can have a timestamp older than the pointer event.
 {
   const {g,sent}=fixture();

@@ -2403,6 +2403,9 @@ class Game {
       return;
     }
     const n = es.length / 2;
+    // İlk basış henüz işlenmediyse digI yerine nişangâhtaki blok geçerlidir.
+    const h=(this.digging || this.mouseDig) && this.hit;
+    const aimed=h ? I(h.x,h.y,h.z) : -1;
     // Dinamitte aynı pakette onlarca blok değişebilir. Her işlem için en yakını duyulsun.
     let broken=0, breakVol=0, placed=0, placeVol=0;
     for (let k = this.applied - e0; k < n; k++) {
@@ -2411,6 +2414,8 @@ class Game {
       const pd = this.pend.get(i);
       if (pd) this.pend.delete(i);
       if (old !== t) {
+        // Rakibin açtığı yüzeye, güncellemeden önceki kare süresini yazma.
+        if (i===aimed) this.digStart=performance.now();
         this.setLocal(i, t);
         // başkasının kazdığı/koyduğu blok: parçacık + ses (uzaklığa göre)
         if (!pd && !this.offline && !this.evFirstEdits && n<=130) {
@@ -3141,7 +3146,7 @@ class Game {
     }
     const i=I(h.x,h.y,h.z);
     if (i!==this.digI) { this.digI=i; this.digT=0; }
-    // İlk karenin basıştan önceki kısmını sayma. Kare zamanı olaydan önce kalabilir.
+    // Kare zamanı basıştan veya hedefi değiştiren güncellemeden önce kalabilir.
     if (this.digStart!=null) {
       const held=(this.lastT-this.digStart)/1000;
       dt=Math.min(dt,Math.max(0,held));
