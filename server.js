@@ -10812,8 +10812,14 @@ var require_blokAdasi = __commonJS({
               return;
             }
             if (action === "map" && isHost && s.phase === "ready") {
-              const m = Number(p && p.m);
+              const m = Number(p?.m);
               if (!(m === -1 || (Number.isInteger(m) && m >= 0 && m < BA_MAPS.length))) return;
+              // Geciken tekrar yeni seçimi veya başlatma isteğini geri almasın.
+              // Sırayla seçeneği değişirken aynı ada ve tohum korunabilir.
+              if ((p.seed != null && p.seed !== seed) || (p.fromMap != null && p.fromMap !== mapOpt)) {
+                resendMenu();
+                return;
+              }
               const want = m >= 0 ? m : gameNo % BA_MAPS.length;
               s.requested = false; mapOpt = m;
               if (want !== curMap) nextReady(); else api.update();

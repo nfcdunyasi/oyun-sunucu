@@ -560,6 +560,16 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - Hareket, kazma, doku, su, ses, ışık, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti. Ek Socket.IO denemesinde her haritada bir oyuncunun bağlantısı yeni ada açılırken kesildi. Yeniden katıldıktan sonra 12 eşzamanlı isteğe oyuncu başına tek görünüm geldi. Herkes aynı tohum, süre ve sıfır puanla başladı.
 - **Durum** V2 tamamlandı. Fiziksel telefon, gerçek işletim sistemi askıya alma davranışı, hücresel ağ ve pil tüketimi doğrulanmadı. Sırada iki oyuncu hazırlık ekranındayken harita seçimi mesajı kaybolursa doğru haritanın yüklenip yüklenmediğini kontrol et. Yalnız doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Harita seçiminde kayıp ve gecikmiş mesajlar
+
+`40a249b` sürümünde iki mobil Chromium oturumunda Volkan Adası seçildi. İlk komut kaybolduğunda “Oyna” hâlâ etkindi ve iki oyuncu da Yeşil Ada'ya girdi. Yalnızca oda sahibine giden iki veya misafire giden üç hazırlık mesajını düşürdüğümüzde bir ekran Yeşil Ada'da, diğeri Volkan Adası'nda kaldı. Üç denemede de 3,5 saniye sonra seçilen adada ortak tur başlamamıştı.
+
+- İstemci onay gelene kadar eski adayı başlatmıyor. 1,5 saniye sonra aynı seçimi bir kez daha gönderiyor. İkinci yanıt da gelmezse “Tekrar seç” ile haritalar açılabiliyor. Oda sahibi hazırken misafir bekleniyorsa 1,5 saniye sonra bir kez güncel görünümü istiyor. Sunucu önceki tohum veya harita ayarıyla gelen gecikmiş komutun yeni seçimi ve başlatma isteğini değiştirmesini önlüyor.
+- Aynı kayıplarla iki oyuncu da Volkan Adası'na aynı tohumla girdi. İlk komut, oda sahibi yanıtı ve misafir yanıtı kayıplarında seçimden iki istemcinin oyuna girmesine kadar sırasıyla 1.923, 2.051 ve 2.020 ms ölçüldü. Bunlar tekil yerel test süreleri. Kayıpsız akışta tek seçim komutu gönderildi, ek eşitleme gerekmedi.
+- Beş haritada 20'şer başlangıç tohumu (194814 + k × 17891231) ve iki oyuncuyla, yeni seçimden sonra eski harita komutunu tekrar teslim ettik. Son seçimi ve bekleyen başlatma isteğini koruyan tur sayısı 0/100'den 100/100'e çıktı. Her haritada misafir 20 elmasla 240 puan aldı. Standart ve geniş maden testlerindeki 22 ölçüm satırı aynı kaldı. 6.000 başlangıçta ortak hedef yoktu, 1.040/1.040 bot puan aldı.
+- `mobile.test.cjs` iki kayıp sonrası yeniden seçimi, tek tekrarı ve bekleyen misafiri, `room.test.cjs` aynı tohumda Sırayla ve sabit harita geçişini, `mining.test.cjs` geciken komuttan sonra yeni adada puan kazanmayı denetliyor. Mobil Chromium WebGL, Chromium CPU, WebKit, hareket, kazma, doku, su, ses, ışık, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti.
+- **Durum** V2 tamamlandı. Kayıplar yerel testte bilerek oluşturuldu. Fiziksel telefon, hücresel ağ ve pil tüketimi doğrulanmadı. Sırada tur süresi değişirken mesaj kaybı olursa iki oyuncunun gördüğü süreyi sunucudaki başlangıç ve bitiş zamanlarıyla karşılaştır. Yalnız doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

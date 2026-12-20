@@ -56,9 +56,40 @@ async function run(){
       return [new Set(maps).size,rotation.length,rotation.every((url,i)=>url===maps[i])];
     });
     assert.deepEqual(previews,[5,5,true]);
+    // Lose both attempts for one selection. Never start the old map.
+    const initial=transport;
+    let mapCommands=0;
+    initial.socket.onMessage(data=>{
+      if(typeof data==='string' && data.includes('"action":"map"') && ++mapCommands<=3)return;
+      initial.peer.send(data);
+    });
+    await tap('[data-map="3"]');
+    assert(await page.locator('.dock .gold').isDisabled());
+    assert.equal(await page.locator('[data-ba="go"]').count(),0);
+    await page.locator('.dock .gold[data-page="maps"]').waitFor();
+    assert.equal(mapCommands,2);
+    assert.equal(await page.evaluate(()=>window.__BA._dbg().G.view.mapOpt),0);
+    await tap('.dock .gold[data-page="maps"]');
+    // The first request for rotation is lost too. Its one retry should suffice.
     await tap('[data-map="-1"]');
     await page.waitForFunction(()=>window.__BA._dbg().G.view.mapOpt===-1);
     await waitLoaded();
+    assert.equal(mapCommands,4);
+    console.log('PASS lost map choice, bounded retry, explicit reselect and rotation');
+    // If the other screen missed the selection the host should request
+    // one fresh room view, even if the host has already finished loading.
+    const refresh=await page.evaluate(()=>{
+      const g=Object.create(window.__BA._dbg().G),sent=[];
+      g.signal=action=>sent.push(action);
+      const v={loaded:true,waiting:['Kaya']};
+      g.checkMapChoice(v,100);
+      g.checkMapChoice(v,1599);
+      const early=sent.length;
+      g.checkMapChoice(v,1600);
+      g.checkMapChoice(v,4000);
+      return {early,sent};
+    });
+    assert.deepEqual(refresh,{early:0,sent:['sync']});
     for(const map of [1,2,3,4,0]){
       await tap('[data-page="maps"]');
       if(map===1) await snap('maps');

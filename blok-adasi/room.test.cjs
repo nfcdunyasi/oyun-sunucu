@@ -127,6 +127,19 @@ async function main(){
   assert.equal(guest.view.phase,'ready');
   assert.equal(guest.view.map,0);
   assert.equal(guest.view.dur,5);
+  // Rotation and a fixed choice can share both the island and its seed.
+  await host.act('map',{m:-1});
+  await until(()=>guest.view.mapOpt===-1);
+  const rotation=guest.view;
+  await host.act('map',{m:rotation.map,fromMap:-1});
+  await until(()=>guest.view.mapOpt===rotation.map);
+  assert.equal(guest.view.seed,rotation.seed);
+  await host.act('map',{m:(rotation.map+1)%5,fromMap:-1});
+  await host.act('dur',{m:5}); // make the authoritative selection visible
+  assert.equal(host.view.mapOpt,rotation.map);
+  assert.equal(host.view.seed,rotation.seed);
+  await host.act('map',{m:0});
+  await until(()=>guest.view.map===0);
   const old=guest.view.seed;
   await host.act('map',{m:2});
   await until(()=>guest.view.map===2);

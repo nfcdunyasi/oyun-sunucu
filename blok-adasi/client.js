@@ -2270,6 +2270,10 @@ class Game {
     const v = ctx.view;
     const prev = this.view;
     this.view = v;
+    if (this.mapRequest && (!ctx.isHost || v?.phase!=='ready' ||
+        v.mapOpt===this.mapRequest.params.m || v.seed!==this.mapRequest.params.seed)) {
+      this.mapRequest=null;
+    }
     if (prev?.phase !== v?.phase) { this.page = ''; this.onBlur(); }
     if (v?.phase === 'ready' && prev?.loaded && !v.loaded) this.ackAt = 0;
     if (!v) return;
@@ -2322,6 +2326,7 @@ class Game {
     this.lastS = null;
     this.resultSyncAt = null;
     this.restartSyncAt = null;
+    this.waitingSyncAt = null;
     this.hint('', 0);
     this.el.feed.replaceChildren();
     this.el.wrap.querySelectorAll('.ba-pop').forEach(node => node.remove());
@@ -3729,10 +3734,38 @@ class Game {
   }
 
   /* ---------- arayüz ---------- */
+  sendMapChoice() {
+    const send=this.ctx.sendQuiet || this.ctx.send;
+    send.call(this.ctx,'map',this.mapRequest.params);
+  }
+  checkMapChoice(v,now) {
+    const request=this.mapRequest;
+    if (request && !request.failed && now>=request.retryAt) {
+      if (!request.retried) {
+        request.retried=true;
+        request.retryAt=now+1500;
+        this.sendMapChoice();
+      } else {
+        request.failed=true;
+        this.panel();
+      }
+    }
+    // Misafir harita değişikliğini kaçırdıysa yeni tohumu öğrenemez.
+    // Oda sahibi hazırken bekleyenler için görünümü bir kez tazele.
+    if (!v.loaded || !v.waiting.length) this.waitingSyncAt=null;
+    else {
+      this.waitingSyncAt ??= now+1500;
+      if (now>=this.waitingSyncAt) {
+        this.waitingSyncAt=Infinity;
+        this.signal('sync');
+      }
+    }
+  }
   ui() {
     const v = this.view;
     if (!v) return;
     const now = this.ctx.serverNow();
+    if (v.phase==='ready' && this.ctx.isHost) this.checkMapChoice(v,now);
     if (v.phase==='final' && this.restartSyncAt && now>=this.restartSyncAt) {
       this.restartSyncAt = null;
       this.signal('sync');
@@ -3781,7 +3814,11 @@ class Game {
       // Yeni ada mesajı kaybolursa adayı tekrar oluşturmadan menüyü iste.
       if (b.dataset.gameAction==='restart') this.restartSyncAt=this.ctx.serverNow()+1500;
       if (b.dataset.ba) this.signal(b.dataset.ba);
-      if (b.dataset.map) this.ctx.send('map',{m:Number(b.dataset.map)});
+      if (b.dataset.map) {
+        const {seed,mapOpt}=this.view;
+        this.mapRequest={params:{m:Number(b.dataset.map),seed,fromMap:mapOpt},retryAt:this.ctx.serverNow()+1500};
+        this.sendMapChoice();
+      }
       if (b.dataset.dur) this.ctx.send('dur',{m:Number(b.dataset.dur)});
       if (b.dataset.quality) {
         this.opts.quality=Number(b.dataset.quality);
@@ -3848,7 +3885,9 @@ class Game {
       return `<div class="veil"><section class="sheet" role="dialog" aria-label="${title}"><div class="sheet-head">${title}<button class="icon" data-page="" aria-label="Kapat">${icon('close')}</button></div><div class="ba-scroll">${content}</div></section></div>`;
     }
     const loading=!this.prepared || !v.loaded;
-    const status=v.requested?'Yüklenmesi bekleniyor · '+v.waiting.map(esc).join(', '):this.cpu?'Uyumluluk modu · WebGL kapalı':v.mapOpt===-1?'Bu tur · '+BA_MAPS[v.map][1]:'';
+    const choice=this.mapRequest, pending=choice && !choice.failed;
+    const status=choice?.failed?'Harita seçimi doğrulanamadı.':pending?'Harita seçiliyor…':
+      v.requested?'Yüklenmesi bekleniyor · '+v.waiting.map(esc).join(', '):this.cpu?'Uyumluluk modu · WebGL kapalı':v.mapOpt===-1?'Bu tur · '+BA_MAPS[v.map][1]:'';
     return `<div class="landing">
       <div class="nav">
         ${host?`<button class="icon" aria-label="Lobiye dön" data-act="exit-game">${icon('back')}</button>`:''}
@@ -3859,9 +3898,11 @@ class Game {
       <div class="hero"><h1>BLOK<span>ADASI</span></h1><p>Maden kaz, en çok puanı topla!</p></div>
       <div class="ba-status" role="status">${status}</div>
       <div class="dock">
-        <button class="chooser" data-page="maps" ${host?'':'disabled'}><img alt="" src="${thumbnail(v.map)}"><span><small>HARİTA</small>${selected}</span>${host?next:''}</button>
+        <button class="chooser" data-page="maps" ${host&&!pending?'':'disabled'}><img alt="" src="${thumbnail(v.map)}"><span><small>HARİTA</small>${selected}</span>${host?next:''}</button>
         <button class="duration" data-page="duration" ${host?'':'disabled'}>${icon('time')}<span><small>SÜRE</small>${v.dur} dk</span>${host?next:''}</button>
-        ${loading?`<button class="gold" disabled><span>Ada yükleniyor<progress max="100" value="${this.progress||0}"></progress></span></button>`:host?
+        ${choice?.failed?'<button class="gold" data-page="maps">Tekrar seç</button>':
+          pending?'<button class="gold" disabled>Oyna</button>':
+          loading?`<button class="gold" disabled><span>Ada yükleniyor<progress max="100" value="${this.progress||0}"></progress></span></button>`:host?
           `<button class="gold" data-ba="${v.requested?'cancel':'go'}">${v.requested?'İptal':icon('play')+'Oyna'}</button>`:
           '<button disabled>Oda sahibi bekleniyor</button>'}
       </div></div>`;
@@ -3877,7 +3918,7 @@ class Game {
       html='<div class="ba-loading">Ada yükleniyor<progress max="100" value="0"></progress></div>';
     } else if (v.phase === 'ready' || (v.phase==='play' && this.page)) {
       key=[v.phase,this.page,ctx.isHost,!!this.cpu].join('|');
-      if (v.phase==='ready' && !this.page) key+='|'+JSON.stringify([v.dur,v.map,v.mapOpt,v.seed,v.loaded,v.requested,v.waiting,v.players.map(p=>p.on),this.prepared]);
+      if (v.phase==='ready' && !this.page) key+='|'+JSON.stringify([v.dur,v.map,v.mapOpt,v.seed,v.loaded,v.requested,v.waiting,v.players.map(p=>p.on),this.prepared,!!this.mapRequest,this.mapRequest?.failed]);
       if (key===this.panelKey) return;
       html=this.menuHTML(v);
     }

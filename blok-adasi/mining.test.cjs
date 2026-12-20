@@ -298,6 +298,49 @@ function checkReadyRecovery(m,k) {
 for(let m=0;m<5;m++)for(let k=0;k<(process.env.EXTRA_SEEDS?20:1);k++)checkReadyRecovery(m,k);
 console.log('PASS missed new island, repeated acknowledgement, start barrier and fresh diamond');
 
+function checkMapReplay(map,k) {
+  let random=194813+k*17891231;
+  const rng=Object.assign(Object.create(Math),{random:()=>random/2e9});
+  const sim=build(loadModule,stubShared,rng,Date,()=>1,()=>{});
+  const g=sim.create({...api,players:()=>players.slice(0,2),setTimer(){return 1}});
+  const send=(id,action,p)=>g.handle(id,action,p,{isHost:id===1});
+  try {
+    g.start();
+    const first=g.view(1);
+    const old={seed:first.seed,fromMap:first.mapOpt,m:(map+1)%5};
+    random+=11;
+    send(1,'map',old);
+    const middle=g.view(1);
+    random+=19;
+    send(1,'map',{seed:middle.seed,fromMap:middle.mapOpt,m:map});
+    const current=g.view(1);
+    assert.equal(current.map,map);
+    const {seed}=current;
+    send(1,'loaded',{seed});
+    send(1,'go',{seed});
+    assert.deepEqual(g.view(1).waiting,['2']);
+    // A delayed replay must not replace the island or cancel the start.
+    random+=31;
+    send(1,'map',old);
+    const v=g.view(1);
+    assert.equal(v.seed,seed);
+    assert.equal(v.map,map);
+    assert(v.requested && v.loaded);
+    send(2,'loaded',{seed});
+    const guest=g.view(2);
+    assert.equal(guest.phase,'play');
+    assert.equal(guest.seed,seed);
+    assert.equal(guest.startAt,g.view(1).startAt);
+    const i=baGen(seed,map).b.indexOf(8);
+    assert(i>=0);
+    send(2,'pos',{seed,x:i%64+.5,y:Math.floor(i/4096)+1,z:Math.floor(i/64)%64+.5});
+    send(2,'dig',{seed,i,expected:8});
+    assert.equal(g.view(1).players[1].s,12);
+  } finally {g.dispose()}
+}
+for(let m=0;m<5;m++)for(let k=0;k<(process.env.EXTRA_SEEDS?20:1);k++)checkMapReplay(m,k);
+console.log('PASS delayed selection preserves the latest map, waiting players and diamond score');
+
 // A delayed edit packet must not slow down the next strike. A dropped
 // command, on the other hand, leaves a solid block in front of the diamond.
 for(let m=0;m<5;m++){
