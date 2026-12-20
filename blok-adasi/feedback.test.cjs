@@ -4,14 +4,14 @@ const src=require('node:fs').readFileSync(require('node:path').join(__dirname,'c
 const section=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)));
 const pulses=[],device={vibrate:pattern=>pulses.push(pattern)};
 let now=10000;
-const Miner=Function('navigator','vibrate','clamp','performance',
+const Miner=Function('pcol','esc','navigator','vibrate','clamp','performance',
   section('// ==GEN==','/* ============================ stil')+
   'return class Miner {static crackStage=crackStage;static hardness=HARD;'+section('  onEvents(','  onPhase(prev, v)')+
   section('  syncing() {','  /* ---------- sunucudan gelen görünüm')+
   section('  sparkle(x, y, z, t)','  explode(')+section('  setLocal(i, t)','  syncPlayers(v)')+
   section('  blk(x, y, z) {','\n')+section('  camDir() {','  stepCam(dt) {')+
   section('  ray() {','  placement(h)')+section('  tryPut()','  burst(x, y, z, t, n, nrm)')+
-  section('  burst(x, y, z, t, n, nrm)','  ambient(dt)')+'}')(device,device.vibrate,(x,a,b)=>Math.min(b,Math.max(a,x)),{now:()=>now});
+  section('  burst(x, y, z, t, n, nrm)','  ambient(dt)')+'}')(String,String,device,device.vibrate,(x,a,b)=>Math.min(b,Math.max(a,x)),{now:()=>now});
 const el={style:{setProperty(){}},classList:{toggle(){}}};
 function fixture(tool=0){
   const sounds=[],sent=[];
@@ -375,6 +375,32 @@ console.log('PASS nearest break and placement, highest reward, no repeats on rep
   assert.deepEqual(sounds,['gem','chest','gem','gold']);
 }
 console.log('PASS chain totals, rival exclusion, tool hint and separate later dig');
+
+// The stock can change between opening a chest and receiving the packet.
+// Group only new local awards. A missing history cannot tell us the gain.
+{
+  const {g}=fixture(),hints=[],labels=[];
+  Object.assign(g,{evSeen:0,pop:t=>labels.push(t),pulse(){},sparkle(){},feed(){},hint:t=>hints.push(t)});
+  const receive=(ev,tnt,chests)=>{
+    const packet={me:0,players:[{},{}],ev,tnt,got:[0,0,0,0,0,chests]};
+    g.onEvents(packet);
+    g.onEvents(packet);
+    now+=500;
+  };
+  receive([[1,'o',0,14,521,2]],8,1);
+  receive([[2,'o',0,14,522,1],[3,'o',1,14,523,2]],9,2);
+  receive([[4,'o',0,14,524,0]],9,3);
+  receive([[5,'o',0,14,525,2],[6,'o',0,14,526,1]],9,5);
+  receive([[41,'o',1,17,527]],8,6);
+  receive([[42,'o',0,14,528]],9,7);
+  assert.deepEqual(labels.map(t=>parseInt(t,10)),[5,5,5,10,5,5]);
+  assert.equal(hints.length,6);
+  for(const [k,n] of [[0,2],[1,1],[3,3]])assert(hints[k].includes(n+' dinamit'));
+  assert.match(hints[2],/dolu/);
+  assert.match(hints[4],/8 dinamit/);
+  assert.match(hints[5],/9 dinamit/);
+}
+console.log('PASS chest capacity, grouped rewards, missing history and reconnect replay');
 
 // A late join starts with existing ore counts. Only the difference since the
 // last fresh packet belongs in the popup, including a partially retained blast.

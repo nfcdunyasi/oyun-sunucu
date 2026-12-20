@@ -10527,8 +10527,12 @@ var require_blokAdasi = __commonJS({
           if (!PTS[t]) return;
           p.pts += PTS[t];
           p[ORE_KEY[t]] += 1;
-          ev("o", idxOf.get(pid), t, i);
-          if (t === 14) { p.tnt = Math.min(9, p.tnt + 2); }
+          if (t === 14) {
+            // Aynı pakette dinamit de harcanabilir. Sandığın gerçek katkısını bildir.
+            const added = Math.min(2, 9 - p.tnt);
+            p.tnt += added;
+            ev("o", idxOf.get(pid), t, i, added);
+          } else ev("o", idxOf.get(pid), t, i);
           const tool = p.dia >= 2 ? 2 : p.iron >= 3 ? 1 : 0;
           if (tool > p.tool) { p.tool = tool; ev("t", idxOf.get(pid), tool); }
         }

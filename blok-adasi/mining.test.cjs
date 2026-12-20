@@ -6,7 +6,7 @@ const source=readFileSync(join(__dirname,'../server.js'),'utf8');
 const client=readFileSync(join(__dirname,'client.js'),'utf8');
 const moduleSource=source.slice(source.indexOf('var require_blokAdasi ='),source.indexOf('var require_tahta ='));
 const shared=client.slice(client.indexOf('// ==GEN=='),client.indexOf('/* ============================ stil'));
-const {baGen,oreIndex,findSignal,bearing,isSolid,PTS,HARD}=Function(shared+';return {baGen,oreIndex,findSignal,bearing,isSolid,PTS,HARD}')();
+const {baGen,oreIndex,findSignal,bearing,isSolid,PTS,HARD,GOT_TYPES}=Function(shared+';return {baGen,oreIndex,findSignal,bearing,isSolid,PTS,HARD,GOT_TYPES}')();
 const build=Function('__commonJS','require_shared','Math','Date','setInterval','clearInterval','setTimeout','clearTimeout',moduleSource+';return require_blokAdasi;');
 let seed;
 const loadModule=def=>{
@@ -524,6 +524,64 @@ for(let m=0;m<5;m++){
   } finally {g.dispose()}
 }
 console.log('PASS blocked and reopened dig paths on all five maps');
+
+// The host spends a charge at full capacity, then loses the connection.
+// The blast opens a chest while the other player is still in the room.
+function checkChestDuringDisconnect(map){
+  let now=10000,fuse,host=1;
+  const rng=Object.assign(Object.create(Math),{random:()=>194813/2e9});
+  const sim=build(loadModule,stubShared,rng,{now:()=>now},()=>1,()=>{},fn=>{fuse=fn;return 1},()=>{});
+  const online=new Set([1,2]);
+  const g=sim.create({...api,players:()=>players.slice(0,2),hostId:()=>host,isConnected:id=>online.has(id)});
+  try{
+    g.start();
+    g.handle(1,'map',{m:map},{isHost:true});
+    const {seed}=g.view(1),b=baGen(seed,map).b;
+    const send=(id,a,p={})=>g.handle(id,a,{seed,...p},{isHost:id===host});
+    send(1,'loaded');send(2,'loaded');send(1,'go');
+    const chests=[];
+    for(let i=4096;i<b.length;i++)if(b[i]===14)chests.push(i);
+    const target=chests.find(i=>i>=13*4096 && !b[i+4096]),charge=target+4096;
+    assert(target && chests.length>=6);
+    chests.splice(chests.indexOf(target),1);
+    const pos=i=>({x:i%64+.5,y:Math.floor(i/4096)+1,z:Math.floor(i/64)%64+.5});
+    const open=i=>{
+      send(1,'pos',pos(i));
+      send(1,'dig',{i,expected:14});
+    };
+    chests.slice(0,4).forEach(open);
+    const start=g.view(1);
+    assert.equal(start.tnt,9);
+    const p=pos(target);
+    send(1,'pos',{...p,x:p.x+2});
+    send(1,'tnt',{i:charge});
+    assert.equal(g.view(1).tnt,8);
+    host=2;
+    online.delete(1);
+    g.playerLeft(1);
+    now+=1700;
+    fuse();
+    const peer=g.view(2);
+    assert.equal(peer.tnt,2);
+    assert.equal(peer.players[0].on,0);
+    online.add(1);
+    g.playerJoined(1);
+    const back=g.view(1);
+    assert.equal(back.tnt,9);
+    assert.deepEqual(back.es,peer.es);
+    assert.deepEqual(back.players.map(p=>p.s),peer.players.map(p=>p.s));
+    assert.deepEqual([back.seed,back.startAt,back.endsAt],[seed,start.startAt,start.endsAt]);
+    assert.equal(back.got[5],5);
+    assert.equal(back.players[0].s,back.got.reduce((score,n,k)=>score+n*PTS[GOT_TYPES[k]],0));
+    open(chests[4]);
+    const full=g.view(1);
+    assert.equal(full.tnt,9);
+    assert.equal(full.players[0].s,back.players[0].s+5);
+    assert.deepEqual(full.ev.filter(e=>e[1]==='o' && e[3]===14).map(e=>e[5]),[2,2,2,1,1,0]);
+  }finally{g.dispose()}
+}
+for(let map=0;map<5;map++)checkChestDuringDisconnect(map);
+console.log('PASS offline chest blast, capped dynamite and retained points');
 
 // The earlier of the original fuse and the 220 ms chain wins. Neither callback
 // may ignite a replacement in the same cell or claim the next diamond.

@@ -611,6 +611,16 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - Mobil Chromium WebGL ve CPU, WebKit, hareket, darbe, doku, su, ses, ışık, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti.
 - **Durum** V2 tamamlandı. Fiziksel telefon, hücresel ağ ve pil tüketimi doğrulanmadı. Sırada dinamit kuran oda sahibinin bağlantısı patlama anında kesikken puanı ve kalan dinamit sayısının dönüşte iki oyuncunun gördüğü dünyayla tutarlılığını denetle. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Bağlantı kesikken dinamit sandık açtığında
+
+`7170519` sürümünde oda sahibinin bağlantısı kopukken patlama sandığı açtı. Dönüşte puan ve envanter doğruydu. Stok 8'den 9'a çıktığında ve zaten 9 iken açılan bir sonraki sandıkta bildirim her defasında 2 dinamit kazanıldığını söylüyordu.
+
+- Sunucu sandık olayına envantere gerçekten eklediği miktarı yazıyor. İstemci aynı paketteki kendi sandıklarını topluyor. Yer kalmadıysa çantanın dolu olduğunu, eksik geçmişte yalnızca kalan sayıyı gösteriyor. Sandık başına 5 puan ve 9 dinamit sınırı korundu.
+- Beş haritada 20'şer aynı tohumla (194814 + k × 17891231, k=0…19) oda sahibi dinamit kurdu, bağlantısı kesilince rakibi altın kazdı. Patlamadan 500–2400 ms sonra geri döndü. Dönüşte 1 dinamit ve sonraki sandıkta dolu çanta bildirimleri ayrı ayrı 0/100'den 100/100'e çıktı. İki sürümde de 100/100 turda kazılan bloklar, süre ve puanlar eşleşti. Dönüş anında oda sahibinin harita başına toplamı 511 / 500 / 500 / 500 / 500, rakibin her haritada 80 puandı.
+- Yerel mobil Chromium'da (390 × 844) konum ve nişan sabitlenerek dinamit düğmesine dokunuldu. Bağlantı patlama sonrasına kadar kapalı tutuldu. Beş haritada CPU ile ve Yeşil Ada'da WebGL ile iki oyuncunun dünya değişiklikleri ve skorları eşleşti. Dönüşte hatalı bildirim 6/6'dan 0/6'ya indi. Tur sonu kişisel puanı doğrulandı.
+- `mining.test.cjs` bağlantı kesintisinde sandık ödülünü, `feedback.test.cjs` toplu, tekrarlı ve eksik olayları denetliyor. Standart ve geniş testlerin 22 ölçüm satırı değişmedi. 6.000 başlangıçta ortak hedef yoktu, 1.040/1.040 bot puan aldı. Mobil Chromium WebGL ve CPU, WebKit, hareket, darbe, doku, su, ses, ışık, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti.
+- **Durum** V2 tamamlandı. Fiziksel telefon, hücresel ağ ve pil tüketimi doğrulanmadı. Sırada rakip aynı sandığı patlama anında kazarsa puan ve dinamit ödülünün yalnızca kazanana bir kez verildiğini denetle. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

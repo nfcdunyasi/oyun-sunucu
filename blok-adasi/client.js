@@ -2603,7 +2603,13 @@ class Game {
     const gap=eventGap && v.got && prev && prev.me===v.me;
     // Geçmişten düşen bir buluntu da sıralamayı değiştirebilir.
     if (eventGap) this.scoreDirty=true;
-    const record=(t,count)=>{
+    let foundChest=false, tntAdded=0;
+    const record=(t,count,added)=>{
+      if (t===14) {
+        foundChest=true;
+        // Eksik geçmişte veya eski paketlerde yalnızca kalan stok biliniyor.
+        tntAdded=added==null || tntAdded==null ? null : tntAdded+added;
+      }
       // Zincir patlamaları 220 ms arayla ayrı paketlerde de gelebilir.
       if (!reward) {
         const now=performance.now();
@@ -2642,11 +2648,10 @@ class Game {
         const who = v.players[e[2]], t = e[3], L = ORE_LBL[t] || ['', ''];
         const x = e[4] % W, z = Math.floor(e[4] / W) % D, y = Math.floor(e[4] / (W * D));
         if (e[2] === v.me) {
-          if (!gap) record(t,1);
+          if (!gap) record(t,1,e[5]);
           this.pulse(t === 8 ? [20, 40, 30] : 18);
           this.sparkle(x, y, z, t);
           if (t === 8 && !this.reduced) this.flash = 0.25;
-          if (t === 14) this.hint('Sandıktan 2 dinamit çıktı 🧨', 2600);
         } else if (who) {
           if (PTS[t] >= 4) this.feed(`<b style="color:${pcol(who.c)}">${esc(who.n)}<\/b> ${L[0]} ${L[1].toLowerCase()} buldu (+${PTS[t]})`);
           if (t === 8) remoteGem=true;
@@ -2672,6 +2677,10 @@ class Game {
     if (upgrade) {
       this.hint(upgrade===2 ? '💎 Elmas kazma! Daha hızlısın.' : '⚒️ Demir kazma! Daha hızlısın.',3600);
       this.snd.play('chest');
+    } else if (foundChest && v.tnt!=null) {
+      const note=tntAdded==null ? `${v.tnt} dinamitin var` :
+        tntAdded ? `${tntAdded} dinamit eklendi` : 'Dinamit çantası dolu';
+      this.hint('🧨 '+note,2600);
     }
     // Tek puan etiketi göster, yalnız yeni paketin en değerli buluntusunu seslendir.
     if (reward) {
