@@ -469,6 +469,16 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` ile 22 ölçüm satırı önceki sürümle aynı. 6.000 başlangıçta ortak hedef yoktu, 1.040 botun tamamı puan aldı. Standart 80'er botun ilk puan ortancaları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye, toplamları 3.152 / 3.342 / 2.769 / 3.010 / 2.561 puan. Hareket, kazma, doku, su, ışık, ses, kısa performans, üç mobil yapılandırma ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti.
 - **Durum** V2 tamamlandı. Fiziksel telefon, hücresel ağ ve pil tüketimi ölçülmedi. Sıradaki kontrolde oyuncu kazarken parmağını sürükleyip iki bitişik maden arasında hedef değiştirdiğinde çatlama, kırılma süresi ve puanları karşılaştır. Yalnız doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Kazarken iki maden arasında bakışı kaydırma
+
+`fa7d927` sürümünde kazma basılıyken kamerayı diğer madene çevirince eski ilerleme siliniyor ama son karenin tüm süresi yeni madene sayılıyordu. 20 Hz'de nişangâh elmasa kareden 1 ms önce geçtiğinde 50 ms kazı yazılıyor ve kırma isteği 49 ms erken çıkıyordu.
+
+- İstemci, bakış değiştiğinde dokunma zamanını kaydediyor. Yeni hedefte kazı süresini hesaplarken basış, dönüş ve blok güncellemelerinin en sonuncusunu dikkate alıyor. Aynı blokta sürüklemek ilerlemeyi kesmiyor. Kare başına tek harekette mevcut hedef kontrolü yeterli. Aynı kareye birden fazla hareket gelirse ara yönler de kontrol ediliyor. Puanlar ve kazma hızları değişmedi.
+- Beş haritada 20'şer tohumla (194814 + k × 17891231, k=0…19) bitişik madenler arasında 20 / 30 / 60 / 120 Hz'de geçiş denendi. İlk maden 600 ms kazıldı, kareden 1 ms önce ikinciye dönüldü. 400 geçişte erken istek 400'den, ilk karede çatlama eşiğini aşan deneme 200'den sıfıra indi. Elmas isteği 1.451 / 1.467,67 / 1.484,33 / 1.492,67 ms yerine dört hızda da 1.501 ms'de çıktı. İlk maden sağlam kaldı. Her dünyada sunucuya tek kazı iletildi. Beş cevher türünden dörder kazıyla harita başına 104 puan korundu.
+- `feedback.test.cjs` aynı blokta sürüklemeyi, bitişik madene geçişi, art arda hareketleri ve zaman damgası eski kareleri denetliyor. 10–144 Hz, beş cevher, üç kazma seviyesi, kare içinde beş farklı an ve iki sürükleme biçimiyle 1.200 ek denemede erken istek 718'den sıfıra indi. Geç istek ya da yanlış hedef yoktu. 320×568 mobil Chromium WebGL, Chromium CPU ve WebKit'te kontrollü dokunma olaylarıyla her yapılandırmada 32 erken istek sıfıra indi.
+- `EXTRA_SEEDS=1` ve `WIDE_STARTS=1` ile 22 ölçüm satırı aynı kaldı. 6.000 başlangıçta ortak hedef yoktu, 1.040/1.040 bot puan aldı. Standart 80'er botun ilk puan ortancaları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 saniye, toplamları 3.152 / 3.342 / 2.769 / 3.010 / 2.561 puan. Hareket, kazma, doku, su, ışık, ses, kısa performans, üç mobil yapılandırma ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti.
+- **Durum** V2 tamamlandı. Fiziksel telefon, hücresel ağ ve pil tüketimi ölçülmedi. Sıradaki kontrolde iki oyuncu aynı madeni hedeflerken birinin son darbesiyle diğerinin pusulasının yeni madene geçişini ve puan bildirimini gecikmeli bağlantıda karşılaştır. Yalnız doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

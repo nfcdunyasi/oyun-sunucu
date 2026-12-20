@@ -2135,8 +2135,10 @@ class Game {
       L.x=e.clientX; L.y=e.clientY;
       if (L.mouse && Math.hypot(L.x-L.sx,L.y-L.sy)>7) this.mouseDig=false;
       const k=(L.mouse ? .0055 : .0062)*this.opts.sense/100;
+      const pitch=clamp(this.cam.pitch-dy*k*.85,-1.569,1.569);
+      if ((this.digging || this.mouseDig) && (dx || pitch!==this.cam.pitch)) this.noteDigTurn(e);
       this.cam.yaw-=dx*k;
-      this.cam.pitch=clamp(this.cam.pitch-dy*k*.85,-1.569,1.569);
+      this.cam.pitch=pitch;
     };
     cv.addEventListener('pointermove', (e) => {
       const j = this.joy;
@@ -2185,6 +2187,7 @@ class Game {
       this.keys.clear();
       this.jumpHeld = this.mouseDig = this.digging = false;
       this.digStart=null;
+      this.digTurn=null;
       this.digPlacements?.clear();
       this.placing=false; this.preview=null;
       this.digI=-1; this.stroke=0;
@@ -3114,11 +3117,23 @@ class Game {
     const duration=ms=>Math.max(1,Math.round(ms*scale));
     vibrate(Array.isArray(pattern) ? pattern.map((ms,i)=>i%2 ? ms : duration(ms)) : duration(pattern));
   }
-  beginDig(e,mouse=false) {
-    if (!this.digging && !this.mouseDig) {
-      const now=performance.now();
-      this.digStart=e.timeStamp>0 && e.timeStamp<=now ? e.timeStamp : now;
+  digInputTime(e) {
+    const now=performance.now();
+    return e.timeStamp>0 && e.timeStamp<=now ? e.timeStamp : now;
+  }
+  noteDigTurn(e) {
+    const turn=this.digTurn ??= {};
+    // Aynı karede ikinci hareket gelirse önceki yönü şimdi ölç.
+    // Tek harekette stepTarget'ın ışını yeterli.
+    if (turn.at!=null) {
+      const h=this.ray();
+      const i=h ? I(h.x,h.y,h.z) : -1;
+      if (turn.i!==i) { turn.i=i; turn.since=turn.at; }
     }
+    turn.at=this.digInputTime(e);
+  }
+  beginDig(e,mouse=false) {
+    if (!this.digging && !this.mouseDig) this.digStart=this.digInputTime(e);
     if (mouse) this.mouseDig=true;
     else this.digging=true;
   }
@@ -3128,6 +3143,7 @@ class Game {
       h = this.ray();
       if (h && (!this.reachOk(h.x, h.y, h.z) || h.b === 9 || h.b === 38)) h = h && (h.b === 9 || h.b === 38) && this.reachOk(h.x, h.y, h.z) ? Object.assign(h, { bed: true }) : null;
     }
+    const previous=this.hit;
     this.hit = h;
     this.preview = this.placing && h ? this.placement(h) : null;
     this.el.x.classList.toggle('on', !!h);
@@ -3143,6 +3159,14 @@ class Game {
     const can = this.playing();
     const want = (this.digging || this.mouseDig) && can && h && !h.bed && h.b!==33;
     const i=h ? I(h.x,h.y,h.z) : -1;
+    const turn=this.digTurn;
+    if (turn?.at!=null) {
+      // Aynı blokta sürüklemek kazıyı kesmez. Yeni blokta ilk temas anını kullan.
+      if (want && (!previous || i!==I(previous.x,previous.y,previous.z))) {
+        this.digStart=Math.max(this.digStart ?? 0,turn.i===i ? turn.since : turn.at);
+      }
+      turn.at=turn.i=null;
+    }
     if (this.digPlacements?.size) {
       const placedAt=this.digPlacements.get(i);
       if (want && placedAt!=null) this.digStart=Math.max(this.digStart ?? 0,placedAt);

@@ -137,6 +137,51 @@ for(const mouse of [false,true])for(const firstPress of [false,true]){
   assert(Math.abs(g.digT-1/600)<1e-10,'only 1 ms since the fresh press');
 }
 console.log('PASS rival removal and placement, held input, fresh press and queued frame');
+// Drag from coal to the adjacent diamond while the other finger holds dig.
+// Sample the actual look handler, including multiple moves within a frame.
+const swipe=Function('clamp','return function(L,e){const lookTouches=new Set([1]);'+
+  section('    const turn = (L,e)',"    cv.addEventListener('pointermove'")+
+  'turn(L,e);}')((v,lo,hi)=>Math.max(lo,Math.min(v,hi)));
+for(const hz of [20,30,60,120])for(const queued of [false,true])for(const multi of [false,true]){
+  const {g,sent}=fixture(),dt=1/hz,coal=(18*64+7)*64+5;
+  g.wb[coal]=17;
+  g.wb[coal+1]=8;
+  g.cam={yaw:-.2,pitch:0};
+  g.opts.sense=100;
+  g.ray=()=>({x:g.cam.yaw<0?5:6,y:18,z:7,b:g.cam.yaw<0?17:8,n:[0,0,-1]});
+  const finger={x:240,y:120};
+  const move=(x,timeStamp)=>swipe.call(g,finger,{clientX:x,clientY:120,timeStamp});
+  const crossed=now-1;
+  g.lastT=crossed+1-2000*dt;
+  g.stepTarget(dt);
+  g.lastT+=1000*dt;
+  move(235,g.lastT-1);
+  g.stepTarget(dt);
+  assert(Math.abs(g.digT-2*dt/.9)<1e-10,'movement on the same ore keeps progress');
+  if(multi)move(230,crossed-4);
+  move(175,crossed);
+  if(multi)move(170,crossed+.5);
+  if(queued){
+    g.lastT=crossed-2;
+    g.stepTarget(dt);
+    assert.equal(g.digT,0,'frame predates the swipe');
+  }
+  g.lastT=crossed+1;
+  g.stepTarget(queued ? .003 : dt);
+  assert.equal(g.digI,coal+1);
+  assert(Math.abs(g.digT-1/1500)<1e-10,'only 1 ms on the diamond');
+  for(let n=1;n<1.5*hz;n++){
+    g.lastT+=1000*dt;
+    g.stepTarget(dt);
+  }
+  assert.deepEqual(sent,[]);
+  g.lastT+=1000*dt-1;
+  g.stepTarget(dt-.001);
+  assert.deepEqual(sent,['dig']);
+  assert.equal(g.wb[coal],17);
+  assert.equal(g.wb[coal+1],0);
+}
+console.log('PASS held dig across adjacent ores, repeated moves and queued frames');
 // A queued animation frame can have a timestamp older than the pointer event.
 {
   const {g,sent}=fixture();
