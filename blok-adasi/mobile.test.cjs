@@ -328,9 +328,25 @@ async function run(){
       tied.g.update(null,{...tied.g.ctx,view:{...draw,leaders:[1,0]}});
       tied.frame(1016);
       const board=[before,order(),tied.el.lb.querySelector('.me span').textContent];
-      return {races,board,rollback:{exposed,restored,clean},chains,interrupted,resumed};
+      // After reconnect the previous leader may no longer be in the top four.
+      const returning=setup(front);
+      const {g:rejoined,el:panel}=returning;
+      const players=[4,0,0,0,0,0].map((s,i)=>({id:'p'+i,n:'P'+i,c:i,s}));
+      rejoined.digging=false;
+      rejoined.view={...returning.view,players,leaders:[0,1,2,3]};
+      rejoined.ui();
+      const standing=[panel.lb.querySelector('.me span').textContent];
+      const backInPlay={...rejoined.view,leaders:[5,4,3,2],
+        players:players.map((p,i)=>i ? {...p,s:i*12} : p)};
+      rejoined.scoreDirty=false;
+      rejoined.update(null,{...rejoined.ctx,view:backInPlay});
+      returning.frame(1016);
+      standing.push(panel.posB.textContent,panel.lb.querySelector('.gap')?.textContent,
+        [...panel.lb.querySelectorAll('span')].map(e=>e.textContent));
+      return {races,board,standing,rollback:{exposed,restored,clean},chains,interrupted,resumed};
     });
     assert.deepEqual(feedback.board,[['A','B'],['B','A'],'A']);
+    assert.deepEqual(feedback.standing,['P0','4','Fark · 56',['P5','P4','P3','P2']]);
     assert.deepEqual(feedback.rollback,{exposed:true,restored:true,clean:true});
     for(const chain of feedback.chains)assert.deepEqual(chain,{path:true,recovered:true,hud:true});
     assert(feedback.interrupted && feedback.resumed,'reopening between frames restarts the diamond strike');
@@ -466,7 +482,7 @@ async function run(){
       assert.equal(await page.evaluate(()=>scrollY),0);
     }
     await close();
-    for(const [width,height] of [[320,480],[320,568],[375,667],[390,844],[440,785],[480,270],[568,320],[667,375],[844,390]]){
+    for(const [width,height] of [[320,480],[320,568],[375,667],[390,844],[440,785],[480,270],[480,320],[480,375],[568,320],[667,375],[844,390]]){
       await page.setViewportSize({width,height});
       await page.waitForFunction(w=>document.querySelector('#ky').clientWidth===w,width);
       if(width===320){
@@ -517,7 +533,10 @@ async function run(){
         example.className='';
         example.querySelector('span').textContent='UzunOyuncuAdı';
         example.querySelector('b').textContent='123';
-        lb.prepend(example);
+        const gap=document.createElement('div');
+        gap.className='gap';
+        gap.textContent='Fark · 119';
+        lb.prepend(gap,example);
         det.innerHTML='<i>➤</i><b>Zümrüt +7</b><span>14 blok · Aynı seviye</span>';
         const rects=[...document.querySelectorAll('.ba-b,.ba-bar,.ba-view,.ba-gear,.ba-det,.hud .ib,.hud .tm,.hud .pos,.ba-lb div')].filter(e=>e.offsetWidth);
         const bad=[];
@@ -529,8 +548,10 @@ async function run(){
         g.el.hint.textContent='↑ ile yüksel. Dalmak için aşağı bakıp ilerle.';
         const event=document.createElement('div');
         event.style.animationDelay='-1s'; // Measure after the entry slide, while visible.
-        event.textContent='UzunOyuncuAdı 💎 elmas buldu (+12)';
+        event.innerHTML='<b>UzunOyuncuAdı</b> 💎 elmas buldu (+12)';
         g.el.feed.append(event);
+        if(event.scrollWidth>event.clientWidth+1 || event.offsetWidth>g.el.feed.clientWidth+1)
+          bad.push('rival score overflow');
         rects.push(g.el.x,event,...labels.filter(e=>e.offsetWidth));
         const minSlot=innerWidth<430 ? 44 : innerWidth<550 ? 34 : 40;
         if([...document.querySelectorAll('.ba-slot')].some(b=>Math.min(b.offsetWidth,b.offsetHeight)<minSlot))
@@ -576,6 +597,7 @@ async function run(){
         }
         event.remove();
         labels.forEach((el,i)=>el.textContent=old[i]);
+        gap.remove();
         example.remove();
         digits.textContent=score;
         det.replaceChildren(...saved);
