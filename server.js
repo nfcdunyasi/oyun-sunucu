@@ -10461,6 +10461,7 @@ var require_blokAdasi = __commonJS({
           api.update();
         }
         function addPlayer(id, k, n) {
+          leaders = null;
           const c = colorOf(id);
           const sp = spawnAt(k, n);
           if (sp.target) {
@@ -10501,6 +10502,17 @@ var require_blokAdasi = __commonJS({
             console.error("[blok]", e);
           }
         }
+        // Oyuncu dizisinin sırası konumlar ve olaylar için sabit kalmalı.
+        // İlk dördün indekslerini bir kez hesapla, aynı listeyi tüm oyunculara gönder.
+        const compareRank = (a, b) => b.pts - a.pts || b.dia - a.dia || b.dug - a.dug;
+        let leaders = null;
+        function liveLeaders() {
+          if (!leaders) {
+            leaders = ids.map((_, i) => i)
+              .sort((a, b) => compareRank(P.get(ids[a]), P.get(ids[b]))).slice(0, 4);
+          }
+          return leaders;
+        }
         function endPlay() {
           stopLoop();
           clear();
@@ -10510,7 +10522,7 @@ var require_blokAdasi = __commonJS({
             return { id, nickname: api.nickname(id), c: colorOf(id), pts: p.pts, total: p.pts, coal: p.coal, iron: p.iron, gold: p.gold, emer: p.emer, dia: p.dia, chest: p.chest, dug: p.dug };
           });
           rows.forEach((r) => { if (r.total) scores.add(r.id, r.total); });
-          rows.sort((a, b) => b.total - a.total || b.dia - a.dia || b.dug - a.dug);
+          rows.sort(compareRank);
           rows.forEach((r, k) => { r.place = k + 1; });
           const most = rows.slice().sort((a, b) => b.dug - a.dug)[0];
           clearFuses();
@@ -10524,6 +10536,7 @@ var require_blokAdasi = __commonJS({
         };
         // maden / sandık puanı ve kazma gelişimi
         function credit(pid, p, t, i) {
+          leaders = null; // Puansız bir blok da eşitliği bozabilir.
           if (!PTS[t]) return;
           p.pts += PTS[t];
           p[ORE_KEY[t]] += 1;
@@ -10755,6 +10768,7 @@ var require_blokAdasi = __commonJS({
             ps: ids.map((id) => { const p = P.get(id); return p ? [r2(p.x), r2(p.y), r2(p.z), r2(p.r), p.f | 0] : [0, 0, 0, 0, 0]; }),
             ev: evlog
           });
+          if (s.phase === "play" && ids.length > 1) v.leaders = liveLeaders();
           // Bir güncelleme kaybolursa sonraki paket de kısa süreli etkiyi taşıyabilir.
           if (impacts.length) {
             const cutoff = Date.now() - BLAST_WINDOW_MS;

@@ -583,6 +583,56 @@ function checkChestDuringDisconnect(map){
 for(let map=0;map<5;map++)checkChestDuringDisconnect(map);
 console.log('PASS offline chest blast, capped dynamite and retained points');
 
+// At the same timestamp either the dig or the fuse may run first. The
+// winner gets the chest once. An equal score uses the same order as results.
+function checkChestRace(map,digFirst){
+  let now=10000,fuse;
+  const rng=Object.assign(Object.create(Math),{random:()=>194813/2e9});
+  const sim=build(loadModule,stubShared,rng,{now:()=>now},()=>1,()=>{},fn=>{fuse=fn;return 1},()=>{});
+  const g=sim.create({...api,players:()=>players.slice(0,2)});
+  try{
+    g.start();
+    g.handle(1,'map',{m:map},{isHost:true});
+    const {seed}=g.view(1),b=baGen(seed,map).b;
+    const send=(id,a,p={})=>g.handle(id,a,{seed,...p},{isHost:id===1});
+    const pos=i=>({x:i%64+.5,y:Math.floor(i/4096)+1,z:Math.floor(i/64)%64+.5});
+    const mine=(id,i)=>{
+      send(id,'pos',pos(i));
+      send(id,'dig',{i,expected:b[i]});
+    };
+    send(1,'loaded');send(2,'loaded');send(1,'go');
+    const target=b.findIndex((t,i)=>t===14 && i>=13*4096 && !b[i+4096]);
+    const prior=b.findIndex((t,i)=>t===14 && i!==target);
+    assert(target>=0 && prior>=0);
+    mine(1,prior);
+    const p=pos(target);
+    send(1,'pos',{...p,x:p.x-2});
+    send(2,'pos',{...p,x:p.x+2});
+    send(2,'tnt',{i:target+4096});
+    const armed=g.view(1);
+    assert.equal(armed.players[0].s,5);
+    now+=1700;
+    const hit=()=>send(1,'dig',{i:target,expected:14});
+    if(digFirst)hit();
+    fuse();
+    hit();
+    const a=g.view(1),bView=g.view(2);
+    const awards=a.ev.filter(e=>e[1]==='o' && e[4]===target);
+    assert.deepEqual(awards.map(e=>e.slice(2)),[[digFirst?0:1,14,target,2]]);
+    assert.deepEqual([a.tnt,bView.tnt],digFirst?[6,1]:[4,3]);
+    assert.deepEqual(a.players.map(p=>p.s),digFirst?[10,0]:[5,5]);
+    assert.deepEqual(armed.leaders,[0,1]);
+    assert.deepEqual(a.leaders,digFirst?[0,1]:[1,0]);
+    assert.deepEqual(bView.leaders,a.leaders);
+    send(1,'end');
+    const results=g.view(1).results;
+    assert.deepEqual(results.map(p=>p.id),a.leaders.map(i=>a.players[i].id));
+    assert.deepEqual(results.map(p=>p.chest),digFirst?[2,0]:[1,1]);
+  }finally{g.dispose()}
+}
+for(let m=0;m<5;m++)for(const digFirst of [true,false])checkChestRace(m,digFirst);
+console.log('PASS single chest reward and live standings in both fuse/dig orders');
+
 // The earlier of the original fuse and the 220 ms chain wins. Neither callback
 // may ignite a replacement in the same cell or claim the next diamond.
 function checkFuseReplacement(map,lag){

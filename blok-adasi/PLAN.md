@@ -621,6 +621,16 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - `mining.test.cjs` bağlantı kesintisinde sandık ödülünü, `feedback.test.cjs` toplu, tekrarlı ve eksik olayları denetliyor. Standart ve geniş testlerin 22 ölçüm satırı değişmedi. 6.000 başlangıçta ortak hedef yoktu, 1.040/1.040 bot puan aldı. Mobil Chromium WebGL ve CPU, WebKit, hareket, darbe, doku, su, ses, ışık, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti.
 - **Durum** V2 tamamlandı. Fiziksel telefon, hücresel ağ ve pil tüketimi doğrulanmadı. Sırada rakip aynı sandığı patlama anında kazarsa puan ve dinamit ödülünün yalnızca kazanana bir kez verildiğini denetle. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Aynı sandıkta kazma ve dinamit yarışı
+
+`ecdb16f` sürümünde oda sahibi bir sandıktan 5 puan aldı. İkinci sandığı rakibin dinamiti önce açınca skor 5–5 oldu. Oyun ekranında oda sahibi öndeydi. Arada başka kazı olmadan tur bittiğinde daha fazla blok kıran rakip kazandı. Canlı liste yalnızca puana göre sıralanıyordu.
+
+- Blok Adası sunucusu ilk dört oyuncuyu tur sonundaki kuralla sıralıyor. Puanlar eşitse önce elmas sayısı, sonra kazılan blok sayısı belirleyici. Sonuç ve ödül kuralları aynı kaldı. Sıra yeniden hesaplanana kadar aynı listeyi tüm oyuncular kullanıyor. Konum ve olay dizilerinin sırası değişmiyor. Mobil ekran puan vermeyen kazıyla sıra değiştiğinde de ilk karede yenileniyor. Yardım ekranında eşitlik kuralı açıklandı.
+- Beş haritada aynı 20'şer tohumla (194814 + k × 17891231) kazı patlamadan 1 ms önce, aynı anda iki işlem sırasıyla ve 1 ms sonra denendi. Gecikmiş ikinci vuruş da gönderildi. İki sürümde de 400/400 yarışta 5 puan ve 2 dinamit yalnızca sandığı açana bir kez verildi. Her haritada toplam 800 puan kazanıldı. 5–5 biten denemelerde oyun içi liderin sonuçla eşleşmesi 0/200'den 200/200'e çıktı.
+- Mobil Chromium'da (390 × 844) Oyna ile başlayan yerel iki oyunculu odalarda konumlar test için ayarlandı. Beş haritada CPU ve Yeşil Ada'da WebGL ile sıralama uyumu 0/6'dan 6/6'ya çıktı. Ek 100 denemede geç katılım, puansız taş kazısı, elmas önceliği ve 12 oyuncunun ilk dördü doğruydu. Bu örnekte sıra bilgisi paket başına 22 bayttı.
+- `mining.test.cjs`, `mobile.test.cjs` ve `room.test.cjs` yarış, ekran yenileme ve son sıralamayı denetliyor. Standart ve geniş maden testlerinin 22 ölçüm satırı aynı kaldı. 6.000 başlangıçta ortak hedef yoktu, 1.040/1.040 bot puan aldı. Hareket, kazma, doku, su, ses, ışık, kısa performans, 12 oyuncuyla 15 yeniden bağlantı, mobil Chromium CPU ve WebKit testleri geçti. Genel Chromium WebGL testi ilk denemede oyun seçiminden önce lobide zaman aşımına uğradı. Aynı test değişiklik yapılmadan tekrarlandığında geçti.
+- **Durum** V2 tamamlandı. Fiziksel telefon, hücresel ağ ve pil tüketimi doğrulanmadı. Sırada ilk dört değişirken bağlantısı kesilen oyuncunun geri dönüşünde kişisel puanı, sıralamayı ve liderle puan farkını denetle. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

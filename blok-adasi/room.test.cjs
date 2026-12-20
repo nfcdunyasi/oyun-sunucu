@@ -105,8 +105,10 @@ async function stressRound(party,code){
     assert.equal(v.got[4],1);
     assert.equal(v.got[2],missing.includes(k)?0:1);
   }
+  const boards=party.map(s=>s.view.leaders.map(i=>s.view.players[i].id));
   await host.act('end');
   await until(()=>party.every(s=>s.view.phase==='final'));
+  for(const board of boards)assert.deepEqual(board,host.view.results.slice(0,4).map(r=>r.id));
   for(const s of party)assert.deepEqual(s.view.results,host.view.results);
   assert.equal(host.view.results.length,12);
   for(const [k,p] of players.entries())assert.equal(host.view.results.find(r=>r.id===p.id).total,scores[k]);

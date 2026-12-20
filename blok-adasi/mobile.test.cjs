@@ -316,8 +316,21 @@ async function run(){
       const reopened=miner.digStart;
       gap.frame(reopened+1);
       const resumed=Math.abs(miner.digT-1/1500)<1e-9 && miner.hit?.b===8 && !gap.digs.length;
-      return {races,rollback:{exposed,restored,clean},chains,interrupted,resumed};
+      // A zero-point dig can break a tie without a new ore event.
+      const tied=setup(front);
+      tied.g.digging=false;
+      const draw={...tied.view,players:tied.players.map(p=>({...p,s:5})),leaders:[0,1]};
+      tied.g.view=draw;
+      tied.g.ui();
+      const order=()=>[...tied.el.lb.querySelectorAll('span')].map(e=>e.textContent);
+      const before=order();
+      tied.g.scoreDirty=false;
+      tied.g.update(null,{...tied.g.ctx,view:{...draw,leaders:[1,0]}});
+      tied.frame(1016);
+      const board=[before,order(),tied.el.lb.querySelector('.me span').textContent];
+      return {races,board,rollback:{exposed,restored,clean},chains,interrupted,resumed};
     });
+    assert.deepEqual(feedback.board,[['A','B'],['B','A'],'A']);
     assert.deepEqual(feedback.rollback,{exposed:true,restored:true,clean:true});
     for(const chain of feedback.chains)assert.deepEqual(chain,{path:true,recovered:true,hud:true});
     assert(feedback.interrupted && feedback.resumed,'reopening between frames restarts the diamond strike');

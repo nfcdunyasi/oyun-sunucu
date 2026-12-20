@@ -2307,6 +2307,7 @@ class Game {
       this.pick=pickaxeMB(v.tool).build(this.X);
     }
     if (v.players) this.syncPlayers(v);
+    if (v.leaders?.some((i,k)=>i!==prev?.leaders?.[k])) this.scoreDirty=true;
     if (v.ev) this.onEvents(v, receivedAt);
     // Önce kesinti sırasında biriken olayları işle. Önbellekteki görünüm bağlantıyı açmaz.
     if (v!==prev) {
@@ -3832,7 +3833,8 @@ class Game {
       const me = v.players[v.me];
       const sc = me ? String(me.s) : '–';
       if (this.el.posB.textContent !== sc) this.el.posB.textContent = sc;
-      const top = v.players.map((p, i) => ({ p, i })).sort((a, b) => b.p.s - a.p.s).slice(0, 4);
+      const top = v.leaders ? v.leaders.map(i => ({ p: v.players[i], i })) :
+        v.players.map((p, i) => ({ p, i })).sort((a, b) => b.p.s - a.p.s).slice(0, 4);
       const behind=me && top.length>1 ? top[0].p.s-me.s : 0;
       const key = v.phase + '|'+behind+'|'+top.map((o) => o.p.id + o.p.s).join(',') + v.me;
       if (key !== this.lbKey) {
@@ -3916,7 +3918,7 @@ class Game {
         <p><strong>${BA_MAPS[v.map][1]}</strong> · ${MAP_HINT[v.map]}</p>
         <p><strong>Hareket</strong> · Sol alanda sürükle, sonuna kadar iterek koş. Sağda sürükleyerek etrafa bak. Ok ile zıpla, suda yükselmek için basılı tut.</p>
         <p><strong>Kaz ve inşa et</strong> · Artıyı bloğa doğrult, kazmaya basılı tut. Alttan bir blok seç ve küp düğmesine dokun. Önizleme için basılı tut, iptal için parmağını düğmeden dışarı kaydır. Dinamit çevresindeki madenleri toplar.</p>
-        <p><strong>Puanlar</strong> · Kömür 1 · Demir 2 · Altın 4 · Sandık 5 · Zümrüt 7 · Elmas 12</p>
+        <p><strong>Puanlar</strong> · Kömür 1 · Demir 2 · Altın 4 · Sandık 5 · Zümrüt 7 · Elmas 12. Puanlar eşitse önce elmas sayısı, sonra kazılan blok sayısı sıralamayı belirler.</p>
         <p><strong>Kazma</strong> · 3 demir veya 2 elmas topladığında otomatik güçlenir.</p>
         <p>Klavyede WASD, boşluk ve 1–6. Fareyle sürükle, sol tuşla kaz, sağ tuşla blok koy. G ile dinamit, V ile kamera.</p>`;
       return `<div class="veil"><section class="sheet" role="dialog" aria-label="${title}"><div class="sheet-head">${title}<button class="icon" data-page="" aria-label="Kapat">${icon('close')}</button></div><div class="ba-scroll">${content}</div></section></div>`;
