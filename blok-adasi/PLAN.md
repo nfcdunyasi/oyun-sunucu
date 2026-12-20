@@ -570,6 +570,16 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - `mobile.test.cjs` iki kayıp sonrası yeniden seçimi, tek tekrarı ve bekleyen misafiri, `room.test.cjs` aynı tohumda Sırayla ve sabit harita geçişini, `mining.test.cjs` geciken komuttan sonra yeni adada puan kazanmayı denetliyor. Mobil Chromium WebGL, Chromium CPU, WebKit, hareket, kazma, doku, su, ses, ışık, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti.
 - **Durum** V2 tamamlandı. Kayıplar yerel testte bilerek oluşturuldu. Fiziksel telefon, hücresel ağ ve pil tüketimi doğrulanmadı. Sırada tur süresi değişirken mesaj kaybı olursa iki oyuncunun gördüğü süreyi sunucudaki başlangıç ve bitiş zamanlarıyla karşılaştır. Yalnız doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Kaybolan ve geciken süre seçimi
+
+`ffb622d` sürümünde iki mobil Chromium oturumunda (390 × 844, CPU) 3 dakika seçildi. İlk komutu düşürdüğümüzde “Oyna” etkin kaldı ve iki sayaç da 5 dakikadan başladı. İlk yanıtı yalnızca oda sahibinde veya misafirde düşürdüğümüzde menüler 3,4 saniye sonra hâlâ farklı süreler gösteriyordu. Bu iki durumda tur 3 dakika başladı.
+
+- Harita ve süre aynı onay akışını kullanıyor. Onay gelene kadar “Oyna” kapalı. 1,5 saniye sonra tek tekrar, ikinci kayıpta ilgili menüyü açan “Tekrar seç” var. Sunucu süre seçiminin sırasını ve ada tohumunu denetliyor. Hazır bir misafir varsa değişen süreyi 120 ms sonra bir kez daha bildiriyor. Tur başlayınca bekleyen menü bildirimi iptal oluyor.
+- Aynı denemelerde iki ekranın 3 dakikada buluşması, ilk komut kaybında 1.695 ms, oda sahibi veya misafir yanıtı kaybında 131'er ms, kayıpsız akışta 28 ms sürdü. Yalnız ilk komut kaybında iki süre komutu gerekti. Dört turda iki istemcinin başlangıç ve bitiş zamanları aynıydı, her iki sayaç da 3 dakikadan başladı. Bunlar tekil yerel ölçümler.
+- Beş haritada 20'şer tohumla (194814 + k × 17891231) 5 → 3 → 5 veya 5 → 3 → 8 seçiminden sonra misafir yüklenirken ilk komutu yeniden teslim ettik. Son süre ve bekleyen başlatma isteğiyle başlayan tur sayısı 0/100'den 100/100'e çıktı. Misafir her haritada 20 elmasla 240 puan aldı. Standart ve geniş maden testlerindeki 22 ölçüm satırı değişmedi. 6.000 başlangıçta ortak hedef yoktu, 1.040/1.040 bot puan aldı.
+- `mobile.test.cjs` iki kayıp sonrası yeniden seçimi ve tur saatini, `room.test.cjs` hazır misafirin kaçırdığı süreyi, `mining.test.cjs` eski seçim ve başlatma mesajlarını denetliyor. Mobil Chromium WebGL, Chromium CPU, WebKit, hareket, kazma, doku, su, ses, ışık, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti.
+- **Durum** V2 tamamlandı. Kayıplar yerel testte oluşturuldu. Fiziksel telefon, hücresel ağ ve pil tüketimi doğrulanmadı. Sırada misafir yüklenirken “Oyna” veya “İptal” mesajı kaybolduğunda iki ekranın ve sunucunun başlangıç kararını karşılaştır. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

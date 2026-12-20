@@ -10432,7 +10432,7 @@ var require_blokAdasi = __commonJS({
           ids.forEach((id, k) => addPlayer(id, k, ids.length));
           loaded.clear();
           BOT.clear();
-          s = { phase: "ready", requested: false };
+          s = { phase: "ready", requested: false, durVersion: 0 };
           api.update();
         }
         function addPlayer(id, k, n) {
@@ -10710,6 +10710,7 @@ var require_blokAdasi = __commonJS({
           if (s.phase === "loading") return v;
           if (s.phase === "ready") {
             v.waiting = waiting().map(id => api.nickname(id));
+            v.durVersion = s.durVersion;
             v.requested = s.requested;
             v.loaded = loaded.has(pid);
           }
@@ -10826,8 +10827,21 @@ var require_blokAdasi = __commonJS({
               return;
             }
             if (action === "dur" && isHost && s.phase === "ready") {
-              const m = Number(p && p.m);
-              if (DURS.includes(m)) { s.requested = false; dur = m; api.update(); }
+              const m = Number(p?.m);
+              if (!DURS.includes(m)) return;
+              // 5 → 3 → 5 sonrasında bile eski tekrar bekleyen turu iptal etmesin.
+              if ((p.seed != null && p.seed !== seed) || (p.durVersion != null && p.durVersion !== s.durVersion)) {
+                resendMenu();
+                return;
+              }
+              const changed = dur !== m;
+              s.durVersion++;
+              s.requested = false;
+              dur = m;
+              api.update();
+              // Süre değişince ada yeniden yüklenmez. Hazır misafir ilk yanıtı
+              // kaçırırsa yükleme onayı gelmeyeceği için menüyü bir kez yinele.
+              if (changed && ids.some(id => id !== pid && loaded.has(id) && !bots.has(id) && api.isConnected(id))) resendMenu();
               return;
             }
             if (s.phase === "ready" && p?.seed === seed && idxOf.has(pid)) {
@@ -10837,6 +10851,7 @@ var require_blokAdasi = __commonJS({
               } else if (action === "unload") {
                 if (loaded.delete(pid)) api.update();
               } else if (action === "go" && isHost && loaded.has(pid)) {
+                if (p.durVersion != null && p.durVersion !== s.durVersion) { resendMenu(); return; }
                 s.requested = true;
                 maybeStart();
               } else if (action === "cancel" && isHost) {

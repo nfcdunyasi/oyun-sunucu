@@ -46,9 +46,28 @@ async function run(){
     if(renderer)await tap('[data-quality="4"]');
     await page.locator('[data-opt="sense"]').fill('104');
     await close();
+    const initial=transport;
+    let mapCommands=0,durationCommands=0;
+    initial.socket.onMessage(data=>{
+      if(typeof data==='string'){
+        if(data.includes('"action":"dur"') && ++durationCommands<=3)return;
+        if(data.includes('"action":"map"') && ++mapCommands<=3)return;
+      }
+      initial.peer.send(data);
+    });
     await tap('[data-page="duration"]');
+    await tap('[data-dur="8"]');
+    assert(await page.locator('.dock .gold').isDisabled());
+    assert(await page.locator('.dock .chooser').isDisabled());
+    assert.equal(await page.locator('[data-ba="go"]').count(),0);
+    await page.locator('.dock .gold[data-page="duration"]').waitFor();
+    assert.equal(durationCommands,2);
+    assert.equal(await page.evaluate(()=>window.__BA._dbg().G.view.dur),5);
+    await tap('.dock .gold[data-page="duration"]');
     await tap('[data-dur="3"]');
     await page.waitForFunction(()=>window.__BA._dbg().G.view.dur===3);
+    assert.equal(durationCommands,4);
+    console.log('PASS lost duration, bounded retry and reselect');
     await tap('[data-page="maps"]');
     const previews=await page.evaluate(()=>{
       const src=selector=>[...document.querySelectorAll(selector)].map(img=>img.src);
@@ -57,12 +76,6 @@ async function run(){
     });
     assert.deepEqual(previews,[5,5,true]);
     // Lose both attempts for one selection. Never start the old map.
-    const initial=transport;
-    let mapCommands=0;
-    initial.socket.onMessage(data=>{
-      if(typeof data==='string' && data.includes('"action":"map"') && ++mapCommands<=3)return;
-      initial.peer.send(data);
-    });
     await tap('[data-map="3"]');
     assert(await page.locator('.dock .gold').isDisabled());
     assert.equal(await page.locator('[data-ba="go"]').count(),0);
@@ -82,11 +95,11 @@ async function run(){
       const g=Object.create(window.__BA._dbg().G),sent=[];
       g.signal=action=>sent.push(action);
       const v={loaded:true,waiting:['Kaya']};
-      g.checkMapChoice(v,100);
-      g.checkMapChoice(v,1599);
+      g.checkMenuChoice(v,100);
+      g.checkMenuChoice(v,1599);
       const early=sent.length;
-      g.checkMapChoice(v,1600);
-      g.checkMapChoice(v,4000);
+      g.checkMenuChoice(v,1600);
+      g.checkMenuChoice(v,4000);
       return {early,sent};
     });
     assert.deepEqual(refresh,{early:0,sent:['sync']});
@@ -123,6 +136,10 @@ async function run(){
     }
     await tap('[data-ba="go"]');
     await page.waitForFunction(()=>window.__BA._dbg().G.playing());
+    assert.equal(await page.evaluate(()=>{
+      const {startAt,endsAt}=window.__BA._dbg().G.view;
+      return endsAt-startAt;
+    }),180000);
     await page.locator('.ba-det.on').waitFor();
     await page.locator('.ba-lb .me').waitFor({state:'attached'});
     assert((await page.locator('.ba-det b').innerText()).length>0);

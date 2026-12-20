@@ -341,6 +341,61 @@ function checkMapReplay(map,k) {
 for(let m=0;m<5;m++)for(let k=0;k<(process.env.EXTRA_SEEDS?20:1);k++)checkMapReplay(m,k);
 console.log('PASS delayed selection preserves the latest map, waiting players and diamond score');
 
+function checkDurationReplay(map,k) {
+  const random=194813+k*17891231;
+  const rng=Object.assign(Object.create(Math),{random:()=>random/2e9});
+  const sim=build(loadModule,stubShared,rng,Date,()=>1,()=>{});
+  let pending,updates=0;
+  const g=sim.create({...api,players:()=>players.slice(0,2),update(){updates++},
+    setTimer(fn,ms){pending={fn,ms};return 1},clearTimer(){pending=null}});
+  const send=(id,action,p)=>g.handle(id,action,p,{isHost:id===1});
+  try {
+    g.start();
+    send(1,'map',{m:map});
+    const {seed,durVersion}=g.view(1);
+    send(1,'loaded',{seed});
+    send(2,'loaded',{seed});
+    const old={seed,durVersion,m:3};
+    assert(!pending);
+    send(1,'dur',old);
+    assert.equal(g.view(2).dur,3);
+    // Lose the guest's first update. Deliver one more without reloading the map.
+    assert.equal(pending.ms,120);
+    updates=0;
+    const notify=pending.fn;
+    pending=null;
+    notify();
+    assert.equal(updates,1);
+    assert(!pending);
+    assert.equal(g.view(2).dur,3);
+    send(1,'dur',{seed:seed-1,durVersion:g.view(1).durVersion,m:8});
+    assert.equal(g.view(2).dur,3);
+    send(1,'go',{seed,durVersion});
+    assert.equal(g.view(1).phase,'ready','stale start must not start a new duration');
+    send(2,'unload',{seed});
+    const final=k%2===0?5:8;
+    send(1,'dur',{seed,durVersion:g.view(1).durVersion,m:final});
+    send(1,'go',{seed,durVersion:g.view(1).durVersion});
+    send(1,'dur',old);
+    assert(g.view(1).requested,'late duration must preserve a pending start');
+    send(2,'loaded',{seed});
+    const v=g.view(1),guest=g.view(2);
+    assert.equal(v.phase,'play');
+    assert.equal(v.dur,final);
+    assert.equal(v.endsAt-v.startAt,final*60000);
+    assert.equal(pending.ms,final*60000);
+    assert.equal(guest.startAt,v.startAt);
+    assert.equal(guest.endsAt,v.endsAt);
+    const i=baGen(seed,map).b.indexOf(8);
+    assert(i>=0);
+    send(2,'pos',{seed,x:i%64+.5,y:Math.floor(i/4096)+1,z:Math.floor(i/64)%64+.5});
+    send(2,'dig',{seed,i,expected:8});
+    assert.equal(g.view(1).players[1].s,12);
+  } finally {g.dispose()}
+}
+for(let m=0;m<5;m++)for(let k=0;k<(process.env.EXTRA_SEEDS?20:1);k++)checkDurationReplay(m,k);
+console.log('PASS duration recovery, delayed choices, shared clock and diamond score');
+
 // A delayed edit packet must not slow down the next strike. A dropped
 // command, on the other hand, leaves a solid block in front of the diamond.
 for(let m=0;m<5;m++){

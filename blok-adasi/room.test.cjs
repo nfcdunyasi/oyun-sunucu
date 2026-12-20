@@ -11,6 +11,7 @@ function connect(){
   const s=io(url,{forceNew:true,transports:['websocket'],extraHeaders:{Origin:url}});
   clients.push(s);
   s.on('game:state',({view})=>{
+    if(s.skipDuration && view?.dur===s.skipDuration){s.skipDuration=null;return}
     s.view=view;
     if(view?.es && !view.e0 && view.en) s.snapshot=view;
     const r=s.replica;
@@ -154,9 +155,22 @@ async function main(){
   await guest.act('loaded');
   await until(()=>!host.view.waiting.length);
   assert.equal(host.view.phase,'ready');
-  await host.act('go');
+  // Both players are loaded. No further loading event can repair a missed duration.
+  guest.skipDuration=8;
+  const previous={m:8,durVersion:host.view.durVersion};
+  await host.act('dur',previous);
+  await until(()=>guest.view.dur===8);
+  assert.equal(guest.skipDuration,null);
+  assert.equal(guest.view.durVersion,host.view.durVersion);
+  await host.act('dur',{m:3,durVersion:host.view.durVersion});
+  await until(()=>guest.view.dur===3);
+  await host.act('dur',previous);
+  await host.act('go',{durVersion:host.view.durVersion});
   await until(()=>guest.view.phase==='play');
   assert.equal(guest.view.endsAt-host.view.startAt,180000);
+  assert.equal(guest.view.startAt,host.view.startAt);
+  assert.equal(guest.view.endsAt,host.view.endsAt);
+  console.log('PASS lost guest duration and delayed duplicate on both clocks');
   const {seed,map,endsAt}=host.view;
   const blocks=baGen(seed,map).b;
   const [x,y,z]=host.view.ps[0].map(Math.floor);

@@ -1705,6 +1705,7 @@ class Game {
     const send = this.ctx.sendQuiet || this.ctx.send;
     const payload={seed:this.seed};
     if (action==='sync') payload.from=this.applied;
+    if (action==='go') payload.durVersion=this.view.durVersion;
     send.call(this.ctx, action, payload);
   }
   showProgress() {
@@ -2270,9 +2271,14 @@ class Game {
     const v = ctx.view;
     const prev = this.view;
     this.view = v;
-    if (this.mapRequest && (!ctx.isHost || v?.phase!=='ready' ||
-        v.mapOpt===this.mapRequest.params.m || v.seed!==this.mapRequest.params.seed)) {
-      this.mapRequest=null;
+    const choice=this.menuRequest;
+    if (choice) {
+      const {action,params}=choice;
+      if (!ctx.isHost || v?.phase!=='ready' || v.seed!==params.seed ||
+          (action==='map' ? v.mapOpt===params.m : v.dur===params.m &&
+            (params.durVersion==null || v.durVersion>params.durVersion))) {
+        this.menuRequest=null;
+      }
     }
     if (prev?.phase !== v?.phase) { this.page = ''; this.onBlur(); }
     if (v?.phase === 'ready' && prev?.loaded && !v.loaded) this.ackAt = 0;
@@ -3734,17 +3740,17 @@ class Game {
   }
 
   /* ---------- arayüz ---------- */
-  sendMapChoice() {
+  sendMenuChoice() {
     const send=this.ctx.sendQuiet || this.ctx.send;
-    send.call(this.ctx,'map',this.mapRequest.params);
+    send.call(this.ctx,this.menuRequest.action,this.menuRequest.params);
   }
-  checkMapChoice(v,now) {
-    const request=this.mapRequest;
+  checkMenuChoice(v,now) {
+    const request=this.menuRequest;
     if (request && !request.failed && now>=request.retryAt) {
       if (!request.retried) {
         request.retried=true;
         request.retryAt=now+1500;
-        this.sendMapChoice();
+        this.sendMenuChoice();
       } else {
         request.failed=true;
         this.panel();
@@ -3765,7 +3771,7 @@ class Game {
     const v = this.view;
     if (!v) return;
     const now = this.ctx.serverNow();
-    if (v.phase==='ready' && this.ctx.isHost) this.checkMapChoice(v,now);
+    if (v.phase==='ready' && this.ctx.isHost) this.checkMenuChoice(v,now);
     if (v.phase==='final' && this.restartSyncAt && now>=this.restartSyncAt) {
       this.restartSyncAt = null;
       this.signal('sync');
@@ -3814,12 +3820,14 @@ class Game {
       // Yeni ada mesajı kaybolursa adayı tekrar oluşturmadan menüyü iste.
       if (b.dataset.gameAction==='restart') this.restartSyncAt=this.ctx.serverNow()+1500;
       if (b.dataset.ba) this.signal(b.dataset.ba);
-      if (b.dataset.map) {
-        const {seed,mapOpt}=this.view;
-        this.mapRequest={params:{m:Number(b.dataset.map),seed,fromMap:mapOpt},retryAt:this.ctx.serverNow()+1500};
-        this.sendMapChoice();
+      if (b.dataset.map || b.dataset.dur) {
+        const {seed,mapOpt,durVersion}=this.view;
+        const action=b.dataset.map?'map':'dur';
+        const params=action==='map'?{m:Number(b.dataset.map),seed,fromMap:mapOpt}:
+          {m:Number(b.dataset.dur),seed,durVersion};
+        this.menuRequest={action,params,retryAt:this.ctx.serverNow()+1500};
+        this.sendMenuChoice();
       }
-      if (b.dataset.dur) this.ctx.send('dur',{m:Number(b.dataset.dur)});
       if (b.dataset.quality) {
         this.opts.quality=Number(b.dataset.quality);
         this.settings();
@@ -3885,8 +3893,9 @@ class Game {
       return `<div class="veil"><section class="sheet" role="dialog" aria-label="${title}"><div class="sheet-head">${title}<button class="icon" data-page="" aria-label="Kapat">${icon('close')}</button></div><div class="ba-scroll">${content}</div></section></div>`;
     }
     const loading=!this.prepared || !v.loaded;
-    const choice=this.mapRequest, pending=choice && !choice.failed;
-    const status=choice?.failed?'Harita seçimi doğrulanamadı.':pending?'Harita seçiliyor…':
+    const choice=this.menuRequest, duration=choice?.action==='dur';
+    const subject=duration?'Süre':'Harita';
+    const status=choice?.failed?subject+' seçimi doğrulanamadı.':choice?subject+' seçiliyor…':
       v.requested?'Yüklenmesi bekleniyor · '+v.waiting.map(esc).join(', '):this.cpu?'Uyumluluk modu · WebGL kapalı':v.mapOpt===-1?'Bu tur · '+BA_MAPS[v.map][1]:'';
     return `<div class="landing">
       <div class="nav">
@@ -3898,10 +3907,10 @@ class Game {
       <div class="hero"><h1>BLOK<span>ADASI</span></h1><p>Maden kaz, en çok puanı topla!</p></div>
       <div class="ba-status" role="status">${status}</div>
       <div class="dock">
-        <button class="chooser" data-page="maps" ${host&&!pending?'':'disabled'}><img alt="" src="${thumbnail(v.map)}"><span><small>HARİTA</small>${selected}</span>${host?next:''}</button>
-        <button class="duration" data-page="duration" ${host?'':'disabled'}>${icon('time')}<span><small>SÜRE</small>${v.dur} dk</span>${host?next:''}</button>
-        ${choice?.failed?'<button class="gold" data-page="maps">Tekrar seç</button>':
-          pending?'<button class="gold" disabled>Oyna</button>':
+        <button class="chooser" data-page="maps" ${host&&(!choice||choice.failed&&!duration)?'':'disabled'}><img alt="" src="${thumbnail(v.map)}"><span><small>HARİTA</small>${selected}</span>${host?next:''}</button>
+        <button class="duration" data-page="duration" ${host&&(!choice||choice.failed&&duration)?'':'disabled'}>${icon('time')}<span><small>SÜRE</small>${v.dur} dk</span>${host?next:''}</button>
+        ${choice?.failed?`<button class="gold" data-page="${duration?'duration':'maps'}">Tekrar seç</button>`:
+          choice?'<button class="gold" disabled>Oyna</button>':
           loading?`<button class="gold" disabled><span>Ada yükleniyor<progress max="100" value="${this.progress||0}"></progress></span></button>`:host?
           `<button class="gold" data-ba="${v.requested?'cancel':'go'}">${v.requested?'İptal':icon('play')+'Oyna'}</button>`:
           '<button disabled>Oda sahibi bekleniyor</button>'}
@@ -3918,7 +3927,7 @@ class Game {
       html='<div class="ba-loading">Ada yükleniyor<progress max="100" value="0"></progress></div>';
     } else if (v.phase === 'ready' || (v.phase==='play' && this.page)) {
       key=[v.phase,this.page,ctx.isHost,!!this.cpu].join('|');
-      if (v.phase==='ready' && !this.page) key+='|'+JSON.stringify([v.dur,v.map,v.mapOpt,v.seed,v.loaded,v.requested,v.waiting,v.players.map(p=>p.on),this.prepared,!!this.mapRequest,this.mapRequest?.failed]);
+      if (v.phase==='ready' && !this.page) key+='|'+JSON.stringify([v.dur,v.map,v.mapOpt,v.seed,v.loaded,v.requested,v.waiting,v.players.map(p=>p.on),this.prepared,this.menuRequest?.action,this.menuRequest?.failed]);
       if (key===this.panelKey) return;
       html=this.menuHTML(v);
     }
