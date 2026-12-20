@@ -735,6 +735,20 @@ async function run(){
     assert.equal(await page.locator('.ba-res tr.me .t').innerText(),String(finalScore));
     console.log('PASS missed final while hidden, restored score on return');
     assert.doesNotMatch(await page.locator('.card .tt').innerText(),/kazandı/);
+    // A guest on the results screen may have missed the host's restart.
+    const resumeRequests=await page.evaluate(()=>{
+      const g=window.__BA._dbg().G,ctx=g.ctx,requests=[];
+      try {
+        g.ctx={...ctx,sendQuiet(action,p){requests.push([action,p.seed===g.seed])}};
+        Object.defineProperty(document,'hidden',{configurable:true,value:true});
+        g.visibility();
+        delete document.hidden;
+        g.visibility();
+        g.onOnline();
+        return requests;
+      } finally {delete document.hidden;g.ctx=ctx}
+    });
+    assert.deepEqual(resumeRequests,[['sync',true],['sync',true]]);
     // Render a populated twelve-player result using only local fixture data.
     await page.evaluate(()=>{
       const g=window.__BA._dbg().G, mine=g.view.results.find(r=>r.id===g.ctx.me);
@@ -786,12 +800,25 @@ async function run(){
       assert.deepEqual(await page.evaluate(()=>[scrollY,scrollX,visualViewport.scale]),[0,0,1]);
     }
     console.log('12-player standings, fixed actions and personal score');
+    // Lose both the first island and the first confirmation of its load.
+    const {socket:active,peer:server}=transport;
+    let lostIsland=false,lostAck=false;
+    server.onMessage(data=>{
+      if(typeof data==='string' && data.includes('game:state') && data.includes('"phase":"ready"')){
+        if(!lostIsland){lostIsland=true;return}
+        if(!lostAck && data.includes('"loaded":true')){lostAck=true;return}
+      }
+      active.send(data);
+    });
     await tap('[data-game-action="restart"]');
     await waitLoaded();
+    assert(lostIsland && lostAck);
+    await page.locator('[data-ba="go"]').waitFor();
     assert(await page.evaluate(()=>{
       const g=window.__BA._dbg().G;
       return g.view.players[g.view.me].s===0 && g.resultSyncAt==null && !document.querySelector('.ba-results');
     }));
+    console.log('PASS restart despite missing ready and load confirmation');
     await tap('[aria-label="Lobiye dön"]');
     await page.waitForFunction(()=>!document.querySelector('#ky')&&!document.documentElement.classList.contains('ba-active'));
     assert.deepEqual(errors,[]);

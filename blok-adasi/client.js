@@ -2217,7 +2217,8 @@ class Game {
         this.ackAt = 0;
         if (document.hidden) this.signal('unload');
       }
-      if (!document.hidden && this.view?.phase === 'play') this.signal('sync');
+      // Arka plandayken ev sahibi yeni bir ada açmış olabilir.
+      if (!document.hidden && this.view) this.signal('sync');
     };
     document.addEventListener('visibilitychange', this.visibility);
     // Mobil adres çubuğunun açılıp kapanması basılı kontrolleri bırakmasın.
@@ -2229,7 +2230,7 @@ class Game {
     };
     window.addEventListener('resize', this.onResize);
     this.onOffline=()=>{this.offline=true; this.onBlur();};
-    this.onOnline=()=>{this.ackAt=0; if(this.view?.phase==='play') this.signal('sync');};
+    this.onOnline=()=>{this.ackAt=0; if(this.view) this.signal('sync');};
     window.addEventListener('offline', this.onOffline);
     window.addEventListener('online', this.onOnline);
     // Oda bağlantısı tek başına koparsa tarayıcı offline olayı göndermiyor.
@@ -2320,6 +2321,7 @@ class Game {
     this.warned = false;
     this.lastS = null;
     this.resultSyncAt = null;
+    this.restartSyncAt = null;
     this.hint('', 0);
     this.el.feed.replaceChildren();
     this.el.wrap.querySelectorAll('.ba-pop').forEach(node => node.remove());
@@ -3731,6 +3733,10 @@ class Game {
     const v = this.view;
     if (!v) return;
     const now = this.ctx.serverNow();
+    if (v.phase==='final' && this.restartSyncAt && now>=this.restartSyncAt) {
+      this.restartSyncAt = null;
+      this.signal('sync');
+    }
     if (v.phase==='play' && performance.now()-this.lastPacket>5500 && !this.offline) this.onOffline();
     const status=this.offline?'Bağlantı bekleniyor…':this.syncing()?'Ada güncelleniyor…':'';
     if (this.net.textContent!==status) this.net.textContent=status;
@@ -3772,6 +3778,8 @@ class Game {
       const b=e.target.closest('button');
       if (!b || b.disabled) return;
       this.snd.play('tick','wood',.48);
+      // Yeni ada mesajı kaybolursa adayı tekrar oluşturmadan menüyü iste.
+      if (b.dataset.gameAction==='restart') this.restartSyncAt=this.ctx.serverNow()+1500;
       if (b.dataset.ba) this.signal(b.dataset.ba);
       if (b.dataset.map) this.ctx.send('map',{m:Number(b.dataset.map)});
       if (b.dataset.dur) this.ctx.send('dur',{m:Number(b.dataset.dur)});

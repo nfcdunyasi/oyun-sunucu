@@ -549,6 +549,17 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - Mobil Chromium WebGL ve CPU ile WebKit testleri geçti. Hareket, kazma, doku, su, ses, ışık, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti. Ek yerel Socket.IO kontrolünde beş haritanın her birinde 12 oyuncu aynı anda sonuç istedi. Her oyuncuya tek ek sonuç geldi, sıralama ve puanlar değişmedi.
 - **Durum** V2 tamamlandı. Fiziksel telefon, işletim sisteminin sekmeyi askıya alması, hücresel ağ ve pil ölçülmedi. Sırada ev sahibi yeni adayı açarken hazırlık mesajını kaçıran oyuncunun geri dönüşünü kontrol et. Yalnız doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Yeni adanın hazırlık mesajı ve yükleme onayı
+
+`f27bc4a` sürümünde misafir arka plandayken üç hazırlık mesajını düşürdük. Sekmeye dönünce eski adanın 12 puanlık sonucu ekranda kaldı. Oda sahibi 3,7 saniyelik gözlemin sonunda hâlâ misafiri bekliyordu. Oda sahibinde yalnız ilk hazırlık mesajı kaybolunca sonuç ekranı, yalnız yükleme onayı kaybolunca üç bildirime rağmen “Ada yükleniyor” yazısı 4,6 saniye boyunca kaldı.
+
+- Sekmeye veya ağa dönünce istemci menüde de güncel görünümü istiyor. Oda sahibi “Yeni ada”ya dokunduktan 1,5 saniye sonra hâlâ sonuç ekranındaysa bir kez daha görünümü istiyor. Yeni ada oluşturma komutu tekrarlanmıyor.
+- Sunucu hazırlık sırasında eski tohumla gelen yenileme isteğine güncel menüyü gönderiyor. Eski bir yükleme bildirimi oyuncuyu hazır saymıyor. Aynı adanın yükleme onayı kaybolursa yinelenen bildirime cevap veriyor. 120 ms içinde gelen istekler birleşiyor. Yeni harita veya tur başlayınca bekleyen yanıt iptal ediliyor.
+- Yerel mobil Chromium CPU testinde aynı kayıplarla misafir dönüşten 338 ms sonra yeni adada sıfır puanla oyuna girdi. Oda sahibinde ilk hazırlık mesajı veya ilk yükleme onayı düşürüldüğünde “Oyna” sırasıyla 1.829 ve 2.042 ms sonra açıldı. Bunlar ayrı yerel ölçümler. İki mesajı art arda düşüren mobil test Chromium WebGL, Chromium CPU ve WebKit'te geçti.
+- Beş haritada 20'şer tohumla iki oyunculu testte (194814 + k × 17891231, yeni tohum için +11) hazırlık görünümünü ve yükleme onayını yeniden alabilen denemeler ayrı ayrı 0/100'den 100/100'e çıktı. Testte yeni ada yüklendikten sonra her haritada 20 elmasla 240 puan alındı. Standart ve geniş testlerin 22 ölçüm satırı aynı kaldı. 6.000 başlangıçta ortak hedef yoktu, 1.040/1.040 bot puan aldı.
+- Hareket, kazma, doku, su, ses, ışık, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti. Ek Socket.IO denemesinde her haritada bir oyuncunun bağlantısı yeni ada açılırken kesildi. Yeniden katıldıktan sonra 12 eşzamanlı isteğe oyuncu başına tek görünüm geldi. Herkes aynı tohum, süre ve sıfır puanla başladı.
+- **Durum** V2 tamamlandı. Fiziksel telefon, gerçek işletim sistemi askıya alma davranışı, hücresel ağ ve pil tüketimi doğrulanmadı. Sırada iki oyuncu hazırlık ekranındayken harita seçimi mesajı kaybolursa doğru haritanın yüklenip yüklenmediğini kontrol et. Yalnız doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

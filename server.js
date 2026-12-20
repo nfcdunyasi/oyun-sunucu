@@ -10157,6 +10157,7 @@ var require_blokAdasi = __commonJS({
         const loaded = new Set(), bots = new Set();
         const waiting = () => ids.filter(id => api.isConnected(id) && !bots.has(id) && !loaded.has(id));
         function maybeStart() {
+          if (s.phase === "ready") clear(); // Bu güncelleme bekleyen menü yanıtını da karşılar.
           if (s.phase === "ready" && s.requested && loaded.has(api.hostId()) && !waiting().length) startPlay();
           else api.update();
         }
@@ -10173,6 +10174,11 @@ var require_blokAdasi = __commonJS({
         const clear = () => { if (timer) api.clearTimer(timer); timer = null; };
         const stopLoop = () => { if (loopT) clearInterval(loopT); loopT = null; };
         const after = (fn, ms) => { clear(); timer = api.setTimer(fn, Math.max(0, ms)); };
+        // Hazırlık ve sonuç ekranlarında oyun döngüsü çalışmaz. Aynı anda
+        // dönen oyunculara tek güncel görünüm gönder, tur saatine dokunma.
+        function resendMenu() {
+          if (!timer) after(() => { timer = null; api.update(); }, 120);
+        }
         const colorOf = (id) => {
           if (!colors.has(id)) {
             const used = new Set(colors.values());
@@ -10402,6 +10408,7 @@ var require_blokAdasi = __commonJS({
           nextReady();
         }
         function nextReady() {
+          clear();
           seed = 1 + Math.floor(Math.random() * 2e9);
           curMap = mapOpt >= 0 ? mapOpt : gameNo % BA_MAPS.length;
           world = baGen(seed, curMap);
@@ -10787,13 +10794,11 @@ var require_blokAdasi = __commonJS({
             if (action === "tnt") { if (tnt(pid, Number(p.i))) lastPush = 0; return; }
             if (action === "put") { put(pid, Number(p.i), p.b, false); return; }
             if (action === "sync") {
+              // Yeni adanın ilk görünümünü kaçıran sekme hâlâ eski tohumu
+              // bilir. Sadece menüyü yenile, oyuncuyu hazır sayma.
+              if (s.phase === "ready") { resendMenu(); return; }
               if (p?.seed != null && p.seed !== seed) return;
-              // Sonuç paketini kaçıran sekme geri döndüğünde oyun döngüsü
-              // durmuş olur. Aynı anda dönenler için tek sonuç yayını yeter.
-              if (s.phase === "final") {
-                if (!timer) after(() => { timer = null; api.update(); }, 120);
-                return;
-              }
+              if (s.phase === "final") { resendMenu(); return; }
               // Kayıp sayfayla birlikte fitil başlangıçları da kaybolmuş olabilir.
               const player = P.get(pid);
               if (player) player.evSent = null;
@@ -10822,6 +10827,7 @@ var require_blokAdasi = __commonJS({
             if (s.phase === "ready" && p?.seed === seed && idxOf.has(pid)) {
               if (action === "loaded") {
                 if (!loaded.has(pid)) { loaded.add(pid); maybeStart(); }
+                else resendMenu(); // İlk yükleme onayı istemciye ulaşmamış olabilir.
               } else if (action === "unload") {
                 if (loaded.delete(pid)) api.update();
               } else if (action === "go" && isHost && loaded.has(pid)) {

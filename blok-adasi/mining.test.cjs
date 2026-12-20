@@ -235,6 +235,69 @@ function checkResultSync(m,k) {
 for(let m=0;m<5;m++)for(let k=0;k<(process.env.EXTRA_SEEDS?20:1);k++)checkResultSync(m,k);
 console.log('PASS last-millisecond diamond, missed results, batched sync and restart');
 
+function checkReadyRecovery(m,k) {
+  let random=194813+k*17891231,pending,views=0,last;
+  const rng=Object.assign(Object.create(Math),{random:()=>random/2e9});
+  const sim=build(loadModule,stubShared,rng,Date,()=>1,()=>{});
+  const g=sim.create({...api,players:()=>players.slice(0,2),
+    setTimer(fn,ms){pending={fn,ms};return 1},clearTimer(){pending=null},
+    update(){views++;last=g.view(2)}
+  });
+  const send=(id,action,seed=last.seed,data={})=>g.handle(id,action,{seed,...data},{isHost:id===1});
+  const flush=()=>{if(pending?.ms===120){const fn=pending.fn;pending=null;fn()}};
+  const mine=()=>{
+    const i=baGen(last.seed,m).b.indexOf(8);
+    assert(i>=0);
+    send(2,'pos',last.seed,{x:i%64+.5,y:Math.floor(i/4096)+1,z:Math.floor(i/64)%64+.5});
+    send(2,'dig',last.seed,{i,expected:8});
+    return g.view(2).players[1].s;
+  };
+  try {
+    g.start();
+    send(1,'map',last.seed,{m});
+    send(1,'loaded');send(2,'loaded');send(1,'go');
+    const old=last.seed;
+    assert.equal(mine(),12);
+    send(1,'end');
+    random+=11;
+    send(1,'restart');
+    const next=last.seed;
+    assert.notEqual(old,next);
+    send(1,'loaded');send(1,'go');
+    assert.deepEqual(last.waiting,['2']);
+    views=0;
+    // A stale acknowledgement must never mark this player ready.
+    send(2,'loaded',old);
+    assert.equal(views,0);
+    for(let i=0;i<12;i++)send(2,'sync',old,{from:22});
+    flush();
+    assert.equal(views,1,'coalesce requests for the new island');
+    assert.equal(last.seed,next);
+    assert.equal(last.phase,'ready');
+    assert(last.requested && !last.loaded);
+    assert.deepEqual(last.waiting,['2']);
+    assert.deepEqual(last.players.map(p=>p.s),[0,0]);
+    // Simulate the guest loading the right island but not receiving confirmation.
+    send(1,'cancel');
+    send(2,'loaded');
+    views=0;
+    for(let i=0;i<12;i++)send(2,'loaded');
+    flush();
+    assert.equal(views,1,'replace the missing acknowledgement once');
+    assert(last.loaded && !last.waiting.length && !last.requested);
+    send(2,'sync',old);
+    send(1,'go');
+    assert.equal(last.phase,'play');
+    assert.equal(pending.ms,last.endsAt-last.startAt);
+    const timer=pending;
+    send(2,'sync',old);
+    assert.equal(pending,timer);
+    assert.equal(mine(),12);
+  } finally {g.dispose()}
+}
+for(let m=0;m<5;m++)for(let k=0;k<(process.env.EXTRA_SEEDS?20:1);k++)checkReadyRecovery(m,k);
+console.log('PASS missed new island, repeated acknowledgement, start barrier and fresh diamond');
+
 // A delayed edit packet must not slow down the next strike. A dropped
 // command, on the other hand, leaves a solid block in front of the diamond.
 for(let m=0;m<5;m++){
