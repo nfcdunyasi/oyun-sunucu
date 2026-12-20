@@ -651,6 +651,16 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - Beş haritada standart ve geniş tohum serilerinin 22 ölçüm satırı önceki sürümle aynı kaldı. 6.000 başlangıçta ortak hedef yoktu, 1.040/1.040 bot puan aldı. Harita başına 80 botun toplam puanları 3.152, 3.342, 2.769, 3.010 ve 2.561 oldu. İlk puan medyanları 10,08–13,30 saniye arasındaydı.
 - **Durum** V2 tamamlandı. Fiziksel cihazda çentik ve sistem hareketleri, pil tüketimi ve hücresel ağ doğrulanmadı. Sırada kazma veya yürüme basılıyken ekran döndüğünde eski dokunuşun takılı kalıp kalmadığını ve hedefin yeni ekranda doğru blokta kaldığını kontrol et. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Telefonu ters çevirince süren kazı
+
+`b13466d` sürümünde mobil Chromium'da 844 × 390 ekranı 90°'den 270°'ye döndürdüm. Tarayıcı boyut değişikliği ya da dokunma iptali bildirmedi. Yürüme, bakış ve kazma beş haritanın beşinde de etkin kaldı. Yeni `mobile.test.cjs` kontrolü eski sürümde bu noktada zaman aşımına uğradı.
+
+- Oyun artık ekran açısı değişince basılı kontrolleri bırakıyor ve durma bilgisini gönderiyor. Yalnızca adres çubuğu açıldığında veya aynı açı tekrar bildirildiğinde basış sürüyor. Sunucu, hedef seçimi ve puan kuralları değişmedi.
+- Aynı beş tohumla iki sürümü yerel sunucuda karşılaştırdım (harita sırasıyla 1300039956, 84431089, 1624008498, 1324295719, 26068376). Yarım dönüşten 320 ms sonra üç kontrolün de takılı kaldığı deneme sayısı 5/5'ten 0/5'e düştü. Ayrı denemelerde oyuncuyu açıkta duran bir cevherin üzerine yerleştirip aşağı bakarak kazıyı başlattım. Dönüşten 1,83 saniye sonra eski basışla kırılan dört elmas ve bir altın artık yerinde kaldı. İstemsiz puan toplamı 52'den 0'a indi. Yatay ve dikey ekranda nişangâh ortadaydı, hedef hücresi ve puan etiketi değişmedi. Yeni basışlarla 52 puan alındı.
+- Chromium CPU ve WebGL testleri geçti. Eski tarayıcıların yön olayını Chromium'da ayrıca sınadım. Dönüşten sonra parmakları kaldırmak blok yerleştirmedi ve dinamit tetiklemedi. WebKit ilk denemede lobide zaman aşımına uğradı, tekrarda geçti. Hareket, kazı, doku, su, ses, ışık, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti.
+- Standart ve geniş tohum serilerindeki 22 ölçüm satırı önceki sürümle aynı. 6.000 başlangıçta ortak hedef yoktu. Tekrarlanan seriyi bir kez sayınca 1.040/1.040 bot puan aldı. Harita başına 80 botun toplamları 3.152, 3.342, 2.769, 3.010 ve 2.561 puan, ilk puan medyanları 10,08, 11,34, 10,50, 11,20 ve 13,30 saniyeydi.
+- **Durum** V2 tamamlandı. Yarım dönüşü Chromium emülasyonunda doğruladım. Fiziksel telefon, pil tüketimi ve hücresel ağ doğrulanmadı. Sırada sistem hareketiyle yalnızca bir parmak iptal edildiğinde diğer parmakların yürüyüş, bakış ve kazı kontrolünü koruduğunu denetle. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

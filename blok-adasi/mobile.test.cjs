@@ -766,6 +766,27 @@ async function run(){
       await touch('touchCancel',[]);
       await page.setViewportSize({width:844,height:390});
       await page.waitForFunction(()=>window.__BA._dbg().G.vw===844);
+      // A half-turn changes the screen angle without changing the viewport.
+      const rotate=angle=>cdp.send('Emulation.setDeviceMetricsOverride',{
+        width:844,height:390,deviceScaleFactor:1,mobile:true,
+        screenOrientation:{angle,type:angle===90?'landscapePrimary':'landscapeSecondary'}
+      });
+      await rotate(90);
+      await touch('touchStart',[a,b,dig]);
+      a.y-=55;
+      await touch('touchMove',[a,b,dig]);
+      await page.waitForFunction(()=>{
+        const g=window.__BA._dbg().G;
+        return g.joy?.run && g.look && g.digging && (g.lastPos?.f&2);
+      });
+      await rotate(270);
+      await page.waitForFunction(()=>{
+        const g=window.__BA._dbg().G;
+        return screen.orientation.angle===270 && !g.joy && !g.look && !g.digging &&
+          !g.digT && !(g.lastPos.f&3) && !g.el.btns.querySelector('[data-pointer]');
+      },null,{timeout:2500});
+      await touch('touchCancel',[]);
+      await rotate(90);
       console.log('touch, resize, rotation, scroll and zoom ok');
     }
     // Drop one update on this local client. The next heartbeat exposes the gap.

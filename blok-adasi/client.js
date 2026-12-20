@@ -2271,14 +2271,18 @@ class Game {
       if (!document.hidden && this.view) this.signal('sync');
     };
     document.addEventListener('visibilitychange', this.visibility);
-    // Mobil adres çubuğunun açılıp kapanması basılı kontrolleri bırakmasın.
-    let width=window.innerWidth, landscape=width>window.innerHeight;
+    // 180° dönüşte boyutlar değişmez. Adres çubuğu ise yalnızca yüksekliği değiştirebilir.
+    const orientation=window.screen?.orientation;
+    const angle=()=>orientation?.angle ?? window.orientation;
+    let width=window.innerWidth, landscape=width>window.innerHeight, rotation=angle();
     this.onResize=()=>{
-      const next=window.innerWidth, wide=next>window.innerHeight;
-      if (next!==width || wide!==landscape) this.onBlur();
-      width=next; landscape=wide;
+      const next=window.innerWidth, wide=next>window.innerHeight, turn=angle();
+      if (next!==width || wide!==landscape || turn!==rotation) this.onBlur();
+      width=next; landscape=wide; rotation=turn;
     };
     window.addEventListener('resize', this.onResize);
+    if (orientation?.addEventListener) orientation.addEventListener('change', this.onResize);
+    else window.addEventListener('orientationchange', this.onResize);
     this.onOffline=()=>{this.offline=true; this.onBlur();};
     this.onOnline=()=>{this.ackAt=0; if(this.view) this.signal('sync');};
     window.addEventListener('offline', this.onOffline);
@@ -4192,6 +4196,8 @@ class Game {
     document.documentElement.classList.remove('ba-active');
     document.removeEventListener('visibilitychange', this.visibility);
     window.removeEventListener('resize', this.onResize);
+    window.screen?.orientation?.removeEventListener?.('change', this.onResize);
+    window.removeEventListener('orientationchange', this.onResize);
     window.removeEventListener('offline', this.onOffline);
     window.removeEventListener('online', this.onOnline);
     this.disconnectObserver?.disconnect();
