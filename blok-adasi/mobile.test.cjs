@@ -281,6 +281,37 @@ async function run(){
         const frame=t=>{g.loop(t);cancelAnimationFrame(g.raf)};
         return {g,el,view,players,frame,digs};
       }
+      // The clock can refresh before a reward, after it, or while edits are pending.
+      const countdown=['awardFirst','clockFirst','pending'].map(order=>{
+        const {g,el,view,players}=setup(front+1);
+        let left=30001;
+        g.ctx.serverNow=()=>view.endsAt-left;
+        g.hintT=null;
+        g.hint('',0);
+        const clock=()=>{
+          g.ui();
+          return el.tm.classList.contains('ba-last30');
+        };
+        const before=clock();
+        left=30000;
+        if(order==='clockFirst')clock();
+        players[0].s=29; // Previous diamond plus 12 for the second and 5 for the chest.
+        Object.assign(view,{tool:2,tnt:4,got:[2,0,0,0,0,1],
+          ev:[[1,'o',0,8,front],[2,'t',0,2],[3,'o',0,14,front+1,2]]});
+        g.onEvents(view,g.ctx.serverNow(),order==='pending');
+        const warning=clock();
+        if(order==='pending')g.showFinds();
+        const timer=g.hintT;
+        g.onEvents(view);
+        clock();
+        const hint=el.hint.textContent,score=el.posB.textContent;
+        left=26001;
+        const still=clock();
+        left=26000;
+        const after=clock();
+        clearTimeout(g.hintT);
+        return {order,hint,score,unchanged:timer===g.hintT,states:[before,warning,still,after]};
+      });
       // Five distant edits precede removal of the diamond under the reticle.
       // Check actual WebGL geometry on the first frame, even with no next hit.
       const redraw=live.X && [7,0].map(next=>{
@@ -517,7 +548,7 @@ async function run(){
       returning.frame(1016);
       standing.push(panel.posB.textContent,panel.lb.querySelector('.gap')?.textContent,
         [...panel.lb.querySelectorAll('span')].map(e=>e.textContent));
-      return {redraw,flooded,drained,shoulder,vertical,deferredRewards,races,board,standing,rollback:{exposed,restored,clean},chains,interrupted,resumed,paused};
+      return {redraw,flooded,drained,shoulder,vertical,countdown,deferredRewards,races,board,standing,rollback:{exposed,restored,clean},chains,interrupted,resumed,paused};
     });
     if(renderer){
       for(const [i,r] of feedback.redraw.entries()){
@@ -529,6 +560,13 @@ async function run(){
       }
       console.log('PASS first visible frame matches the rival edit and preserves the mesh budget');
     }
+    for(const r of feedback.countdown){
+      assert.match(r.hint,r.order==='pending'?/Elmas kazma.*4 dinamitin var/:/Elmas kazma.*2 dinamit eklendi/);
+      assert.equal(r.score,'29');
+      assert(r.unchanged);
+      assert.deepEqual(r.states,[false,true,true,false],r.order);
+    }
+    console.log('PASS countdown preserves active and deferred mining rewards');
     for(const r of feedback.deferredRewards){
       const syncing=r.mode!=='hidden';
       assert.deepEqual(r.waiting,[syncing?8:0,syncing,false,0,0],r.mode);

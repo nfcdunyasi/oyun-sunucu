@@ -891,6 +891,15 @@ Bölge kuyruğu ve süre denetimi korundu. WebGL, sırası gelmeyen bölgedeki h
 - Standart ve geniş kazma testlerinin çıktıları değişmedi. 6.000 başlangıçta ortak ilk hedef yoktu. Tekrarlar hariç 1.040/1.040 bot puan aldı. Standart seride harita toplamları 3152, 3342, 2769, 3010 ve 2561 puan, ilk puan medyanları 10,08–13,30 saniyeydi.
 - **Durum** V2'nin 13 aşaması tamamlandı. Fiziksel telefonda ses, titreşim, FPS, pil ve hücresel ağ doğrulanmadı. Sırada son 30 saniye uyarısıyla aynı anda gelen kazı bildirimlerini kontrol et. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Son 30 saniyede kazı bildirimleri
+
+`40690db` sürümünde son 30 saniye uyarısı ve kazı ödülleri aynı metin alanına yazılıyordu. Ödül önce gelirse kazma ve dinamit bilgisi siliniyor, diğer sırada süre uyarısı kayboluyordu. Normal geri sayım ve puanlar doğruydu. Artık sayaç 30–27 saniye arasında sarı zeminle vurgulanıyor. İpucu alanı boşsa mevcut süre mesajı da gösteriliyor. Etkin bildirimin zamanlayıcısı, oyun süresi, puanlama ve sunucu değişmedi.
+
+- Beş haritada aynı 20'şer tohumla (194814 + k × 17891231) sunucuya sandık, kazma yükseltmesi ve ikisini birlikte içeren kazılar yaptırıldı. Denetimli saatte harita başına 205 puanlık ödül paketi serisi mobil Chromium ve WebKit'te yedi ekran boyutunda tekrarlandı. Ödülün önce geldiği 1.400 gösterimde ödül metni eskiden siliniyordu. Uyarının önce geldiği veya ödülün eşitlemeye kadar beklediği 2.800 gösterimde süre mesajı kayboluyordu.
+- Yeni sürümde 4.200/4.200 gösterimde ödül metni ve vurgulu sayaç birlikte kaldı. İki sürümde de puanlar doğruydu ve paket tekrarı ikinci ödül oluşturmadı. Yatay taşma veya puan etiketiyle örtüşme görülmedi. 320×480, 480×270 ve 844×390 ekran görüntüleri incelendi. Dinamitten uzaklaşma ipucu kendi süresinde kapandı. Vurgu 26 saniyede bitti. Son 10 saniyede aynı saniye için tek ses çağrısı yapıldı.
+- `mobile.test.cjs` eski sürümde kaybolan ödülü yakaladı. Yeni sürümde Chromium CPU ve WebGL, WebKit, kazma, darbe, hareket, doku, su, ışık, ses, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti. Standart ve geniş serilerde çıktılar birebir aynıydı. 6.000 başlangıçta ortak ilk hedef yoktu. Tekrarlar hariç 1.040/1.040 bot puan aldı. Standart seride harita toplamları 3152, 3342, 2769, 3010 ve 2561 puan, ilk puan medyanları 10,08–13,30 saniyeydi.
+- **Durum** V2'nin 13 aşaması tamamlandı. Fiziksel telefonda ses, titreşim, FPS, pil ve hücresel ağ doğrulanmadı. Sırada tur sonuna yakın bağlantı geri geldiğinde süre, kazı puanı ve sonuç ekranının tutarlılığını kontrol et. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

@@ -468,6 +468,7 @@ const STYLE = `
 #ky.ba canvas.ba-cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
 #ky.ba .hud{z-index:6;pointer-events:none}
 #ky.ba .hud .ib,#ky.ba .hud .ex{pointer-events:auto}
+#ky.ba .hud .tm.ba-last30{background:#ffd23f;color:#201830;text-shadow:none;box-shadow:0 0 0 2px #201830}
 #ky.ba .panel{z-index:9}
 #ky.ba .ba-x{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;pointer-events:none;z-index:3;opacity:.9}
 #ky.ba .ba-x:before,#ky.ba .ba-x:after{content:"";position:absolute;background:#fff;box-shadow:0 0 0 1.5px #061528d9;border-radius:2px}
@@ -4078,8 +4079,10 @@ class Game {
     if (v.phase==='play' && performance.now()-this.lastPacket>5500 && !this.offline) this.onOffline();
     const status=this.offline?'Bağlantı bekleniyor…':this.syncing()?'Ada güncelleniyor…':'';
     if (this.net.textContent!==status) this.net.textContent=status;
-    if (v.phase === 'play') {
-      const s = Math.max(0, Math.ceil((v.endsAt - now) / 1000));
+    const s = v.phase === 'play' ? Math.max(0, Math.ceil((v.endsAt - now) / 1000)) : null;
+    // Kazı bildirimi önce de sonra da gelse süre uyarısı sayaçta dört saniye görünür.
+    this.el.tm.classList.toggle('ba-last30', s > 26 && s <= 30);
+    if (s !== null) {
       // Sekme süre dolmadan hemen önce dönmüşse son paket hâlâ kaybolabilir.
       // Sayaç sıfırda kalırsa yalnız bir kez sonuçları iste.
       if (s === 0 && !this.offline) {
@@ -4093,7 +4096,10 @@ class Game {
       if (this.el.tm.textContent !== t) this.el.tm.textContent = t;
       this.el.tm.classList.toggle('warn', s <= 20);
       if (s <= 10 && s > 0 && s !== this.lastS) { this.lastS = s; this.snd.play('tick'); }
-      if (s === 30 && !this.warned) { this.warned = true; this.hint('Son 30 saniye! Son madenleri topla ⛏️', 4000); }
+      if (s === 30 && !this.warned) {
+        this.warned = true;
+        if (!this.el.hint.textContent) this.hint('Son 30 saniye! Son madenleri topla ⛏️', 4000);
+      }
     } else if (v.phase === 'ready') { if (this.el.tm.textContent !== '⛏️') this.el.tm.textContent = '⛏️'; this.warned = false; }
     { const g = v.got || [], s = v.phase === 'play' ? g.map((n, k) => (n ? ORE_LBL[GOT_TYPES[k]][0] + n : '')).filter(Boolean).join('  ') : ''; if (this.el.got.textContent !== s) this.el.got.textContent = s; }
     { const n = v.tnt || 0, u = this.el.tntB.querySelector('u'); if (u.textContent !== String(n)) { u.textContent = String(n); this.el.tntB.classList.toggle('no', !n); } const tl = v.phase === 'play' ? ['⛏️ Taş kazma', '⚒️ Demir kazma · hızlı', '💎 Elmas kazma · çok hızlı'][v.tool || 0] : ''; if (this.el.tool.textContent !== tl) this.el.tool.textContent = tl; }
