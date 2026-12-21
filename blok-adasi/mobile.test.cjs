@@ -499,8 +499,18 @@ async function run(){
         send('pointerup',82,590);
         const held=Math.round(g.digT*1500);
         send('pointerdown',84,595);
-        return {paused,released:[held,...sample(600)]};
+        const released=[held,...sample(600)];
+        send('pointerup',84,600);
+        // First contact on a fresh target starts and ends between frames.
+        Object.assign(g,{lastT:base+600,digI:-1,digT:0,digStart:null,digPausedAt:null});
+        send('pointerdown',85,605);
+        send('pointerup',85,640);
+        const first=Math.round(g.digT*1500);
+        send('pointerdown',86,645);
+        return {paused,released,tap:[first,...sample(650)]};
       } finally {
+        send('pointercancel',86,651);
+        send('pointercancel',85,641);
         send('pointercancel',84,601);
         send('pointercancel',82,541);
         send('pointercancel',81,541);
@@ -509,6 +519,7 @@ async function run(){
     });
     assert.deepEqual(resumedDig.paused,[true,true,102,17,8,16],'34 ms pause and 16 ms back on diamond');
     assert.deepEqual(resumedDig.released,[30,8,12.5],'30 ms on diamond, 5 ms idle, 5 ms held again');
+    assert.deepEqual(resumedDig.tap,[35,8,17.5],'first 35 ms tap counts without an intermediate frame');
     // A final release can fall between two position updates. The observer
     // must see one stop even when the local action flag has already cleared.
     const pause=await page.evaluate(()=>{

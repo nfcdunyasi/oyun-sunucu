@@ -711,6 +711,15 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - Yeşil Ada, 643281618 tohumu, 740 × 360 mobil Chromium ve aynı yatay kamera hareketiyle SwiftShader ölçümü yapıldı. 12 saniye ısınma ve 18 saniye ölçümde otomatik kalite iki sürümde de 444 × 216 çizdi. Ortalama 27,6 ve 28,1 FPS, kare aralığının 95. yüzdeliği 64 ve 63,2 ms idi. Güncel sürümde ayrı koşu 26,5 FPS verdi. Bu yazılımsal ölçümde kararlı 30 FPS sağlanmadı.
 - **Durum** V2 tamamlandı. Fiziksel telefon, pil tüketimi ve hücresel ağ doğrulanmadı. Sırada ilk basış ve bırakış iki kare arasında kaldığında yeni hedefe yazılan kazı süresini kontrol et. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — İki kare arasına sığan ilk basış
+
+`ab0d3cc` sürümünde ilk basış ve bırakış arasında kare çizilmezse istemci yeni madeni henüz kazı hedefi olarak kaydetmemiş olabiliyordu. Bu durumda ilk basılı süre kayboluyordu. İstemci artık işlenmemiş basışı bırakırken geçerli hedefi ölçüyor. Bırakış tek başına kırma isteği göndermiyor. Kazma hızı, boşta ilerleme kaybı, sunucu ve puanlar değişmedi.
+
+- `feedback.test.cjs` beş cevher, üç kazma seviyesi, 10–144 Hz arasında yedi hız, dokunma ve fareyle 5.880 senaryoyu kapsıyor. Aynı girdilerle bırakışta yanlış ilerleme 2.100'den, geç kırma isteği 1.680'den sıfıra indi. Bir mikrosaniye erken istek ve yanlış hedef yoktu. İlk basışın arasına kare girmediğinde bırakışta bir hedef kontrolü eklendi. Basış karede işlenmişse bırakışta ek kontrol sayısı sıfır kaldı.
+- Yerel iki oyunculu karşılaştırmada beş harita, harita başına 20 tohum (194814 + k × 17891231), 20/30/60/120 Hz ve iki kare düzeni kullanıldı. İkinci oyuncu madenin önünü açtı. İlk oyuncu kare süresinin %10'unda bastı, %80'inde bıraktı, %90'ında tekrar bastı. Araya kare girmeyen 400 denemede gecikme 400'den sıfıra indi. Ara kareli 400 deneme de geçti. İki sürümde de harita başına beş cevherin her birinden 32 kazıyla 832 puan alındı.
+- Mobil Chromium'da ilk 35 ms'lik elmas kazısı 0 ms sayılıyordu. 5 ms ara ve 5 ms yeniden basış sonunda 5 ms görünen ilerleme artık beklenen 17,5 ms. Chromium CPU ve WebGL, WebKit, hareket, kazma, ışık, doku, su, ses, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti. Standart ve geniş seride 22 ölçüm değişmedi. 6.000 başlangıçta ortak hedef yoktu. Yinelenen seri bir kez sayılınca 1.040/1.040 bot puan aldı.
+- **Durum** V2 tamamlandı. Fiziksel telefon, pil, cihaz FPS'si ve hücresel ağ doğrulanmadı. Sırada bağlantı kesintisiyle çakışan kısa basışın yeniden katılınca başka bir hedefe ilerleme aktarmadığını kontrol et. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

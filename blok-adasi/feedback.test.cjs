@@ -402,7 +402,7 @@ function swipeFixture(b,tool,hz,queued){
   };
   g.lastT=base;
   g.stepTarget(0);
-  return {g,sent,i,dt,move,event,frame};
+  return {g,sent,i,dt,move,event,frame,queued};
 }
 // Leave a partially mined face and return. Drawing a frame on the other
 // ore must not change the first strike or the frame that breaks the block.
@@ -436,29 +436,17 @@ for(const hz of [10,20,30,60,90,120,144])for(const b of [17,18,7,19,8])for(const
   assert(g.wb[i+1]);
 }
 console.log('PASS 4200 return swipes and same-face controls with and without intermediate frames');
-// The release can land after the final swipe but before the next frame.
-// Check the last held interval, then the exact completion time after resuming.
-for(const mode of ['return','stay','switch','miss','slowResume'])
-for(const drawn of ['none','before','after'])for(const extra of [false,true])for(const queued of [false,true])
-for(const hz of [10,20,30,60,90,120,144])for(const b of [8,7,17,18,19])for(const tool of [0,1,2]){
-  const {g,sent,i,dt,move,event,frame}=swipeFixture(b,tool,hz,queued);
-  g.digT=.6;
-  move(mode==='stay' ? 234 : mode==='miss' ? 300 : 190,.1);
-  if(drawn==='before')frame(.18);
-  if(mode!=='switch')move(240,.25);
-  if(extra)move(mode==='switch' ? 194 : 236,.42);
-  if(drawn==='after')frame(.5);
-  const target=mode==='switch' ? i+1 : i,hard=1000*Miner.hardness[g.wb[target]]/(1+.4*tool);
-  const since=mode==='switch' ? .1 : mode==='stay' ? 0 : .25;
-  const held=(mode==='stay' ? .6 : 0)+(.8-since)*dt/hard;
-  const label=`${mode} ${drawn} ${hz} Hz ore ${b} tool ${tool} extra ${extra} queued ${queued}`;
-  g.endDig(event(.8));
+// Release 80% of the way through a frame. Check the last held interval,
+// idle decay, and the exact completion time after pressing again.
+function checkRelease({g,sent,i,dt,event,frame,queued},{target,since,prior=0,press,mouse=false,label}){
+  const hard=1000*Miner.hardness[g.wb[target]]/(1+.4*g.view.tool);
+  const held=prior+(.8-since)*dt/hard;
+  g.endDig(event(.8),mouse);
   assert.equal(g.digI,target,label);
   assert(Math.abs(g.digT-held)<1e-9,label);
   if(queued)frame(.65);
-  const press=mode==='slowResume' ? 1.6 : .85;
   if(press>1)frame(1);
-  g.beginDig(event(press));
+  g.beginDig(event(press),mouse);
   const kept=Math.max(0,held-(press-.8)*dt*.003);
   const end=press+(1-kept)*hard/dt,justBefore=end-.001/dt;
   for(let t=Math.ceil(press);t<justBefore;t++)frame(t);
@@ -469,7 +457,48 @@ for(const hz of [10,20,30,60,90,120,144])for(const b of [8,7,17,18,19])for(const
   assert.equal(g.wb[target],0,label);
   assert(g.wb[target===i ? i+1 : i],label);
 }
+// The release can land after the final swipe but before the next frame.
+for(const mode of ['return','stay','switch','miss','slowResume'])
+for(const drawn of ['none','before','after'])for(const extra of [false,true])for(const queued of [false,true])
+for(const hz of [10,20,30,60,90,120,144])for(const b of [8,7,17,18,19])for(const tool of [0,1,2]){
+  const test=swipeFixture(b,tool,hz,queued),{g,i,move,frame}=test;
+  g.digT=.6;
+  move(mode==='stay' ? 234 : mode==='miss' ? 300 : 190,.1);
+  if(drawn==='before')frame(.18);
+  if(mode!=='switch')move(240,.25);
+  if(extra)move(mode==='switch' ? 194 : 236,.42);
+  if(drawn==='after')frame(.5);
+  checkRelease(test,{
+    target:mode==='switch' ? i+1 : i, since:mode==='switch' ? .1 : mode==='stay' ? 0 : .25,
+    prior:mode==='stay' ? .6 : 0, press:mode==='slowResume' ? 1.6 : .85,
+    label:`${mode} ${drawn} ${hz} Hz ore ${b} tool ${tool} extra ${extra} queued ${queued}`
+  });
+}
 console.log('PASS release after final swipe, idle decay and exact break time in 6300 cases');
+// A first press may end before stepTarget has associated it with an ore.
+// Compare with a frame drawn during the press, including a replaced face.
+for(const mode of ['fresh','stale','before','replacement','during','same','expired'])
+for(const drawn of [false,true])for(const queued of [false,true])for(const mouse of [false,true])
+for(const hz of [10,20,30,60,90,120,144])for(const b of [8,7,17,18,19])for(const tool of [0,1,2]){
+  const test=swipeFixture(b,tool,hz,queued),{g,i,move,event,frame}=test;
+  g.digging=false;
+  g.digI=mode==='stale' ? i+1 : (mode==='same'||mode==='before') ? i : -1;
+  if(mode==='before')move(190,.05);
+  if(mode==='replacement')g.hit.b=g.wb[i]=3;
+  g.beginDig(event(.1),mouse);
+  if(mode==='during')move(190,.2);
+  if(mode==='replacement'){
+    event(.2);
+    g.reconcileBlock(i,b);
+  }
+  if(drawn)frame(.4);
+  checkRelease(test,{
+    target:mode==='before'||mode==='during' ? i+1 : i, since:mode==='replacement'||mode==='during' ? .2 : .1,
+    press:mode==='expired' ? 1.4 : .9, mouse,
+    label:`${mode} ${hz} Hz ore ${b} tool ${tool} mouse ${mouse} drawn ${drawn} queued ${queued}`
+  });
+}
+console.log('PASS 5880 first taps with and without an intermediate frame');
 for(const block of [0,9,33,38,17]){
   const {g,sent,i,move,event}=swipeFixture(8,0,20,false);
   g.wb[i+1]=block;

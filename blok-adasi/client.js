@@ -3271,9 +3271,9 @@ class Game {
     if (mouse) this.mouseDig=false;
     else this.digging=false;
     if (this.digging || this.mouseDig) return;
-    // Dönüş ve bırakış arasına kare girmediyse son hedefi şimdi ölç.
+    // İlk basış veya dönüş henüz bir karede işlenmediyse hedefi şimdi ölç.
     // Sonraki kare aynı dönüşü ikinci kez işleyip bu süreyi silmesin.
-    if (this.digTurn?.at!=null || this.digPlacements?.size) {
+    if (this.digStart!=null || this.digTurn?.at!=null || this.digPlacements?.size) {
       const i=this.updateDigTarget();
       if (this.digI!==i) { this.digI=i; this.digT=0; }
     }
