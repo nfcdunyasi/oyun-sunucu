@@ -1146,6 +1146,12 @@ void main(){
     float foam=(1.-smoothstep(.01,.16,ao))*smoothstep(-.45,.2,ripple+a*.5);
     c=mix(c,vec3(.85,1.,.99),foam*.8);
     alpha*=.57+.42*depth+.37*fr+foam+sparkle;
+    // Keep the block and its cracks visible through foam at the reticle.
+    if(uWater>1.5){
+      float aim=smoothstep(.94,.985,dot(ray,uAim));
+      c=mix(c,body*daylight,.65*aim);
+      alpha=min(alpha,1.-.53*aim);
+    }
   }else if(uDetail>.5){
     float facing=max(dot(ray,uSun),0.);
     float shaft=pow(facing,6.)*(.62+.38*sin(ray.x*72.+ray.z*60.+.2*uTime));
@@ -3228,10 +3234,11 @@ class Game {
     // üçüncü kişide kamera ile karakter arasındaki blokları (ot, yaprak) hedefleme
     const minT = this.cam.fp ? 0 : Math.max(0, (this.cam.cur || 0) - 0.9);
     const placements=this.digPlacements?.size ? this.digPlacements : null;
-    let through, openedAt;
+    let through, openedAt, throughWater=false;
     while (t < maxT) {
       const b = this.blk(x, y, z);
-      if (b && b !== 10 && t >= minT) return { x, y, z, n, t, b, through, openedAt };
+      if (b === 10) throughWater=true;
+      else if (b && t >= minT) return { x, y, z, n, t, b, through, openedAt, throughWater };
       // Yalnız nişan hattında, hedefin önünde kalan değişiklikler kazıyı etkiler.
       if ((this.pend.size || placements) && t>=minT && x>=0 && x<W && z>=0 && z<D && y>=0 && y<H) {
         const j=I(x,y,z);
@@ -3841,7 +3848,8 @@ class Game {
     gl.activeTexture(gl.TEXTURE0);
     gl.uniform1i(u.uCloudMask,2);
     gl.uniform4f(u.uCloud,E.cloud[0],E.cloud[1],E.cloud[2],drift);
-    gl.uniform1f(u.uWater,1);
+    // 1 normal su, 2 nişan ile erişilebilir blok arasında su var.
+    gl.uniform1f(u.uWater,h?.throughWater ? 2 : 1);
     voxDraw(X, this.sea);
     for (const ch of visible) voxDraw(X, ch.wa);
     gl.depthMask(true);

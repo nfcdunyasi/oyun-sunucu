@@ -22,7 +22,7 @@ async function run(){
       const index=(y,z)=>(y*64+z)*64+4;
       // Only one chunk fits in a slow frame. Removing or replacing the
       // block at z=7 must not show sky through the gold at z=8.
-      const boundary=[];
+      const boundary=[],flooded=[];
       if(gl){
         const s=Object.assign(Object.create(g),{prepared:true,level:1,map:0,dark:.6,
           wb:g.wb.slice(),dirty:new Set(),chunks:[],cam:{...g.cam,yaw:0,pitch:0}});
@@ -31,10 +31,14 @@ async function run(){
         s.markDirty(front);
         while(s.dirty.size)s.flushMesh();
         s.hit=s.ray();
-        const sample=()=>{
+        const center=()=>{
           s.draw();
           const pixels=new Uint8Array(16*16*4);
           gl.readPixels((gl.drawingBufferWidth>>1)-8,(gl.drawingBufferHeight>>1)-8,16,16,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+          return pixels;
+        };
+        const sample=()=>{
+          const pixels=center();
           return [0,1,2].map(c=>Math.round(pixels.reduce((sum,v,i)=>sum+(i%4===c?v:0),0)/256));
         };
         for(const t of [0,21,0]){
@@ -46,6 +50,26 @@ async function run(){
           s.flushMesh(1);
           boundary.push({first,pending,settled:sample()});
         }
+        s.remeshAll();
+        // A single water cell next to stone can generate fully opaque foam.
+        // Compare the same pixels with stone, a diamond and a cracked diamond.
+        s.dirty.clear();s.wb.fill(0);
+        s.me={x:4.5,y:9,z:3.5};
+        Object.assign(s.cam,{ey:10.5,ty:10.5,ez:3.5,tz:7.5});
+        const hole=index(10,6),ore=hole+64;
+        for(let z=2;z<=7;z++)for(const d of [1,-1,4096,-4096])s.wb[index(10,z)+d]=3;
+        s.wb[hole+1]=10;
+        const distance=(a,b)=>Math.sqrt(a.reduce((sum,v,i)=>sum+(v-b[i])**2,0)/(a.length*.75));
+        const contrast=water=>{
+          s.wb[hole]=water;s.wb[ore]=3;s.digT=0;
+          s.dirty.add(0);s.flushMesh();s.hit=s.ray();
+          const stone=center();
+          s.wb[ore]=8;s.dirty.add(0);s.flushMesh();s.hit=s.ray();
+          const diamond=center();
+          s.digI=ore;s.digT=.95;
+          return [distance(stone,diamond),distance(diamond,center())];
+        };
+        for(s.time of [0,3,4,8])flooded.push({dry:contrast(0),wet:contrast(10)});
         s.remeshAll();
       }
       const clips=[],tones=[],canopy=[];
@@ -162,7 +186,7 @@ async function run(){
       for(let i=0;i<30;i++)g.ambient(1/60);
       const sparks=g.amb.length;
       g.reduced=true;g.ambient(.05);
-      return {boundary,canopy,clips,tones,reflection,gl:!!gl,surface,contact,restored,sunX,sunZ,cave,near,far,adaptation,open,pools,snow,reduced,underground,
+      return {boundary,flooded,canopy,clips,tones,reflection,gl:!!gl,surface,contact,restored,sunX,sunZ,cave,near,far,adaptation,open,pools,snow,reduced,underground,
         reopened,sparks,reducedSparks:g.amb.length};
     },Number(process.env.LIGHT_LEVEL||1));
     console.log(JSON.stringify(result));
@@ -173,6 +197,10 @@ async function run(){
         assert.deepEqual(first,settled,'target face visible before the adjacent chunk rebuild');
       }
       assert.notDeepEqual(result.boundary[0].first,result.boundary[1].first);
+      for(const {dry,wet} of result.flooded){
+        assert(dry.every(v=>v>0));
+        assert(wet.every((v,i)=>v>=dry[i]*.45 && v<dry[i]*.8),'water preserves both ore and crack contrast');
+      }
     }
     const [grove,palm,pine,ash,tropical]=result.canopy;
     assert(palm[0]>grove[0]+15 && pine[2]>grove[2]+15);

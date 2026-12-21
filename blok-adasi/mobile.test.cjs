@@ -306,6 +306,18 @@ async function run(){
         g.remeshAll();
         return {before,after,pending,particles:g.parts.length};
       });
+      // Water can enter a predicted opening and then drain on server confirmation.
+      const hole=front-8*4096,gem=hole+64;
+      const wet=setup(gem);
+      wet.g.me.y=9;wet.g.cam.ey=10.5;
+      wet.g.wb[hole]=3;wet.g.wb[hole+1]=10;wet.g.wb[gem]=8;
+      wet.g.digI=hole;
+      wet.frame(1050);
+      const flooded=[wet.g.wb[hole],wet.g.hit?.throughWater,wet.g.hit?.through?.[0]===hole,
+        wet.g.hit?.b,wet.g.signalTarget?.i===gem,wet.el.tgt.textContent,wet.g.digT];
+      wet.g.applyEdits({e0:0,en:1,es:[hole,0]});
+      wet.frame(1100);
+      const drained=[wet.g.hit?.throughWater,wet.g.hit?.b,wet.g.digT>0,wet.digs.length];
       const races=[0,1].map(winner=>{
         const diamond=front,iron=front+3;
         const {g,el,view,players,frame}=setup(iron);
@@ -430,7 +442,7 @@ async function run(){
       returning.frame(1016);
       standing.push(panel.posB.textContent,panel.lb.querySelector('.gap')?.textContent,
         [...panel.lb.querySelectorAll('span')].map(e=>e.textContent));
-      return {redraw,races,board,standing,rollback:{exposed,restored,clean},chains,interrupted,resumed,paused};
+      return {redraw,flooded,drained,races,board,standing,rollback:{exposed,restored,clean},chains,interrupted,resumed,paused};
     });
     if(renderer){
       for(const [i,r] of feedback.redraw.entries()){
@@ -442,6 +454,8 @@ async function run(){
       }
       console.log('PASS first visible frame matches the rival edit and preserves the mesh budget');
     }
+    assert.deepEqual(feedback.flooded,[10,true,true,8,true,'Elmas  +12 puan',0]);
+    assert.deepEqual(feedback.drained,[false,8,true,1]);
     assert.deepEqual(feedback.board,[['A','B'],['B','A'],'A']);
     assert.deepEqual(feedback.standing,['P0','4','Fark · 56',['P5','P4','P3','P2']]);
     assert.deepEqual(feedback.rollback,{exposed:true,restored:true,clean:true});
