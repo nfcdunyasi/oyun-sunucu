@@ -75,6 +75,81 @@ for(const [block,seconds] of Object.entries(Miner.hardness)){
   assert.deepEqual(sent,['dig']);
 }
 console.log('PASS mining completion across materials, tools and frame rates');
+// Release just after, on, or between frames. Progress drains by 3 per
+// second of actual idle time, even if no idle frame was drawn.
+for(const [off,on] of [[500,534],[523,561],[541,639]])
+for(const b of [8,7,17,18,19])for(const tool of [0,1,2])
+for(const hz of [10,20,30,60,90,120,144]){
+  const cost=Miner.hardness[b]*1000/(1+.4*tool);
+  if(cost<=off)continue; // Already broken before release.
+  const {g,sent,sounds}=fixture(tool),base=now;
+  g.ray=()=>({x:5,y:18,z:7,b,n:[0,1,0]});
+  g.digging=false;
+  g.beginDig({timeStamp:base});
+  const frameAt=ms=>Math.ceil(ms*hz/1000-1e-8);
+  const retained=Math.max(0,off/cost-3*(on-off)/1000);
+  const beats=Math.max(1,Math.round(cost/320));
+  const next=(Math.floor(retained*beats)+1)/beats;
+  const hit=frameAt(on+(next-retained)*cost);
+  const finish=frameAt(on+(1-retained)*cost);
+  const label=`block ${b}, tool ${tool}, ${hz} Hz, pause ${off}–${on}`;
+  let frame=0;
+  const tick=()=>{
+    g.lastT=now=base+(++frame)*1000/hz;
+    g.stepTarget(1/hz);
+  };
+  while((frame+1)*1000/hz<=off)tick();
+  now=base+off;
+  g.endDig({timeStamp:now});
+  while((frame+1)*1000/hz<=on)tick();
+  now=base+on;
+  g.beginDig({timeStamp:now});
+  assert(Math.abs(g.digT-retained)<1e-9,label);
+  const before=sounds.length;
+  while(frame<hit-1)tick();
+  assert.equal(sounds.length,before,label);
+  tick();
+  assert.equal(sounds[before],hit===finish?'break':'hit',label);
+  while(frame<finish-1)tick();
+  if(frame<finish){
+    assert.equal(sent.length,0,label);
+    tick();
+  }
+  assert.deepEqual(sent,['dig'],label);
+}
+{
+  const {g,sent}=fixture();
+  g.lastT=now;
+  g.stepTarget(.45);
+  g.beginDig({timeStamp:now},true);
+  g.endDig({timeStamp:now});
+  assert(g.mouseDig && g.digPausedAt==null,'mouse still held');
+  g.noteDigTurn({timeStamp:now}); // Small swipe, still on the same face.
+  now+=18;
+  g.endDig({timeStamp:now},true);
+  g.lastT=now-5;
+  g.stepTarget(.013);
+  assert(Math.abs(g.digT-.52)<1e-9,'queued frame predates release');
+  now+=400;
+  g.beginDig({timeStamp:now});
+  assert.equal(g.digT,0,'long pause with no frames');
+  assert.deepEqual(sent,[]);
+}
+{
+  const {g,sent}=fixture();
+  g.lastT=now;
+  g.stepTarget(.89);
+  now+=15;
+  g.endDig({timeStamp:now});
+  g.beginDig({timeStamp:now});
+  g.lastT=now-1;
+  g.stepTarget(.014);
+  assert.deepEqual(sent,[],'release and queued frame cannot break a block');
+  g.lastT=now+1;
+  g.stepTarget(.002);
+  assert.deepEqual(sent,['dig']);
+}
+console.log('PASS release, idle decay and resumed strikes across frame rates');
 // A rival reveals a diamond or places a block in front of it, 1 ms before
 // the next frame. Only time spent on the new face counts toward its break.
 for(const placing of [false,true])for(const hz of [20,30,60,120])

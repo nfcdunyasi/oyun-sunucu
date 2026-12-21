@@ -2106,7 +2106,7 @@ class Game {
           this.jumpHeld=false;
           if (e.type!=='pointerup' || !inside(e)) this.jumpBuffer=0;
         }
-        if (k==='dig') this.digging=false;
+        if (k==='dig') this.endDig(e);
         if (k==='put') { this.placing=false;this.preview=null; }
         if (e.type==='pointerup' && inside(e) && this.playing()) {
           if (k==='put') this.tryPut();
@@ -2185,7 +2185,7 @@ class Game {
       if (!L.mouse && !L.moved && dx*dx+dy*dy<=4) return;
       L.moved=true;
       L.x=e.clientX; L.y=e.clientY;
-      if (L.mouse && Math.hypot(L.x-L.sx,L.y-L.sy)>7) this.mouseDig=false;
+      if (L.mouse && this.mouseDig && Math.hypot(L.x-L.sx,L.y-L.sy)>7) this.endDig(e,true);
       const k=(L.mouse ? .0055 : .0062)*this.opts.sense/100;
       const pitch=clamp(this.cam.pitch-dy*k*.85,-1.569,1.569);
       if ((this.digging || this.mouseDig) && (dx || pitch!==this.cam.pitch)) this.noteDigTurn(e);
@@ -2216,7 +2216,7 @@ class Game {
         // Normal bırakışta sıkıştırma hareketini diğer parmağa aktarma.
         this.look=wasLookTouch && e.type!=='pointerup' && lookTouches.size
           ? lookTouches.values().next().value : null;
-        this.mouseDig=false;
+        if (this.mouseDig) this.endDig(e,true);
       }
     };
     cv.addEventListener('pointerup', end);
@@ -2246,6 +2246,7 @@ class Game {
       this.keys.clear();
       this.jumpHeld = this.mouseDig = this.digging = false;
       this.digStart=null;
+      this.digPausedAt=null;
       this.digTurn=null;
       this.digPlacements?.clear();
       this.placing=false; this.preview=null;
@@ -3251,8 +3252,41 @@ class Game {
     }
     turn.at=this.digInputTime(e);
   }
+  digDuration(b) {
+    return (HARD[b]||0.6)/(1+0.4*(this.view.tool||0));
+  }
+  decayDig(at,dt) {
+    // Bırakma ve yeniden basma aynı kareye sığsa da arayı yalnız bir kez say.
+    if (this.digPausedAt!=null) {
+      dt=Math.max(0,at-this.digPausedAt)/1000;
+      if (dt>0) this.digPausedAt=at;
+    }
+    this.digT=Math.max(0,this.digT-dt*3);
+  }
+  endDig(e,mouse=false) {
+    if (mouse) this.mouseDig=false;
+    else this.digging=false;
+    if (this.digging || this.mouseDig) return;
+    const h=this.hit;
+    if (!h || this.digI!==I(h.x,h.y,h.z)) return;
+    const at=this.digInputTime(e);
+    this.digPausedAt=at;
+    // Son kareden bırakışa kadar aynı hedefte geçen süreyi koru.
+    // Bırakma olayı tek başına darbe veya kırma isteği üretmez.
+    const held=(at-Math.max(this.lastT,this.digStart ?? 0))/1000;
+    if (held<=0) return;
+    if (this.digTurn?.at!=null || this.digPlacements?.size) {
+      const face=this.ray();
+      if (!face || face.openedAt!=null || this.digI!==I(face.x,face.y,face.z)) return;
+    }
+    this.digT=Math.min(1,this.digT+Math.min(held,.1)/this.digDuration(h.b));
+  }
   beginDig(e,mouse=false) {
-    if (!this.digging && !this.mouseDig) this.digStart=this.digInputTime(e);
+    if (!this.digging && !this.mouseDig) {
+      this.digStart=this.digInputTime(e);
+      if (this.digPausedAt!=null) this.decayDig(this.digStart,0);
+      this.digPausedAt=null;
+    }
     if (mouse) this.mouseDig=true;
     else this.digging=true;
   }
@@ -3295,7 +3329,8 @@ class Game {
       this.digPlacements.clear();
     }
     if (!want) {
-      this.digT=h && i===this.digI ? Math.max(0,this.digT-dt*3) : 0;
+      if (h && i===this.digI) this.decayDig(this.lastT,dt);
+      else this.digT=0;
       this.stroke=0;
       this.el.x.style.setProperty('--dig','0deg');
       return;
@@ -3307,7 +3342,7 @@ class Game {
       dt=Math.min(dt,Math.max(0,held));
       if (held>=0) this.digStart=null;
     }
-    const hard=(HARD[h.b]||0.6)/(1+0.4*(this.view.tool||0));
+    const hard=this.digDuration(h.b);
     // Son darbe bloğu kırar. Diğer darbelerde kol, ses ve kırıntılar aynı anda tepki verir.
     const beats=Math.max(1,Math.round(hard/.32));
     const prev=Math.floor(this.digT*beats);
@@ -3331,7 +3366,7 @@ class Game {
       this.burst(h.x,h.y,h.z,h.b,3,h.n);
       if (!this.reduced && mat(h.b)==='stone') this.pulse(6);
     }
-    if (this.digT >= 1) {
+    if (this.digT >= 1 && dt>0) {
       this.digT = 0;
       this.digI = -1;
       const old = h.b;

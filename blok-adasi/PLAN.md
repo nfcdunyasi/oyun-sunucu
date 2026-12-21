@@ -671,6 +671,16 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - `mobile.test.cjs` yeni kontrolle eski sürümde 35 yerine 0 piksel ölçerek başarısız oldu. Düzeltilmiş sürümde Chromium CPU, WebGL ve WebKit geçti. Hareket, kazma, doku, su, ses, ışık, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri de geçti. Beş haritanın standart ve geniş serilerinde 22 ölçüm satırı değişmedi. 6.000 başlangıçta ortak hedef yoktu. Tekrarlanan seriyi bir kez sayınca 1.040/1.040 bot puan aldı. Harita başına 80 botluk toplamlar 3.152, 3.342, 2.769, 3.010 ve 2.561 puan, ilk puan medyanları 10,08–13,30 saniyeydi.
 - **Durum** V2 tamamlandı. Sistem iptali emüle edildi. Fiziksel telefondaki sistem hareketleri, pil ve hücresel ağ doğrulanmadı. Sırada kazma düğmesinden dışarı kaydırıp aynı bloğa tekrar basıldığında kazı ilerlemesini ve darbe zamanını farklı kare hızlarında karşılaştır. Yalnız doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Aynı madende kazmayı bırakıp yeniden basma
+
+`59f878a` sürümünde iki kare arasında düğmeden dışarı kayıp tekrar basınca kazıya verilen ara bazen hiç sayılmıyordu. Arada kare çizildiğindeyse oyun, bırakmadan önceki süreyi de boşta geçirmiş gibi ilerlemeyi azaltabiliyordu.
+
+- İstemci aynı hedefte bırakma anına kadar basılı kalınan süreyi koruyor. İlerlemenin saniyede 3 birim azalması kuralını yalnızca boşta geçen süreye uyguluyor. Dokunma ve fare birlikte kullanıldığında son giriş bırakılınca ara başlıyor. Bırakma anında veya yeni basıştan önceki bir karede kırma isteği gönderilmiyor. Sunucu ve puan hesabı değişmedi.
+- `feedback.test.cjs` beş cevher türünü, üç kazma seviyesini ve 10/20/30/60/90/120/144 Hz hızlarını kapsıyor. Bırakma ve tekrar basma zamanları 500–534, 523–561 ve 541–639 ms idi. Bırakmadan önce kırılan bloklar hariç 294 örnekte beklenen kareyi, basılı kalma süresi ve arada kaybedilen ilerlemeden hesapladım. Önceden 89 erken ve 115 geç kırma isteği, yeniden basıştan sonraki ilk darbede de 198 zamanlama hatası vardı. Yeni sürümde iki ölçümde de sapma 0/294 oldu.
+- Mobil Chromium'da yerel oyuncuyu açıkta duran madenlerin üzerine yerleştirip 20 Hz karelerle 500 ms kazı ve 34 ms ara denedim. Sırayla 1300039956, 84431089, 1624008498, 1324295719 ve 26068376 tohumlarında elmasların kırılma isteği 1.550'den 1.700 ms'ye, altınınki 1.200'den 1.350 ms'ye geldi. Her iki sürümde de sunucu dört elmasa ve bir altına toplam 52 puan verdi. Ölçülen süreler simüle edilmiş istemci karelerine ait.
+- `mobile.test.cjs` düğmeden dışarı kayma, aynı karede yeniden basma ve eski parmağın geç bırakılmasını denetliyor. Chromium CPU ve WebGL, WebKit, hareket, kazma, doku, su, ses, ışık, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti. Standart ve geniş seride 22 ölçüm satırı değişmedi. 6.000 başlangıçta ortak hedef yoktu. Aynı seriyi bir kez sayınca 1.040/1.040 bot puan aldı. 80'er botun harita toplamları 3.152, 3.342, 2.769, 3.010 ve 2.561 puan, ilk puan medyanları 10,08–13,30 saniyeydi.
+- **Durum** V2 tamamlandı. Fiziksel telefon, pil ve hücresel ağ doğrulanmadı. Sırada kısa kazı arası sırasında rakip hedefi kırıp aynı hücreye blok yerleştirdiğinde eski ilerlemenin yeni bloğa taşınmadığını kontrol et. Yalnız doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

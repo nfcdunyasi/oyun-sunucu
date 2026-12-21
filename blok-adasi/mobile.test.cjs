@@ -428,6 +428,34 @@ async function run(){
       });
     });
     assert.deepEqual(held,[[0,['dig']],[0,['dig']]],'diamond needs 1500 ms after pointerdown');
+    // Drag out and press again during a single 50 ms frame. The later up
+    // belongs to the cancelled finger and must not end the new press.
+    const resumedDig=await page.evaluate(()=>{
+      const g=window.__BA._dbg().G,btn=g.el.btns.querySelector('[data-b="dig"]');
+      const r=btn.getBoundingClientRect(),base=performance.now()-600;
+      const saved={lastT:g.lastT,hit:g.hit,digI:g.digI,digT:g.digT,
+        digStart:g.digStart,digPausedAt:g.digPausedAt};
+      const send=(type,pointerId,ms,dx=0)=>{
+        const e=new PointerEvent(type,{pointerType:'touch',pointerId,
+          clientX:r.left+r.width/2+dx,clientY:r.top+r.height/2});
+        Object.defineProperty(e,'timeStamp',{value:base+ms});
+        btn.dispatchEvent(e);
+      };
+      try {
+        send('pointerdown',81,0);
+        Object.assign(g,{lastT:base+500,hit:{x:5,y:18,z:7,b:8},digI:(18*64+7)*64+5,digT:1/3});
+        send('pointermove',81,500,-170);
+        const stopped=!g.digging;
+        send('pointerdown',82,534);
+        send('pointerup',81,540);
+        return [stopped,g.digging,Math.round((1/3-g.digT)*1000)];
+      } finally {
+        send('pointercancel',82,541);
+        send('pointercancel',81,541);
+        Object.assign(g,saved);
+      }
+    });
+    assert.deepEqual(resumedDig,[true,true,102],'34 ms outside the dig button');
     // A final release can fall between two position updates. The observer
     // must see one stop even when the local action flag has already cleared.
     const pause=await page.evaluate(()=>{
