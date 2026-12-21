@@ -2114,14 +2114,17 @@ class Game {
       clearTimeout(armT);
       armT = setTimeout(() => { if (this.dead) return; delete b.dataset.act; b.classList.remove('arm'); b.textContent = '✕'; }, 2600);
     });
+    // Dönüşte aynı parmak kimliği yeniden kullanılabilir. Önceki dokunuşun
+    // gecikmiş hareketi veya bırakışı yeni basışı kesmesin.
+    const currentInput=e=>!document.hidden && (!e.timeStamp || e.timeStamp>=this.resumedAt);
+    const canPress=e=>currentInput(e) && this.playing();
     // Çoklu dokunmada tarayıcı click göndermeyebilir. Klavye için click'i koru.
-    this.el.view.addEventListener('click',e=>{if (!e.detail) this.toggleView(e);});
-    const canPress=e=>!document.hidden && this.playing() && (!e.timeStamp || e.timeStamp>=this.resumedAt);
+    this.el.view.addEventListener('click',e=>{if (!e.detail && currentInput(e)) this.toggleView(e);});
     // Her parmak yalnızca başladığı düğmeyi yönetir. Sürükleyip bırakarak iptal et.
     const actionButtons=[...this.el.btns.querySelectorAll('[data-b]'),this.el.view];
     actionButtons.forEach(b=>{
       const k=b===this.el.view ? 'view' : b.dataset.b;
-      const owns=e=>b.dataset.pointer===String(e.pointerId);
+      const owns=e=>b.dataset.pointer===String(e.pointerId) && currentInput(e);
       const inside=e=>{
         const r=b.getBoundingClientRect();
         return e.clientX>=r.left-10 && e.clientX<=r.right+10 && e.clientY>=r.top-10 && e.clientY<=r.bottom+10;
@@ -2159,7 +2162,7 @@ class Game {
     });
     const selectSlot = e => {
       const s = e.target.closest('.ba-slot');
-      if (!s) return;
+      if (!s || !canPress(e)) return;
       e.preventDefault();
       this.sel = +s.dataset.k;
       this.renderBar(true);
@@ -2223,6 +2226,7 @@ class Game {
       this.cam.pitch=pitch;
     };
     cv.addEventListener('pointermove', (e) => {
+      if (!currentInput(e)) return;
       const j = this.joy;
       if (j && j.id === e.pointerId) {
         moveStick(j,e.clientX-j.bx,e.clientY-j.by);
@@ -2237,6 +2241,7 @@ class Game {
       }
     });
     const end = e => {
+      if (!currentInput(e)) return;
       const wasLookTouch=lookTouches.delete(e.pointerId);
       if (this.joy?.id===e.pointerId) { this.joy=null; this.el.joy.style.display='none'; }
       if (this.look?.id===e.pointerId) {
@@ -2253,7 +2258,7 @@ class Game {
     cv.addEventListener('pointercancel', end);
     cv.addEventListener('lostpointercapture', end);
     this.onKey = (e) => {
-      if (this.dead) return;
+      if (this.dead || !currentInput(e)) return;
       if (this.page && e.key==='Escape') { this.page='';this.panel();return; }
       if (!this.playing()) return;
       const tg = e.target;
@@ -2261,8 +2266,8 @@ class Game {
       const k = e.key.toLowerCase();
       if (e.type === 'keydown') {
         if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
-        this.keys.add(k);
         if (e.repeat) return;
+        this.keys.add(k);
         if (k===' ') this.jumpBuffer=.14;
         if (k >= '1' && k <= '6') { this.sel = +k - 1; this.renderBar(true); }
         if (k === 'v' && !this.cpu) this.el.view.click();
@@ -2348,7 +2353,7 @@ class Game {
     this.net.setAttribute('role','status');
     w.append(this.net);
     window.addEventListener('blur', this.onBlur);
-    this.onWheel = (e) => { if (e.ctrlKey || !e.deltaY || !this.playing()) return; this.sel = (this.sel + (e.deltaY > 0 ? 1 : 5)) % 6; this.renderBar(true); };
+    this.onWheel = (e) => { if (e.ctrlKey || !e.deltaY || !canPress(e)) return; this.sel = (this.sel + (e.deltaY > 0 ? 1 : 5)) % 6; this.renderBar(true); };
     cv.addEventListener('wheel', this.onWheel, { passive: true });
   }
   playing() {

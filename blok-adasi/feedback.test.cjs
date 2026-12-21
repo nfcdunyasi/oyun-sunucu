@@ -458,13 +458,10 @@ for(const hz of [30,60,120])for(const cave of [false,true])for(const release of 
 console.log('PASS third-person return swipes across open and obstructed sight lines');
 // The view button and the mining finger can both be released between frames.
 // Both views see the diamond at four blocks. Up close the shoulder sees coal.
-const bindView=Function(section("    this.el.view.addEventListener(", "    const canPress="));
 for(const hz of [30,60,120])for(const fp of [false,true])for(const close of [false,true]){
   for(const mode of ['resume','held','release']){
     const {g,dt,event,frame,sent}=swipeFixture(8,0,hz,false);
-    let click;
-    g.el.view={addEventListener(type,fn){if(type==='click')click=fn},setAttribute(){}};
-    bindView.call(g);
+    g.el.view={setAttribute(){}};
     const gem=18*4096+9*64+5,coal=gem-1;
     g.wb.fill(0);
     g.wb[gem]=8;g.wb[coal]=17;
@@ -476,7 +473,7 @@ for(const hz of [30,60,120])for(const fp of [false,true])for(const close of [fal
     assert.equal(g.digI,close&&!fp?coal:gem);
     g.digT=.8;
     if(mode==='resume'){g.endDig(event(0));g.beginDig(event(.05))}
-    click(event(.25));
+    g.toggleView(event(.25));
     const target=close&&fp?coal:gem;
     const duration=g.digDuration(g.wb[target])*1000;
     const label=`${hz} Hz fp=${fp} close=${close} ${mode}`;

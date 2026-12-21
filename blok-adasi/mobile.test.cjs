@@ -702,6 +702,57 @@ async function run(){
     });
     assert.deepEqual(pause,{flags:[10,8,10,8],stopped:true,idle:true,fresh:true});
     console.log('PASS hidden tab and settings stop remote mining, fresh press after resume');
+    // A queued release can share its pointer ID with a new contact after resume.
+    const resumedControls=await page.evaluate(async()=>{
+      const g=window.__BA._dbg().G,{view,btns,cv,bar}=g.el;
+      const dig=btns.querySelector('[data-b="dig"]'),fp=g.cam.fp,slot=g.sel,yaw=g.cam.yaw;
+      const pointer=(type,id,target,dx=0)=>{
+        const r=target.getBoundingClientRect();
+        return new PointerEvent(type,{pointerType:'touch',pointerId:id,bubbles:true,
+          clientX:r.left+r.width*.7+dx,clientY:r.top+r.height/2});
+      };
+      const contacts=[[dig,81],[view,82],[cv,83]];
+      const press=()=>contacts.forEach(([el,id])=>el.dispatchEvent(pointer('pointerdown',id,el)));
+      const otherSlot=()=>bar.querySelector('[data-k="'+((slot+1)%6)+'"]');
+      press();
+      const queued=contacts.flatMap(([el,id])=>[
+        [el,pointer('pointermove',id,el,150)],
+        [el,pointer('pointerup',id,el,el===cv?60:0)],
+        [el,pointer('lostpointercapture',id,el)]
+      ]);
+      const oldSlot=pointer('pointerdown',84,otherSlot());
+      const key=new KeyboardEvent('keydown',{key:'v'});
+      const click=new MouseEvent('click',{detail:0});
+      const wheel=new WheelEvent('wheel',{deltaY:12});
+      let hidden;
+      try {
+        Object.defineProperty(document,'hidden',{configurable:true,value:true});
+        g.visibility();
+        otherSlot().dispatchEvent(pointer('pointerdown',84,otherSlot()));
+        hidden=!g.digging && !view.dataset.pointer && !g.look && g.sel===slot;
+        await new Promise(resolve=>setTimeout(resolve,20));
+      } finally {
+        delete document.hidden;
+        g.visibility();
+      }
+      press();
+      for(const [el,e] of queued)el.dispatchEvent(e);
+      view.dispatchEvent(click);
+      const held=g.digging && view.dataset.pointer==='82' && g.look?.id===83 &&
+        g.cam.fp===fp && g.cam.yaw===yaw;
+      otherSlot().dispatchEvent(oldSlot);
+      const sameSlot=g.sel===slot;
+      cv.dispatchEvent(wheel);
+      window.dispatchEvent(key);
+      window.dispatchEvent(new KeyboardEvent('keydown',{key:'w',repeat:true}));
+      const idle=g.cam.fp===fp && !g.keys.has('w') && g.sel===slot;
+      for(const [el,id] of contacts)el.dispatchEvent(pointer('pointercancel',id,el));
+      const released=!g.digging && !view.dataset.pointer && !g.look && g.cam.fp===fp;
+      g.onBlur();
+      return {hidden,held,sameSlot,idle,released};
+    });
+    assert.deepEqual(resumedControls,{hidden:true,held:true,sameSlot:true,idle:true,released:true});
+    console.log('PASS delayed controls cannot interrupt a new dig or change view after resume');
     await tap('.ba-gear');
     await page.locator('.sheet').waitFor();
     assert.equal(await page.inputValue('[data-opt="sense"]'),'104');
