@@ -826,6 +826,55 @@ for(const mode of ['gain','full','gap','pending']){
 }
 console.log('PASS combined tool and dynamite hint, single chest sound and replay');
 
+// Two blasts 220 ms apart belong to the same score popup. Keep both hints
+// in either order, but play the upgrade chime only on the actual upgrade.
+for(const chestFirst of [false,true]){
+  const {g,sounds}=fixture(),hints=[],labels=[];
+  Object.assign(g,{evSeen:0,hint:(text,ms)=>hints.push([text,ms]),pop:text=>labels.push(text),
+    feed(){},pulse(){},sparkle(){}});
+  const packet={me:0,players:[{},{}],ev:[],tnt:6};
+  const receive=(...events)=>{
+    for(const e of events)packet.ev.push([packet.ev.length+1,...e]);
+    g.onEvents(packet);
+    g.onEvents(packet);
+  };
+  const chest=()=>{packet.tnt=8;receive(['o',0,14,540,2])};
+  const upgrade=()=>receive(['o',0,18,541],['t',0,1]);
+  (chestFirst?chest:upgrade)();
+  now+=220;
+  (chestFirst?upgrade:chest)();
+  assert.equal(hints.length,2);
+  assert.match(hints[1][0],/Demir kazma.*2 dinamit eklendi/);
+  assert.equal(hints[1][1],3600);
+  assert.equal(parseInt(labels.at(-1),10),7);
+  assert.deepEqual(sounds,chestFirst?['chest','chest','gold']:['chest','gold','chest']);
+  now+=220;
+  packet.tnt=9;
+  receive(['o',1,14,542,2],['o',0,14,543,1]);
+  assert.match(hints.at(-1)[0],/Demir kazma.*3 dinamit eklendi/);
+  assert.equal(parseInt(labels.at(-1),10),12);
+  now+=11; // 451 ms after the first award, outside the popup group.
+  receive(['o',0,14,544,0]);
+  assert.deepEqual(hints.at(-1),['🧨 Dinamit çantası dolu',2600]);
+  assert.equal(parseInt(labels.at(-1),10),5);
+}
+console.log('PASS split blast hints, grouped chest gains and fresh awards after 450 ms');
+
+// A later complete packet cannot restore a missing gain in the same chain.
+{
+  const {g}=fixture(),hints=[];
+  Object.assign(g,{evSeen:0,pop(){},pulse(){},sparkle(){},feed(){},hint:t=>hints.push(t)});
+  const receive=(event,tnt,chests)=>g.onEvents({me:0,players:[{},{}],ev:[event],
+    tnt,got:[0,0,0,0,0,chests]});
+  receive([1,'o',0,14,530,2],4,1);
+  now+=220;
+  receive([35,'o',1,17,531],6,2);
+  now+=220;
+  receive([36,'o',0,14,532,2],8,3);
+  assert.match(hints[1],/6 dinamitin var/);
+  assert.match(hints[2],/8 dinamitin var/);
+}
+
 // A late join starts with existing ore counts. Only the difference since the
 // last fresh packet belongs in the popup, including a partially retained blast.
 {

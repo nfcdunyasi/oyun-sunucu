@@ -2716,21 +2716,21 @@ class Game {
     const gap=eventGap && v.got && prev && prev.me===v.me;
     // Geçmişten düşen bir buluntu da sıralamayı değiştirebilir.
     if (eventGap) this.scoreDirty=true;
-    let foundChest=false, tntAdded=0;
+    let foundChest=false;
     const record=(t,count,added)=>{
-      if (t===14) {
-        foundChest=true;
-        // Eksik geçmişte veya eski paketlerde yalnızca kalan stok biliniyor.
-        tntAdded=added==null || tntAdded==null ? null : tntAdded+added;
-      }
       // Zincir patlamaları 220 ms arayla ayrı paketlerde de gelebilir.
       if (!reward && !this.finds?.pending) {
         const now=performance.now();
         if (defer || !this.finds || now-this.finds.start>450) {
-          this.finds={start:now,points:0,counts:{},total:0,pending:defer};
+          this.finds={start:now,points:0,counts:{},total:0,pending:defer,upgrade:0,tntAdded:0};
         }
       }
       const f=this.finds;
+      if (t===14) {
+        foundChest=true;
+        // Tek bir eksik sandık bile varsa grup için yalnızca güncel stok bilinir.
+        f.tntAdded=added==null || f.tntAdded==null ? null : f.tntAdded+added;
+      }
       f.points+=PTS[t]*count;
       f.counts[t]=(f.counts[t]||0)+count;
       f.total+=count;
@@ -2790,10 +2790,10 @@ class Game {
         this.snd.play('fuse', 'stone', this.volAt(x, y, z));
       }
     }
-    if (this.finds?.pending) {
-      if (upgrade) this.finds.upgrade=upgrade;
-    } else if (!defer) {
-      if (upgrade || foundChest) this.findHint(upgrade,reward,foundChest ? v.tnt : null,tntAdded);
+    if (upgrade && (reward || this.finds?.pending)) this.finds.upgrade=upgrade;
+    if (!defer) {
+      // Önceki paketin ipucunu koru, sesini tekrar çalma.
+      if (upgrade || foundChest) this.findHint(reward ? this.finds : {upgrade},v.tnt,upgrade && reward!==14);
       if (reward) this.showFinds(reward);
       else if (remoteGem) this.snd.play('gem', 'stone', 0.3);
     }
@@ -2808,28 +2808,29 @@ class Game {
     }
     this.evFirst = false;
   }
-  findHint(upgrade,reward,tnt,tntAdded) {
+  findHint({upgrade,counts,pending,tntAdded},tnt,playUpgrade) {
     let note='';
-    if (tnt!=null) {
-      note=tntAdded==null ? `${tnt} dinamitin var` :
+    if (counts?.[14] && tnt!=null) {
+      note=pending || tntAdded==null ? `${tnt} dinamitin var` :
         tntAdded ? `${tntAdded} dinamit eklendi` : 'Dinamit çantası dolu';
     }
     if (upgrade) {
       const tool=upgrade===2 ? '💎 Elmas kazma' : '⚒️ Demir kazma';
       this.hint(tool+(note ? ' · '+note : '! Daha hızlısın.'),3600);
       // Sandık en değerli buluntuysa aynı sesi showFinds çalacak.
-      if (reward!==14) this.snd.play('chest');
+      if (playUpgrade) this.snd.play('chest');
     } else if (note) this.hint('🧨 '+note,2600);
   }
   showFinds(reward) {
-    const {points,counts,total,pending,upgrade}=this.finds;
+    const {points,counts,total,pending}=this.finds;
     const types=[8,19,14,7,18,17].filter(t=>counts[t]);
     const top=types[0], style=top===8?'gem':top===19?'emer':'';
     if (pending) {
+      const group=this.finds;
       this.finds=null;
       reward=top;
       this.pulse(top===8 ? [20,40,30] : 18);
-      this.findHint(upgrade,reward,counts[14] ? this.view.tnt : null);
+      this.findHint(group,this.view.tnt,reward!==14);
     }
     if (total>1) {
       const items=types.map(t=>ORE_LBL[t][0]+'×'+counts[t]).join(' ');

@@ -881,6 +881,16 @@ Bölge kuyruğu ve süre denetimi korundu. WebGL, sırası gelmeyen bölgedeki h
 - `feedback.test.cjs` içindeki yeni test eski sürümde hatayı yakaladı. Chromium CPU ve WebGL, WebKit, kazma, darbe, hareket, doku, su, ışık, ses, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti. Standart ve geniş test çıktıları aynı kaldı. 6.000 başlangıçta ortak ilk hedef yoktu. Tekrarlar hariç 1.040/1.040 bot puan aldı. Standart seride harita toplamları 3152, 3342, 2769, 3010 ve 2561 puan, ilk puan medyanları 10,08–13,30 saniyeydi.
 - **Durum** V2'nin 13 aşaması tamamlandı. Ses çağrıları ölçüldü. Fiziksel telefonda duyulan ses, FPS, pil ve hücresel ağ doğrulanmadı. Sırada zincirin iki halkası ayrı paketlerde geldiğinde kazma ve sandık bildirimlerinin okunabilirliğini kontrol et. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Ayrı paketlerde gelen zincir patlamaları
+
+`bb59188` sürümünde ikinci patlama 220 ms sonra gelince ilk mesaj kayboluyordu. İstemci artık aynı 450 ms içinde gruplanan puanlarla birlikte kazma yükseltmesini ve sandıklardan eklenen toplam dinamiti de saklıyor. Bir sandığın kazancı bilinmiyorsa güncel stoku gösteriyor. İkinci mesajda iki bilgi 3,6 saniye için birlikte gösteriliyor. Önceki yükseltmenin sesi tekrarlanmıyor. Puanlama, envanter ve sunucu değişmedi.
+
+- Beş haritada 20'şer aynı tohumla (194814 + k × 17891231) her zincir iki sırada da çalıştırıldı. Sunucu zamanlayıcıları denetimli saatle ilerletildi. İkinci paketten sonra iki bilginin de görünmesi 0/200 → 200/200 oldu. İki sürümde de 200/200 puan farkı doğruydu. Her sıra için harita toplamları 392, 438, 483, 528 ve 368 puandı. Ses çağrıları iki sırada toplam 600 kaldı.
+- Aynı paketler mobil Chromium ve WebKit emülasyonunda yedi ekran boyutunda tekrarlandı. İki bilginin birlikte göründüğü örnek sayısı tarayıcı başına 0/1.400 → 1.400/1.400 oldu. Yatay taşma, puan etiketiyle örtüşme ve yinelenen pakette yeni bildirim görülmedi. İki oyunculu yerel odada gerçek zamanlı ayrı paketlerde beş haritada da skorlar eşleşti. Kazançlar 21, 17, 21, 17 ve 7 puandı.
+- `feedback.test.cjs` eski sürümde kaybolan mesajı yakaladı. İki sıra, eksik geçmiş, rakip sandığı, üçüncü kazanç ve 451 ms sonra yeni grup testleri geçti. Chromium CPU ve WebGL, WebKit, kazma, hareket, doku, su, ışık, ses, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti.
+- Standart ve geniş kazma testlerinin çıktıları değişmedi. 6.000 başlangıçta ortak ilk hedef yoktu. Tekrarlar hariç 1.040/1.040 bot puan aldı. Standart seride harita toplamları 3152, 3342, 2769, 3010 ve 2561 puan, ilk puan medyanları 10,08–13,30 saniyeydi.
+- **Durum** V2'nin 13 aşaması tamamlandı. Fiziksel telefonda ses, titreşim, FPS, pil ve hücresel ağ doğrulanmadı. Sırada son 30 saniye uyarısıyla aynı anda gelen kazı bildirimlerini kontrol et. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.
