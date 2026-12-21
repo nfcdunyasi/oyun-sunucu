@@ -133,10 +133,13 @@ async function run(){
           s.view={...s.view,me:0};
           s.R=[{on:true,c:0}];s.time=0;s.eyeY=null;s.landK=0;s.digT=0;
           s.stepRemote(0);
-          for(const distance of [1.8,2.5,4,5.2]){
-            s.cam.cur=distance;s.stepCam(0);s.hit=s.ray();
+          const checkCenter=()=>{
+            s.stepCam(0);s.hit=s.ray();
+            const flags=s.me.f;
+            s.me.f=0;
             s.R[0].on=false;
             const clear=center();
+            s.me.f=flags;
             s.R[0].on=true;
             const visible=center();
             let covered=0;
@@ -145,6 +148,27 @@ async function run(){
               if([0,1,2].some(k=>clear[i+k]!==visible[i+k]))covered++;
             }
             occlusion.push([s.hit?.b,covered]);
+          };
+          for(const distance of [1.8,2.5,4,5.2]){
+            s.cam.cur=distance;
+            checkCenter();
+          }
+          // A block directly below the miner or overhead must remain
+          // visible even when the camera has room to pull back.
+          s.wb.fill(0);
+          s.me={x:4.5,y:9,z:6.5,f:2,ground:true,ph:0,walk:false};
+          s.stepRemote(0);s.eyeY=null;
+          for(const direction of [-1,1]){
+            const gem=index(direction<0?8:12,6);
+            s.wb[gem]=8;s.markDirty(gem);
+            while(s.dirty.size)s.flushMesh();
+            s.cam.pitch=direction*1.569;
+            for(const yaw of [0,Math.PI/4]){
+              s.cam.yaw=yaw;
+              s.cam.cur=null;
+              checkCenter();
+            }
+            s.wb[gem]=0;
           }
           s.remeshAll();
         }
@@ -276,7 +300,7 @@ async function run(){
       assert.notDeepEqual(result.boundary[0].first,result.boundary[1].first);
       for(const [target,covered] of result.occlusion){
         assert.equal(target,8);
-        assert(covered<10,'swimmer obscures the reticle');
+        assert(covered<10,'local player obscures the reticle');
       }
       for(const {above,peak} of result.waterline){
         assert(above<3,'no underwater tint above the crest');

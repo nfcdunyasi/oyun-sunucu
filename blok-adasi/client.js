@@ -1259,6 +1259,17 @@ function magLight(wb) {
   }
   return L;
 }
+// Ekranın tek bir kenarının dışında kalan bölgeyi atla. Yaprakların
+// salınımı ve dalgalar için kutunun her yüzünde 0,2 blok pay bırak.
+function offscreenChunk(m,x,z) {
+  for(let axis=0;axis<2;axis++)for(let sign=-1;sign<=1;sign+=2) {
+    const a=m[3]+sign*m[axis], b=m[7]+sign*m[axis+4], c=m[11]+sign*m[axis+8];
+    const center=a*x+b*H/2+c*z+m[15]+sign*m[axis+12];
+    const extent=(Math.abs(a)+Math.abs(c))*(CH/2+.2)+Math.abs(b)*(H/2+.2);
+    if(center+extent<0)return true;
+  }
+  return false;
+}
 function meshChunk(wb, cx, cz, map = 0) {
   return meshRegion(wb, map, cx * CH, cz * CH, CH, 0, H);
 }
@@ -3230,7 +3241,11 @@ class Game {
       c.cur = c.cur == null ? best : best < c.cur ? best : damp(c.cur, best, 5, dt);
       const s = c.cur;
       // dar yerde (tünel, kuyu) kamera omuzda sıkışmasın: kendiliğinden göz hizasına geçer
-      const back=s*clamp((s-1.1)/.6,0,1), k=offset(back);
+      // Dik bakışta gövde nişanı kapatmasın. Duvarın yumuşatılmış
+      // mesafesini koru ki parmak durunca kamera hedefi kaydırmasın.
+      const tilt=clamp((1.25-Math.abs(c.pitch))/.6,0,1);
+      const back=Math.min(s*clamp((s-1.1)/.6,0,1),want*tilt*tilt*(3-2*tilt));
+      const k=offset(back);
       c.ex=eye[0]-d[0]*back+rx*k;
       c.ey=eye[1]-d[1]*back+lift*k;
       c.ez=eye[2]-d[2]*back+rz*k;
@@ -3587,7 +3602,7 @@ class Game {
   }
   drawChar(X, r, i, isMe, casting=false) {
     const submit = casting ? shadowCast : drawMesh;
-    if (!r || !r.on || (!casting && isMe && (this.cam.fp || (this.cam.cur || 9) < 1.75))) return;
+    if (!r || !r.on) return;
     if (!isMe && Math.hypot(r.x - this.cam.ex, r.y + 1.2 - this.cam.ey, r.z - this.cam.ez) < 1.1) return;
     const ch = this.char(r.c);
     const mt = this.mats, base = mt.a, tmp = mt.b, out = mt.c;
@@ -3736,7 +3751,13 @@ class Game {
     M.set(mt.a,drift,0,0);
     drawMesh(X, this.clouds, mt.a, E.cloudT, 1, 1);
     const v = this.view;
-    if (!menu) this.R.forEach((r, i) => this.drawChar(X, r, i, v && i === v.me));
+    // Yakın kamerada kendi gövdemiz yerine eldeki aleti çiz. Gölge ve
+    // diğer oyuncular bu geçişten etkilenmez.
+    const closeView = c.fp || c.back < 1.75;
+    if (!menu) this.R.forEach((r, i) => {
+      const isMe = i === v.me;
+      if (!isMe || !closeView) this.drawChar(X, r, i, isMe);
+    });
     // bloklar
     const P = X.vox, u = P.u;
     gl.useProgram(P.p);
@@ -3780,6 +3801,7 @@ class Game {
       if (!ch) continue;
       const x=ch.x-c.ex, z=ch.z-c.ez;
       if (!menu && (x*x+z*z>far || (len>.92 && (x*dx+z*dz)<-CH-14))) continue;
+      if (!menu && len<.8 && offscreenChunk(mt.VP,ch.x,ch.z)) continue;
       visible.push(ch);
       voxDraw(X,ch.op);
     }
@@ -3839,7 +3861,7 @@ class Game {
     // eldeki blok (üçüncü kişide sağ elde; birinci kişide ekranın sağ altında)
     const me = this.me, hold = this.slotT(this.sel);
     const holdOk = me && v && !menu && (this.inv || {})[hold] > 0 && !(me.f & 2);
-    if (holdOk && !c.fp) {
+    if (holdOk && !closeView) {
       const sw = performance.now() - me.placeT < 300 ? -1.1 : -Math.sin(me.ph * 2) * 0.55 * (me.walk ? 1 : 0);
       M.set(mt.a, me.x, me.y, me.z, this.cam.yaw);
       M.set(mt.b, 0.37, 1.32, 0, 0, sw, 0.06);
@@ -3898,7 +3920,7 @@ class Game {
     gl.disable(gl.BLEND);
     gl.uniform1f(u.uWater,0);
     // birinci kişide el + blok (ayrı yakın izdüşüm)
-    if (c.fp && me && v && !menu) {
+    if (closeView && me && v && !menu) {
       shadowSet(X,false);
       gl.clear(gl.DEPTH_BUFFER_BIT);
       M.persp(mt.P, 1.0, asp, 0.02, 10);

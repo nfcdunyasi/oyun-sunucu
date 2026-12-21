@@ -344,6 +344,26 @@ async function run(){
         }
         return [near<1,far>5,stable,digs.length,digs[0]?.i===diamond];
       });
+      // Rotate beside a wall while digging straight through the floor.
+      // Losing the ore for even one frame restarts the 1.5 s diamond dig.
+      const vertical=[30,60,120].map(hz=>{
+        const diamond=9*4096+5*64+5;
+        const {g,digs}=setup(diamond);
+        delete g.stepCam;
+        Object.assign(g,{eyeY:null,landK:0,digI:-1,digT:0,me:{x:5.5,y:10,z:5.5,ground:true,ph:0},
+          cam:{fp:false,dist:5.2,pitch:-1.3,yaw:0}});
+        g.wb.fill(3,9*4096,10*4096);
+        g.wb[diamond]=8;
+        for(let y=10;y<19;y++)for(let z=3;z<=7;z++)g.wb[y*4096+z*64+4]=3;
+        for(let n=1;n<=1.5*hz;n++){
+          g.cam.yaw=3*Math.PI/4-1.5*n/hz;
+          g.lastT+=1000/hz;
+          g.stepCam(1/hz);
+          g.stepTarget(1/hz);
+          if(digs.length)return [n/hz,digs[0].i===diamond,g.cam.fp];
+        }
+        return null;
+      });
       const races=[0,1].map(winner=>{
         const diamond=front,iron=front+3;
         const {g,el,view,players,frame}=setup(iron);
@@ -468,7 +488,7 @@ async function run(){
       returning.frame(1016);
       standing.push(panel.posB.textContent,panel.lb.querySelector('.gap')?.textContent,
         [...panel.lb.querySelectorAll('span')].map(e=>e.textContent));
-      return {redraw,flooded,drained,shoulder,races,board,standing,rollback:{exposed,restored,clean},chains,interrupted,resumed,paused};
+      return {redraw,flooded,drained,shoulder,vertical,races,board,standing,rollback:{exposed,restored,clean},chains,interrupted,resumed,paused};
     });
     if(renderer){
       for(const [i,r] of feedback.redraw.entries()){
@@ -483,6 +503,7 @@ async function run(){
     assert.deepEqual(feedback.flooded,[10,true,true,8,true,'Elmas  +12 puan',0]);
     assert.deepEqual(feedback.drained,[false,8,true,1]);
     for(const aim of feedback.shoulder)assert.deepEqual(aim,[true,true,true,1,true]);
+    for(const dig of feedback.vertical)assert.deepEqual(dig,[1.5,true,false]);
     assert.deepEqual(feedback.board,[['A','B'],['B','A'],'A']);
     assert.deepEqual(feedback.standing,['P0','4','Fark · 56',['P5','P4','P3','P2']]);
     assert.deepEqual(feedback.rollback,{exposed:true,restored:true,clean:true});
