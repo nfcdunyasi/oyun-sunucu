@@ -375,6 +375,7 @@ const W = BA_W, D = BA_D, H = BA_H, SEA = BA_SEA, TAU = Math.PI * 2;
 const CH = 8, NCX = W / CH, NCZ = D / CH;
 const hitChunk = h => h ? Math.floor(h.z / CH) * NCX + Math.floor(h.x / CH) : -1;
 const REACH = 6.3;
+const AIM_TRANSMISSION = .53; // Nişandaki bloktan suyun arkasında kalacak en az renk payı.
 const fuseBright = progress => Math.sin(progress * progress * 60) > 0;
 const HARD = { 1: 0.5, 2: 0.45, 3: 0.9, 4: 0.4, 5: 0.75, 6: 0.15, 7: 1.15, 8: 1.5, 11: 0.05, 12: 0.05, 13: 0.05, 14: 0.6, 15: 1.0, 16: 0.7, 17: 0.9, 18: 1.05, 19: 1.3, 34: 0.3, 35: 0.5, 36: 0.75, 37: 0.35, 39: 2.4, 40: 1.05 };
 const NAME = { 1: 'Çimen', 2: 'Toprak', 3: 'Taş', 4: 'Kum', 5: 'Kütük', 6: 'Yaprak', 7: 'Altın', 8: 'Elmas', 17: 'Kömür', 18: 'Demir', 19: 'Zümrüt', 33: 'Dinamit', 14: 'Sandık', 15: 'Tuğla', 16: 'Tahta', 34: 'Kar', 35: 'Buz', 36: 'Kumtaşı', 37: 'Kaktüs', 38: 'Magma 🔥', 39: 'Obsidyen', 40: 'Bazalt' };
@@ -1124,7 +1125,7 @@ void main(){
   vec3 c=tex.rgb*uTint*max(lit,vec3(vLight.y));
   vec3 ray=normalize(vP-uCam);
   float alpha=tex.a*uAlpha;
-  if(uWater>.5){
+  if(uWater>0.){
     vec2 p=vP.xz;
     float a=sin(dot(p,vec2(1.42,.58))+uTime*1.6);
     float b=cos(dot(p,vec2(-.57,1.13))+uTime*1.92);
@@ -1147,10 +1148,10 @@ void main(){
     c=mix(c,vec3(.85,1.,.99),foam*.8);
     alpha*=.57+.42*depth+.37*fr+foam+sparkle;
     // Keep the block and its cracks visible through foam at the reticle.
-    if(uWater>1.5){
+    if(uWater<1.){
       float aim=smoothstep(.94,.985,dot(ray,uAim));
       c=mix(c,body*daylight,.65*aim);
-      alpha=min(alpha,1.-.53*aim);
+      alpha=min(alpha,1.-uWater*aim);
     }
   }else if(uDetail>.5){
     float facing=max(dot(ray,uSun),0.);
@@ -1869,7 +1870,7 @@ class Game {
         const sx=a>0?1:-1, sz=d>0?1:-1, ix=1/Math.max(1e-6,Math.abs(a)), iz=1/Math.max(1e-6,Math.abs(d));
         let x=Math.floor(c.ex), y=Math.floor(c.ey), z=Math.floor(c.ez);
         let tx=(sx>0?x+1-c.ex:c.ex-x)*ix, ty=(sy>0?y+1-c.ey:c.ey-y)*iy, tz=(sz>0?z+1-c.ez:c.ez-z)*iz;
-        let t=0, face=2, water=Infinity, red=skyR, green=skyG, blue=skyB;
+        let t=0, face=2, water=Infinity, target=false, red=skyR, green=skyG, blue=skyB;
         while (t<max) {
           if (y<0 || (y>=H && sy>0)) break;
           const block = x>=0 && z>=0 && x<W && z<D && y<H ? this.wb[I(x,y,z)] : y<=SEA ? 10 : 0;
@@ -1889,7 +1890,7 @@ class Game {
                 if (n && rows[n-2]===j && rows[n-3]+rows[n-1]===l) rows[n-1]++;
                 else rows.push(l,j,1);
               }
-              const target=hit && hit.x===x && hit.y===y && hit.z===z;
+              target=hit && hit.x===x && hit.y===y && hit.z===z;
               const edge=target && (U===0||U===15||V===0||V===15);
               let light = edge ? 1.8 : FACES[face].k * (block===38 ? 1.6 : 1);
               if (!edge && t<contactRange && block!==38 && isCube(block)) {
@@ -1933,7 +1934,8 @@ class Game {
           else { t=tz; tz+=iz; z+=sz; face=sz>0?5:4; }
         }
         if (water<t) {
-          const q = Math.min(0.9,0.38+(t-water)*0.09);
+          // CPU suyu tek geçişte karıştırır. Aradaki boşluk hedefi örtmesin.
+          const q = Math.min(target ? 1-AIM_TRANSMISSION : .9, .38+(t-water)*.09);
           const depth=Math.min(1,.16+(t-water)*.12), a=env.shallow, b=env.deep;
           red=lerp(red,255*lerp(a[0],b[0],depth),q);
           green=lerp(green,255*lerp(a[1],b[1],depth),q);
@@ -3234,11 +3236,19 @@ class Game {
     // üçüncü kişide kamera ile karakter arasındaki blokları (ot, yaprak) hedefleme
     const minT = this.cam.fp ? 0 : Math.max(0, (this.cam.cur || 0) - 0.9);
     const placements=this.digPlacements?.size ? this.digPlacements : null;
-    let through, openedAt, throughWater=false;
+    let through, openedAt, throughWater=false, previous=0, waterFaces=0;
     while (t < maxT) {
       const b = this.blk(x, y, z);
-      if (b === 10) throughWater=true;
-      else if (b && t >= minT) return { x, y, z, n, t, b, through, openedAt, throughWater };
+      // meshRegion suyun altını ve katı bloklara bitişik yüzlerini çizmez.
+      // Kameranın içinde olduğu suya giriş yüzeyi de yoktur.
+      if (b === 10) {
+        throughWater=true;
+        if (t>0 && previous!==10 && !hides(previous) && n[1]!==-1) waterFaces++;
+      } else {
+        if (previous===10 && !hides(b) && n[1]!==1) waterFaces++;
+        if (b && t >= minT) return { x, y, z, n, t, b, through, openedAt, throughWater, waterFaces };
+      }
+      previous=b;
       // Yalnız nişan hattında, hedefin önünde kalan değişiklikler kazıyı etkiler.
       if ((this.pend.size || placements) && t>=minT && x>=0 && x<W && z>=0 && z<D && y>=0 && y<H) {
         const j=I(x,y,z);
@@ -3848,8 +3858,9 @@ class Game {
     gl.activeTexture(gl.TEXTURE0);
     gl.uniform1i(u.uCloudMask,2);
     gl.uniform4f(u.uCloud,E.cloud[0],E.cloud[1],E.cloud[2],drift);
-    // 1 normal su, 2 nişan ile erişilebilir blok arasında su var.
-    gl.uniform1f(u.uWater,h?.throughWater ? 2 : 1);
+    // 0 kara, 1 normal su. N yüzeyin geçirgenlikleri çarpılarak hedef payını versin.
+    const transmission=h?.throughWater ? AIM_TRANSMISSION ** (1/Math.max(1,h.waterFaces)) : 1;
+    gl.uniform1f(u.uWater,transmission);
     voxDraw(X, this.sea);
     for (const ch of visible) voxDraw(X, ch.wa);
     gl.depthMask(true);

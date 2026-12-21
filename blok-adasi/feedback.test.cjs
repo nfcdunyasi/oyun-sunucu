@@ -267,6 +267,21 @@ for(const offset of [-64,1,64])for(const opened of [0,10])for(const queued of [f
   assert.deepEqual(sent,['dig']);
 }
 console.log('PASS obstructions between frames, queued frame and transparent transitions');
+// The water mesh has a top and sides but no bottom. Count only crossed
+// surfaces, including an exit when the camera itself starts under water.
+for(const direction of [-1,1]){
+  const {g}=fixture(),start=(7*64+4)*64+4,step=direction*4096;
+  delete g.ray;delete g.blk;
+  g.cam={fp:true,ex:4.5,ey:7.5,ez:4.5,yaw:0,pitch:direction*Math.PI/2};
+  g.wb[start+step*5]=8;
+  for(const [water,down,up] of [[[],0,0],[[0],0,1],[[4],1,0],[[1,2,3],1,1],[[1,3],2,2]]){
+    for(let k=0;k<5;k++)g.wb[start+k*step]=water.includes(k)?10:0;
+    const hit=g.ray();
+    assert.equal(hit.b,8);
+    assert.equal(hit.throughWater,water.length>0);
+    assert.equal(hit.waterFaces,direction<0?down:up);
+  }
+}
 // Edits can interrupt a partially mined ore while the button is up. Compare
 // the next stroke with and without a rendered frame during the obstruction.
 for(const mode of ['replace','queued','blocked','paused','drawn','waiting','beside','behind'])

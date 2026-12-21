@@ -23,41 +23,48 @@ async function run(){
       // Only one chunk fits in a slow frame. Removing or replacing the
       // block at z=7 must not show sky through the gold at z=8.
       const boundary=[],flooded=[];
-      if(gl){
+      {
         const s=Object.assign(Object.create(g),{prepared:true,level:1,map:0,dark:.6,
           wb:g.wb.slice(),dirty:new Set(),chunks:[],cam:{...g.cam,yaw:0,pitch:0}});
-        const front=index(18,7);
-        s.wb[front]=8;s.wb[front+64]=7;
-        s.markDirty(front);
-        while(s.dirty.size)s.flushMesh();
-        s.hit=s.ray();
         const center=()=>{
+          if(!gl){
+            s.drawCPU();
+            const {width,height}=s.image;
+            return s.cpu.getImageData((width>>1)-8,(height>>1)-8,16,16).data;
+          }
           s.draw();
           const pixels=new Uint8Array(16*16*4);
           gl.readPixels((gl.drawingBufferWidth>>1)-8,(gl.drawingBufferHeight>>1)-8,16,16,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
           return pixels;
         };
-        const sample=()=>{
-          const pixels=center();
-          return [0,1,2].map(c=>Math.round(pixels.reduce((sum,v,i)=>sum+(i%4===c?v:0),0)/256));
-        };
-        for(const t of [0,21,0]){
-          const prior=s.hit;
-          s.wb[front]=t;s.markDirty(front);
+        if(gl){
+          const front=index(18,7);
+          s.wb[front]=8;s.wb[front+64]=7;
+          s.markDirty(front);
+          while(s.dirty.size)s.flushMesh();
           s.hit=s.ray();
-          s.flushMesh(1,prior);
-          const first=sample(),pending=s.dirty.size;
-          s.flushMesh(1);
-          boundary.push({first,pending,settled:sample()});
+          const sample=()=>{
+            const pixels=center();
+            return [0,1,2].map(c=>Math.round(pixels.reduce((sum,v,i)=>sum+(i%4===c?v:0),0)/256));
+          };
+          for(const t of [0,21,0]){
+            const prior=s.hit;
+            s.wb[front]=t;s.markDirty(front);
+            s.hit=s.ray();
+            s.flushMesh(1,prior);
+            const first=sample(),pending=s.dirty.size;
+            s.flushMesh(1);
+            boundary.push({first,pending,settled:sample()});
+          }
+          s.remeshAll();
         }
-        s.remeshAll();
         // A single water cell next to stone can generate fully opaque foam.
         // Compare the same pixels with stone, a diamond and a cracked diamond.
         s.dirty.clear();s.wb.fill(0);
         s.me={x:4.5,y:9,z:3.5};
         Object.assign(s.cam,{ey:10.5,ty:10.5,ez:3.5,tz:7.5});
         const hole=index(10,6),ore=hole+64;
-        for(let z=2;z<=7;z++)for(const d of [1,-1,4096,-4096])s.wb[index(10,z)+d]=3;
+        for(let z=1;z<=7;z++)for(const d of [1,-1,4096,-4096])s.wb[index(10,z)+d]=3;
         s.wb[hole+1]=10;
         const distance=(a,b)=>Math.sqrt(a.reduce((sum,v,i)=>sum+(v-b[i])**2,0)/(a.length*.75));
         const contrast=water=>{
@@ -70,7 +77,15 @@ async function run(){
           return [distance(stone,diamond),distance(diamond,center())];
         };
         for(s.time of [0,3,4,8])flooded.push({dry:contrast(0),wet:contrast(10)});
-        s.remeshAll();
+        // Look across separated water columns, starting in air and then underwater.
+        s.me.z=s.cam.ez=1.5;
+        const dry=contrast(0);
+        for(const columns of [[2],[2,4,6],[1,3,5],[1,2,3,4,5,6]]){
+          for(let z=1;z<6;z++)s.wb[index(10,z)]=columns.includes(z)?10:0;
+          const wet=contrast(columns.includes(6)?10:0);
+          flooded.push({dry,wet,columns,faces:s.hit.waterFaces});
+        }
+        if(gl)s.remeshAll();
       }
       const clips=[],tones=[],canopy=[];
       function render(type,covered,distance=4.5,side){
@@ -197,10 +212,14 @@ async function run(){
         assert.deepEqual(first,settled,'target face visible before the adjacent chunk rebuild');
       }
       assert.notDeepEqual(result.boundary[0].first,result.boundary[1].first);
-      for(const {dry,wet} of result.flooded){
-        assert(dry.every(v=>v>0));
-        assert(wet.every((v,i)=>v>=dry[i]*.45 && v<dry[i]*.8),'water preserves both ore and crack contrast');
-      }
+    }
+    assert.deepEqual(result.flooded.slice(-4).map(r=>r.faces),[2,5,5,0]);
+    for(const {dry,wet,columns} of result.flooded){
+      assert(dry.every(v=>v>0));
+      // The underwater camera also applies fog and a blue tint in WebGL.
+      const floor=!cpu && columns?.includes(1) ? .32 : .45;
+      assert(wet.every((v,i)=>v>=dry[i]*floor && v<dry[i]*.8),
+        'water preserves both ore and crack contrast at z='+(columns||6));
     }
     const [grove,palm,pine,ash,tropical]=result.canopy;
     assert(palm[0]>grove[0]+15 && pine[2]>grove[2]+15);
