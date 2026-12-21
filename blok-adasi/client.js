@@ -2493,7 +2493,8 @@ class Game {
     if (this.wb[i]===t) return;
     // Sunucu bloğu değiştirdiğinde veya tahmin geri alındığında
     // önceki yüzeyde geçen süreyi yeni hedefe yazma.
-    if (this.digging || this.mouseDig) {
+    // Tuş bırakıldığında da kalan ilerlemeyi kesen düzenlemeleri izle.
+    if (this.digging || this.mouseDig || this.digPausedAt!=null) {
       const h=this.hit;
       if (h && i===I(h.x,h.y,h.z)) this.digStart=performance.now();
       // İki kare arasında araya girip kaldırılan bloğun son açılma anını da tut.
@@ -3283,8 +3284,10 @@ class Game {
   }
   beginDig(e,mouse=false) {
     if (!this.digging && !this.mouseDig) {
-      this.digStart=this.digInputTime(e);
-      if (this.digPausedAt!=null) this.decayDig(this.digStart,0);
+      const pressedAt=this.digInputTime(e);
+      if (this.digPausedAt!=null) this.decayDig(pressedAt,0);
+      // Kuyrukta bekleyen basış, yeni hedefin gelişinden önceye uzanmasın.
+      this.digStart=Math.max(pressedAt,this.digStart ?? 0);
       this.digPausedAt=null;
     }
     if (mouse) this.mouseDig=true;
@@ -3324,13 +3327,15 @@ class Game {
       const placedAt=this.digPlacements.get(i);
       // Aradaki kare çizilmese de kapalı geçitten kazı ilerlemesi taşıma.
       if (h?.openedAt!=null) this.digT=0;
-      if (want && (placedAt!=null || h.openedAt!=null))
+      // Yeniden basış, bu kareden sonra işlenirse de açılma anını koru.
+      if (h && (placedAt!=null || h.openedAt!=null))
         this.digStart=Math.max(this.digStart ?? 0,placedAt ?? 0,h.openedAt ?? 0);
       this.digPlacements.clear();
     }
     if (!want) {
       if (h && i===this.digI) this.decayDig(this.lastT,dt);
       else this.digT=0;
+      if (!this.digT) this.digPausedAt=null;
       this.stroke=0;
       this.el.x.style.setProperty('--dig','0deg');
       return;

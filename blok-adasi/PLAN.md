@@ -681,6 +681,16 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - `mobile.test.cjs` düğmeden dışarı kayma, aynı karede yeniden basma ve eski parmağın geç bırakılmasını denetliyor. Chromium CPU ve WebGL, WebKit, hareket, kazma, doku, su, ses, ışık, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti. Standart ve geniş seride 22 ölçüm satırı değişmedi. 6.000 başlangıçta ortak hedef yoktu. Aynı seriyi bir kez sayınca 1.040/1.040 bot puan aldı. 80'er botun harita toplamları 3.152, 3.342, 2.769, 3.010 ve 2.561 puan, ilk puan medyanları 10,08–13,30 saniyeydi.
 - **Durum** V2 tamamlandı. Fiziksel telefon, pil ve hücresel ağ doğrulanmadı. Sırada kısa kazı arası sırasında rakip hedefi kırıp aynı hücreye blok yerleştirdiğinde eski ilerlemenin yeni bloğa taşınmadığını kontrol et. Yalnız doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Kazı arasındaki rakip hamleleri
+
+`fb39431` sürümünde rakip aynı hücredeki cevheri kırıp yerine blok koyunca eski ilerleme sıfırlanıyordu. Ancak gecikmiş basış yeni blok gelmeden önceki süreyi sayabiliyordu. Rakip kazı arası sırasında nişan hattını kapatıp açtığında da kapalı hâl ekrana çizilmezse elmasın önceki ilerlemesi korunabiliyordu.
+
+- İstemci artık kazı ilerlemesi tamamen silinene kadar rakibin blok değişikliklerini izliyor. Kazıya dönüşte yeniden basış ile hedefin erişilebilir olduğu andan hangisi daha geçse onu esas alıyor. Yandaki ve arkadaki bloklar ilerlemeyi kesmiyor. Mevcut nişan ışını kullanılıyor. Sunucu, puanlar ve kazma hızları değişmedi.
+- `feedback.test.cjs` içinde beş cevher, üç kazma seviyesi, dokunma ve fare, 10–144 Hz arasında yedi hız ve sekiz olay sırası denendi. Aynı 1.680 örnekte yanlış ilerleme 840'tan, erken kırma isteği 670'ten sıfıra indi. Geç istek veya yanlış hedef yoktu. `mobile.test.cjs` eski sürümde güncellemeden önce zaman damgası alan karede elmasta %79,33, yeni blokta %5,83 ilerleme ölçtü. Artık ikisi de %0.
+- Yerel iki oyunculu karşılaştırmada beş harita, harita başına 20 tohum (194814 + k × 17891231), 20/30/60/120 Hz ve iki paket düzeni kullanıldı. Elmas %80 kazıldığında oyuncu 40 ms ara verdi. Rakip 5. ms'de yolu kapattı ve 90. ms'de açtı. İlk kare açılıştan 1 ms sonra çizildi. İki düzenleme ayrı gelirse erken istek 400/400'den 0/400'e indi. Aynı paketteki 400 deneme de geçti. Açılıştan kırma isteğine kadar geçen süre her iki durumda da 1.501 ms oldu. Sunucu her iki sürümde de harita başına 160 elmasa 1.920 puan verdi.
+- Chromium CPU ve WebGL, WebKit, hareket, kazma, doku, su, ses, ışık, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti. Standart ve geniş seride 22 ölçüm satırı aynı kaldı. 6.000 başlangıçta ortak hedef yoktu. Tekrarlanan seriyi bir kez sayınca 1.040/1.040 bot puan aldı.
+- **Durum** V2 tamamlandı. Paket sırası ve kare süreleri yerel olarak simüle edildi. Fiziksel telefon, pil tüketimi ve hücresel ağ doğrulanmadı. Sırada kısa kazı arası sırasında kamera aynı kare içinde başka bir madene dönüp geri geldiğinde hedef ve ilerleme tutarlılığını kontrol et. Yalnız doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

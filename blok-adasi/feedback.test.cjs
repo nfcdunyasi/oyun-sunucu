@@ -249,6 +249,70 @@ for(const offset of [-64,1,64])for(const opened of [0,10])for(const queued of [f
   assert.deepEqual(sent,['dig']);
 }
 console.log('PASS obstructions between frames, queued frame and transparent transitions');
+// Edits can interrupt a partially mined ore while the button is up. Compare
+// the next stroke with and without a rendered frame during the obstruction.
+for(const mode of ['replace','queued','blocked','paused','drawn','waiting','beside','behind'])
+for(const b of [8,7,17,18,19])for(const tool of [0,1,2])
+for(const hz of [10,20,30,60,90,120,144])for(const mouse of [false,true]){
+  const {g,sent}=fixture(tool),ore=(18*64+8)*64+5;
+  const replace=mode==='replace'||mode==='queued';
+  const unrelated=mode==='beside'||mode==='behind';
+  const cell=ore+(mode==='beside'?1:mode==='behind'?64:-64);
+  delete g.ray;delete g.blk;delete g.reachOk;
+  Object.assign(g,{applied:0,evFirstEdits:true,me:{x:5.5,y:17,z:5.5},
+    cam:{fp:true,ex:5.5,ey:18.5,ez:5.5,yaw:0,pitch:0},digI:-1,digT:0,
+    digging:!mouse,mouseDig:mouse});
+  g.wb[ore]=b;
+  const dt=1000/hz,base=now;
+  const frame=f=>{
+    const t=base+f*dt,elapsed=t-g.lastT;
+    g.lastT=t;
+    now=Math.max(now,t);
+    g.stepTarget(elapsed/1000);
+  };
+  g.lastT=base-dt;
+  frame(0);
+  g.digT=.8;
+  g.endDig({timeStamp:base},mouse);
+  now=base+.25*dt;
+  g.applyEdits({e0:0,es:replace?[ore,0]:[cell,21]});
+  const press=(mode==='replace'||mode==='paused') ? .9 : .5;
+  const delayed=mode==='queued'||mode==='waiting';
+  const down=()=>g.beginDig({timeStamp:base+press*dt},mouse);
+  now=base+.5*dt;
+  if(press===.5 && !delayed)down();
+  if(mode==='drawn')frame(.6);
+  now=base+.75*dt;
+  g.applyEdits({e0:1,es:replace?[ore,21]:[cell,0]});
+  if(mode==='waiting')frame(.6); // Queued before reopening, runs after the update.
+  now=base+.9*dt;
+  if(press===.9 || delayed)down();
+  frame(1);
+  const cost=(replace?600:1000*Miner.hardness[b])/(1+.4*tool);
+  const kept=unrelated ? .8-press*dt*.003 : 0;
+  const start=unrelated ? press : Math.max(press,.75);
+  const label=`${mode}, ore ${b}, tool ${tool}, ${hz} Hz, mouse ${mouse}`;
+  assert(Math.abs(g.digT-kept-(1-start)*dt/cost)<1e-8,label);
+  const end=Math.ceil(start+(1-kept)*cost/dt-1e-8);
+  for(let n=2;n<end;n++)frame(n);
+  assert.deepEqual(sent,[],label);
+  frame(end);
+  assert.deepEqual(sent,['dig'],label);
+  assert.equal(g.wb[ore],0,label);
+}
+// Once the crack has faded, unrelated edits need no tracking.
+{
+  const {g}=fixture();
+  g.lastT=now;
+  g.stepTarget(.09);
+  g.endDig({timeStamp:now});
+  g.lastT=now+=50;
+  g.stepTarget(.05);
+  assert.equal(g.digT,0);
+  g.reconcileBlock(4097,21);
+  assert(!g.digPlacements?.size);
+}
+console.log('PASS paused dig, same-cell replacement, temporary barriers and queued presses');
 // Drag from coal to the adjacent diamond while the other finger holds dig.
 // Sample the actual look handler, including multiple moves within a frame.
 const swipe=Function('clamp','return function(L,e){const lookTouches=new Set([1]);'+

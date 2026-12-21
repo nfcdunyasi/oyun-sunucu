@@ -316,6 +316,23 @@ async function run(){
       const reopened=miner.digStart;
       gap.frame(reopened+1);
       const resumed=Math.abs(miner.digT-1/1500)<1e-9 && miner.hit?.b===8 && !gap.digs.length;
+      // A finger released before the obstruction. The next press was queued
+      // before the server update, even if its handler runs afterwards.
+      const paused=[];
+      for(const replace of [false,true]){
+        const {g,frame,digs}=setup(back);
+        g.wb[back]=8;
+        g.sites.delete(front);
+        const start=performance.now()-50;
+        g.lastT=start-50;
+        frame(start);
+        g.digT=.8;
+        g.endDig({timeStamp:start});
+        g.applyEdits({e0:0,es:replace?[back,0,back,21]:[front,21,front,0]});
+        g.beginDig({timeStamp:start+10});
+        frame(start+45);
+        paused.push([g.hit?.b,g.digT,digs.length]);
+      }
       // A zero-point dig can break a tie without a new ore event.
       const tied=setup(front);
       tied.g.digging=false;
@@ -343,13 +360,14 @@ async function run(){
       returning.frame(1016);
       standing.push(panel.posB.textContent,panel.lb.querySelector('.gap')?.textContent,
         [...panel.lb.querySelectorAll('span')].map(e=>e.textContent));
-      return {races,board,standing,rollback:{exposed,restored,clean},chains,interrupted,resumed};
+      return {races,board,standing,rollback:{exposed,restored,clean},chains,interrupted,resumed,paused};
     });
     assert.deepEqual(feedback.board,[['A','B'],['B','A'],'A']);
     assert.deepEqual(feedback.standing,['P0','4','Fark · 56',['P5','P4','P3','P2']]);
     assert.deepEqual(feedback.rollback,{exposed:true,restored:true,clean:true});
     for(const chain of feedback.chains)assert.deepEqual(chain,{path:true,recovered:true,hud:true});
     assert(feedback.interrupted && feedback.resumed,'reopening between frames restarts the diamond strike');
+    assert.deepEqual(feedback.paused,[[8,0,0],[21,0,0]],'queued press cannot predate an edit during a pause');
     console.log('PASS consecutive digs, timeout, rival replacement and compass');
     console.log('PASS unconfirmed dig restored before the next strike, label and compass');
     for(const result of feedback.races)assert.deepEqual(result,{switched:true,pending:true,score:true,confirmed:true});
