@@ -1153,6 +1153,8 @@ void main(){
       c=mix(c,body*daylight,.65*aim);
       alpha=min(alpha,1.-uWater*aim);
     }
+    // Fade the surface before the camera's near plane clips it.
+    alpha=min(alpha,1.)*smoothstep(.06,.32,dot(vP-uCam,uAim));
   }else if(uDetail>.5){
     float facing=max(dot(ray,uSun),0.);
     float shaft=pow(facing,6.)*(.62+.38*sin(ray.x*72.+ray.z*60.+.2*uTime));
@@ -3675,7 +3677,18 @@ class Game {
     M.mul(mt.VP, mt.P, mt.V);
     const E = ENV[this.map | 0] || ENV[0];
     const F = { VP: mt.VP, V: mt.V, fov: this.fov || 1, asp, shift: 0, cx: c.ex, cy: c.ey, cz: c.ez, sun: SUN, fog: E.fog, top: E.top, hor: E.hor, sunVis: SUN, lx: 0, ly: -200, lz: 0, lampC: [0, 0, 0] };
-    const under = this.blk(Math.floor(c.ex), Math.floor(c.ey), Math.floor(c.ez)) === 10;
+    const cx=Math.floor(c.ex), cy=Math.floor(c.ey), cz=Math.floor(c.ez);
+    const inWater=this.blk(cx,cy,cz)===10;
+    let under=inWater ? 1 : 0;
+    if (inWater && c.ey-cy>.77) {
+      // Su yüzeyi 0,88 yüksekliğinde, dalga payıyla 0,777–0,903 arasında.
+      // Dalga hareketi tüm ekranın rengini titreştirmesin.
+      const above=this.blk(cx,cy+1,cz);
+      if (above!==10 && !hides(above)) {
+        const t=clamp((.91-(c.ey-cy))/.14,0,1);
+        under=t*t*(3-2*t);
+      }
+    }
     const menu=this.view.phase==='ready';
     const range=menu ? 94 : this.opts.range;
     // Dünyanın ışık haritası menüde ve hareket durduğunda yeniden kullanılır.
@@ -3732,11 +3745,11 @@ class Game {
     gl.uniformMatrix4fv(u.uVP, false, mt.VP);
     gl.uniform3f(u.uCam, c.ex, c.ey, c.ez);
     gl.uniform1f(u.uTime, this.time);
-    const fogC = under ? [0.12, 0.3, 0.55] : FOGD;
-    gl.uniform3fv(u.uFog, fogC);
-    gl.uniform2f(u.uFogR, under ? 1 : lerp(range*.52,4,dk), under ? 14 : lerp(range,20,dk));
+    gl.uniform3f(u.uFog,lerp(FOGD[0],.12,under),lerp(FOGD[1],.3,under),lerp(FOGD[2],.55,under));
+    gl.uniform2f(u.uFogR,lerp(lerp(range*.52,4,dk),1,under),lerp(lerp(range,20,dk),14,under));
     { const lp = this.me || { x: c.ex, y: c.ey - 1.4, z: c.ez }; gl.uniform4f(u.uLamp, lp.x, lp.y + 1.5, lp.z, 0.35 + 0.48 * dk); }
-    gl.uniform3f(u.uLight, under ? 0.7 : E.light[0], under ? 0.85 : E.light[1], under ? 1.05 : E.light[2]);
+    const lr=lerp(E.light[0],.7,under), lg=lerp(E.light[1],.85,under), lb=lerp(E.light[2],1.05,under);
+    gl.uniform3f(u.uLight,lr,lg,lb);
     gl.uniform3f(u.uTint, 1, 1, 1);
     gl.uniform1f(u.uAlpha, 1);
     gl.uniform1f(u.uCut, 0.5);
@@ -3806,7 +3819,7 @@ class Game {
       gl.uniform3f(u.uTint, 1, 1, 1); gl.uniform1f(u.uAlpha, 1); gl.uniform1f(u.uCut, 0.5); gl.depthMask(true); gl.disable(gl.BLEND);
       this.booms = this.booms.filter((b) => this.time - b.t < 0.45);
     }
-    gl.uniform3f(u.uLight, under ? 0.7 : E.light[0], under ? 0.85 : E.light[1], under ? 1.05 : E.light[2]);
+    gl.uniform3f(u.uLight,lr,lg,lb);
     // eldeki blok (üçüncü kişide sağ elde; birinci kişide ekranın sağ altında)
     const me = this.me, hold = this.slotT(this.sel);
     const holdOk = me && v && !menu && (this.inv || {})[hold] > 0 && !(me.f & 2);
@@ -3852,14 +3865,16 @@ class Game {
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
     gl.uniform1f(u.uCut, 0);
-    gl.uniform1f(u.uAlpha, under ? 0.53 : 0.81);
+    gl.uniform1f(u.uAlpha,lerp(.81,.53,under));
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D,this.cloudTex);
     gl.activeTexture(gl.TEXTURE0);
     gl.uniform1i(u.uCloudMask,2);
     gl.uniform4f(u.uCloud,E.cloud[0],E.cloud[1],E.cloud[2],drift);
     // 0 kara, 1 normal su. N yüzeyin geçirgenlikleri çarpılarak hedef payını versin.
-    const transmission=h?.throughWater ? AIM_TRANSMISSION ** (1/Math.max(1,h.waterFaces)) : 1;
+    // Işın su hücresinin üst boşluğunda başlarsa aşağı bakarken ilk yüzeyi de görür.
+    const firstFace=inWater && c.ty<c.ey ? 1-under : 0;
+    const transmission=h?.throughWater ? AIM_TRANSMISSION ** (1/Math.max(1,h.waterFaces+firstFace)) : 1;
     gl.uniform1f(u.uWater,transmission);
     voxDraw(X, this.sea);
     for (const ch of visible) voxDraw(X, ch.wa);
@@ -3891,7 +3906,7 @@ class Game {
     }
     if (this.level>=3) {
       postFX(X,Wp,Hp,{bloom:this.level===4?.52:.37, th:.78,white:.42,sat:1.09,con:.14,vig:.36,
-        tint:under?[.54,.92,1.13]:[1.02,1,.98], tilt:menu && this.level===4 ? [.52,.24,.42] : null});
+        tint:[lerp(1.02,.54,under),lerp(1,.92,under),lerp(.98,1.13,under)], tilt:menu && this.level===4 ? [.52,.24,.42] : null});
     }
   }
   placeTags() {

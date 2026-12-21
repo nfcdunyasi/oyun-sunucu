@@ -22,7 +22,7 @@ async function run(){
       const index=(y,z)=>(y*64+z)*64+4;
       // Only one chunk fits in a slow frame. Removing or replacing the
       // block at z=7 must not show sky through the gold at z=8.
-      const boundary=[],flooded=[];
+      const boundary=[],flooded=[],waterline=[];
       {
         const s=Object.assign(Object.create(g),{prepared:true,level:1,map:0,dark:.6,
           wb:g.wb.slice(),dirty:new Set(),chunks:[],cam:{...g.cam,yaw:0,pitch:0}});
@@ -85,7 +85,43 @@ async function run(){
           const wet=contrast(columns.includes(6)?10:0);
           flooded.push({dry,wet,columns,faces:s.hit.waterFaces});
         }
-        if(gl)s.remeshAll();
+        if(gl){
+          // Keep aiming down at the same cracked diamond as the eye rises.
+          // Both sides of y=13 are above the highest wave in the cell below.
+          s.wb.fill(0);
+          s.dark=0;
+          s.digI=hole;s.digT=.95;
+          const at=ey=>{
+            s.me.y=ey-1.5;
+            Object.assign(s.cam,{ey,tz:6.5,pitch:Math.atan2(10.5-ey,5)});
+            s.hit=s.ray();
+            if(s.hit?.b!==8)throw Error('lost submerged diamond');
+            return center();
+          };
+          for(const gap of [false,true]){
+            for(let y=10;y<=12;y++)for(let z=0;z<7;z++)for(let x=0;x<8;x++)
+              s.wb[index(y,z)+x-4]=gap && z===3 ? 0 : 10;
+            s.wb[hole]=8;
+            s.dirty.add(0);s.flushMesh();
+            for(s.time of [0,3,6]){
+              const above=distance(at(12.9999),at(13.0001));
+              // A moving crack can cross a pixel edge. Track the patch's
+              // mean RGB to isolate abrupt changes in the water layer.
+              const color=ey=>{
+                const pixels=at(ey);
+                return [0,1,2].map(c=>pixels.reduce((sum,v,i)=>sum+(i%4===c?v:0),0)/256);
+              };
+              let peak=0,prev=color(12.76);
+              for(let n=1;n<=20;n++){
+                const cur=color(12.76+n*.01);
+                for(let k=0;k<3;k++)peak=Math.max(peak,Math.abs(prev[k]-cur[k]));
+                prev=cur;
+              }
+              waterline.push({gap,above,peak});
+            }
+          }
+          s.remeshAll();
+        }
       }
       const clips=[],tones=[],canopy=[];
       function render(type,covered,distance=4.5,side){
@@ -201,7 +237,7 @@ async function run(){
       for(let i=0;i<30;i++)g.ambient(1/60);
       const sparks=g.amb.length;
       g.reduced=true;g.ambient(.05);
-      return {boundary,flooded,canopy,clips,tones,reflection,gl:!!gl,surface,contact,restored,sunX,sunZ,cave,near,far,adaptation,open,pools,snow,reduced,underground,
+      return {boundary,flooded,waterline,canopy,clips,tones,reflection,gl:!!gl,surface,contact,restored,sunX,sunZ,cave,near,far,adaptation,open,pools,snow,reduced,underground,
         reopened,sparks,reducedSparks:g.amb.length};
     },Number(process.env.LIGHT_LEVEL||1));
     console.log(JSON.stringify(result));
@@ -212,6 +248,10 @@ async function run(){
         assert.deepEqual(first,settled,'target face visible before the adjacent chunk rebuild');
       }
       assert.notDeepEqual(result.boundary[0].first,result.boundary[1].first);
+      for(const {above,peak} of result.waterline){
+        assert(above<3,'no underwater tint above the crest');
+        assert(peak<12,'no abrupt change as the water crosses the near plane');
+      }
     }
     assert.deepEqual(result.flooded.slice(-4).map(r=>r.faces),[2,5,5,0]);
     for(const {dry,wet,columns} of result.flooded){
