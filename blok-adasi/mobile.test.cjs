@@ -364,29 +364,35 @@ async function run(){
         }
         return null;
       });
-      // Server confirmation can arrive after visibilitychange stops the frame loop.
-      const hiddenReward=(()=>{
+      // The score can arrive while hidden, or after returning but before
+      // the lost edit or the last page of a reconnect has reached the client.
+      const deferredRewards=['hidden','gap','pages'].map(mode=>{
         const {g,el,view,players,frame}=setup(front+3),effects=[];
         Object.assign(g,{digging:false,digI:-1,digT:0,flash:0,rewardSnapshot:null,
+          offline:mode!=='hidden',onBlur(){},ambientAt:Infinity,
           pulse:p=>effects.push(p),sparkle:()=>effects.push('spark')});
         g.snd.play=t=>{if(t==='gem')effects.push(t)};
         g.wb[front]=8;
-        const packet={...view,e0:0,en:1,es:[front,0],ev:[[1,'o',0,8,front]],
+        const packet={...view,e0:0,en:2,es:[front+3,0,front,0],ev:[[1,'o',0,8,front]],
           players:[{...players[0],s:12},players[1]],got:[1,0,0,0,0,0]};
-        const send=()=>g.update(null,{...g.ctx,view:packet});
+        const send=(v=packet)=>g.update(null,{...g.ctx,view:v});
         const pop=()=>el.wrap.querySelector('.ba-pop');
-        Object.defineProperty(document,'hidden',{value:true,configurable:true});
-        let hidden;
-        try {
-          send();send();
-          hidden=[g.wb[front],!!pop(),effects.length,g.flash];
-        } finally { delete document.hidden; }
+        if(mode==='hidden'){
+          Object.defineProperty(document,'hidden',{value:true,configurable:true});
+          try {send();send()} finally {delete document.hidden}
+        }else{
+          const incomplete=mode==='gap'?{...packet,e0:2,es:[]}:{...packet,es:[front+3,0]};
+          send(incomplete);send(incomplete);frame(1150);
+        }
+        const waiting=[g.wb[front],g.syncing(),!!pop(),effects.length,g.flash];
+        if(mode==='gap')send();
+        if(mode==='pages')send({...packet,e0:1,es:[front,0]});
         frame(1200);
-        const first=[el.posB.textContent,pop()?.textContent];
+        const first=[g.playing(),g.wb[front],el.posB.textContent,pop()?.textContent];
         pop()?.remove();
         send();frame(1216);
-        return {hidden,first,replay:!!pop(),effects};
-      })();
+        return {mode,waiting,first,replay:!!pop(),effects};
+      });
       const races=[0,1].map(winner=>{
         const diamond=front,iron=front+3;
         const {g,el,view,players,frame}=setup(iron);
@@ -511,7 +517,7 @@ async function run(){
       returning.frame(1016);
       standing.push(panel.posB.textContent,panel.lb.querySelector('.gap')?.textContent,
         [...panel.lb.querySelectorAll('span')].map(e=>e.textContent));
-      return {redraw,flooded,drained,shoulder,vertical,hiddenReward,races,board,standing,rollback:{exposed,restored,clean},chains,interrupted,resumed,paused};
+      return {redraw,flooded,drained,shoulder,vertical,deferredRewards,races,board,standing,rollback:{exposed,restored,clean},chains,interrupted,resumed,paused};
     });
     if(renderer){
       for(const [i,r] of feedback.redraw.entries()){
@@ -523,7 +529,13 @@ async function run(){
       }
       console.log('PASS first visible frame matches the rival edit and preserves the mesh budget');
     }
-    assert.deepEqual(feedback.hiddenReward,{hidden:[0,false,0,0],first:['12','+12 💎 Elmas!'],replay:false,effects:[[20,40,30],'gem']});
+    for(const r of feedback.deferredRewards){
+      const syncing=r.mode!=='hidden';
+      assert.deepEqual(r.waiting,[syncing?8:0,syncing,false,0,0],r.mode);
+      assert.deepEqual(r.first,[true,0,'12','+12 💎 Elmas!'],r.mode);
+      assert.deepEqual(r.effects,[[20,40,30],'gem'],r.mode);
+      assert(!r.replay,r.mode);
+    }
     assert.deepEqual(feedback.flooded,[10,true,true,8,true,'Elmas  +12 puan',0]);
     assert.deepEqual(feedback.drained,[false,8,true,1]);
     for(const aim of feedback.shoulder)assert.deepEqual(aim,[true,true,true,1,true]);

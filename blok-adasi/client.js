@@ -2397,11 +2397,10 @@ class Game {
     this.el.wrap.classList.toggle('play', v.phase === 'play');
     const changedWorld = v.seed && v.phase !== 'final' && (v.seed !== this.seed || (v.map | 0) !== this.map);
     if (changedWorld) this.newWorld(v);
-    if (v.es && this.wb) {
-      this.applyEdits(v);
-      // Eksik dünyada hareket etme veya bağlantı dönünce eski vuruşu tamamlama.
-      if (this.syncing()) this.onBlur();
-    }
+    if (v.es && this.wb) this.applyEdits(v);
+    const synced=!this.syncing();
+    // Eksik dünyada hareket etme veya bağlantı dönünce eski vuruşu tamamlama.
+    if (!synced) this.onBlur();
     if (v.inv) this.inv = v.inv;
     if (this.X && v.tool!=null && this.pickLevel!==v.tool) {
       freeMesh(this.X,this.pick);
@@ -2411,12 +2410,11 @@ class Game {
     if (v.players) this.syncPlayers(v);
     if (v.leaders?.some((i,k)=>i!==prev?.leaders?.[k])) this.scoreDirty=true;
     if (v.me!==prev?.me) this.finds=null;
-    if (v.ev) this.onEvents(v, receivedAt);
+    if (v.ev) this.onEvents(v, receivedAt, !synced);
     if (v.phase!=='play') this.finds=null;
     // Önce kesinti sırasında biriken olayları işle. Önbellekteki görünüm bağlantıyı açmaz.
     if (v!==prev) {
       this.lastPacket=performance.now();
-      const synced=!this.syncing();
       if (v.phase==='play' && synced && (interrupted || prev?.phase!=='play')) this.resumedAt=this.lastPacket;
       // Yolda kaybolan paketlerde de son düzenleme sayfasını bekle.
       if (this.fuses.length && (v.es?.length || this.offline) && synced) {
@@ -2709,10 +2707,10 @@ class Game {
     }
     return heading;
   }
-  onEvents(v, receivedAt = this.ctx.serverNow()) {
+  onEvents(v, receivedAt = this.ctx.serverNow(), syncing = false) {
     let reward=0, remoteGem=false, upgrade=0;
-    // Görünene kadar sadece kişisel toplamı tut. Yeni paket ilk kareden önce gelebilir.
-    const defer=this.finds?.pending || (typeof document!=='undefined' && document.hidden);
+    // Puan, kazılan bloğun güncellemesinden önce gelebilir. İlk oynanabilir kareyi bekle.
+    const defer=syncing || this.finds?.pending || (typeof document!=='undefined' && document.hidden);
     const prev=this.rewardSnapshot;
     const eventGap=!this.evFirst && v.ev[0]?.[0]>this.evSeen+1;
     const gap=eventGap && v.got && prev && prev.me===v.me;

@@ -861,6 +861,16 @@ Bölge kuyruğu ve süre denetimi korundu. WebGL, sırası gelmeyen bölgedeki h
 - `feedback.test.cjs` ve `mobile.test.cjs` içindeki yeni kontroller eski sürümde hatayı yakaladı. Güncel Chromium CPU ve WebGL, WebKit, kazma, darbe, hareket, doku, su, ışık, ses, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti. Standart ve geniş test çıktıları birebir aynı kaldı. 6.000 başlangıçta ortak ilk hedef yoktu. Tekrarlar hariç 1.040/1.040 bot puan aldı. Standart seride harita sırasıyla 3152, 3342, 2769, 3010 ve 2561 puan toplandı. İlk puan medyanları 10,08–13,30 saniyeydi.
 - **Durum** V2'nin 13 aşaması tamamlandı. Fiziksel cihazda sekme askıya alma, titreşim, duyulan ses, FPS, pil ve hücresel ağ doğrulanmadı. Sıradaki kontrolde sekme gizliyken bağlantı da koparsa yeniden katılımda kişisel ödülün kaybolup kaybolmadığını veya yinelenip yinelenmediğini sına. Yalnız doğrulanmış eksikleri ve regresyonları takip et. Yayınlama yapma.
 
+### V2 sonrası kontrol — Bağlantı döndüğünde puan ve ada eşitlemesi
+
+`974fbac` sürümünde sekme gizliyken bağlantı kopup oyuncu eksik bloklar gelmeden dönerse +12 etiketi elmas hâlâ yerindeyken çıkıyordu. Eşitleme 1,5 saniyeyi aşınca oyuncu tekrar kazabildiğinde etiket kaybolmuştu. İstemci artık puanı geldiğinde işliyor ve ada güncellemeleri tamamlanana kadar kişisel buluntuları biriktiriyor. İlk oynanabilir karede toplamı bir kez gösteriyor. Sunucu ve puanlama değişmedi.
+
+- Beş haritada 20'şer sabit tohumla (194814 + k × 17891231) mobil Chromium ve WebKit'te 844×390 ekranda aynı onaylar denendi. Eksik blok paketi ve iki parçalı eşitleme ayrı ayrı canlandırıldı. Her tarayıcıda erken bildirim 200/200 → 0/200, ilk oynanabilir karede yeni bildirim 0/200 → 200/200 oldu. İki sürümde de 200/200 kazıda 12 puan işlendi. Yinelenen paketler ek bildirim üretmedi. Normal oyun ve sekme gizliyken tamamlanan bağlantı için 200/200 kontrol de geçti.
+- Yerel sunucuda kazı isteğinden sonra sekme gizlendi, ilk onay düşürüldü ve oyun soketi kapatıldı. Yeniden katılımda blok verisi 1,8 saniye geciktirildi. Önceki Chromium CPU ve WebGL'de bildirim erken silindi. Güncel Chromium CPU, WebGL ve WebKit'te +12 etiketi, ses ve titreşim çağrıları elmas kaldırıldıktan sonra birer kez geldi. Sekme gizliliği ve paket gecikmesi testte canlandırıldı.
+- `mobile.test.cjs` içindeki yeni kontrol eski sürümde hatayı yakaladı. Üç mobil tarayıcı yapılandırması, kazma, darbe, hareket, su, doku, ışık, ses, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti. Chromium CPU ilk çalıştırmada oyun seçimine ulaşmadan zaman aşımına uğradı. Aynı test kod değişmeden tekrarında geçti.
+- Standart ve geniş serilerin çıktıları birebir eşleşti. 6.000 başlangıçta ortak ilk hedef yoktu. Tekrarlar hariç 1.040/1.040 bot puan aldı. Standart seride harita sırasıyla 3152, 3342, 2769, 3010 ve 2561 puan toplandı. İlk puan medyanları 10,08–13,30 saniyeydi.
+- **Durum** V2'nin 13 aşaması tamamlandı. Fiziksel telefonda sekme askıya alma, titreşim, ses, FPS, pil ve hücresel ağ doğrulanmadı. Sıradaki kontrolde yeniden katılım sırasında zincir patlamaları olay geçmişini aşarsa kişisel ödül toplamını ve sandıktan gelen dinamit bilgisini denetle. Yalnız doğrulanmış eksikleri ve regresyonları takip et. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.
