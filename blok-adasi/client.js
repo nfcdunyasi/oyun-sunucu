@@ -3181,6 +3181,14 @@ class Game {
 
   /* ---------- kamera + hedef ---------- */
   camDir() { const c = this.cam; return [Math.sin(c.yaw) * Math.cos(c.pitch), Math.sin(c.pitch), Math.cos(c.yaw) * Math.cos(c.pitch)]; }
+  // Dokunma hareketleri arasında da çizimle aynı omuz düzeltmesini kullan.
+  aimDir(d) {
+    const c=this.cam;
+    if (c.fp || !c.aimSide) return d;
+    const x=d[0]+Math.cos(c.yaw)*c.aimSide, y=d[1]-c.aimLift, z=d[2]-Math.sin(c.yaw)*c.aimSide;
+    const length=Math.hypot(x,y,z);
+    return [x/length,y/length,z/length];
+  }
   stepCam(dt) {
     this.shake=this.reduced ? 0 : (this.shake||0)*Math.exp(-9*dt);
     this.roll=this.shake>.004 ? Math.sin(this.time*38)*this.shake*.07 : 0;
@@ -3208,35 +3216,43 @@ class Game {
     if (c.fp) {
       c.ex = eye[0]; c.ey = eye[1]; c.ez = eye[2];
     } else {
-      const right = [-Math.cos(c.yaw), 0, Math.sin(c.yaw)];
       const want = c.dist;
-      const sh = asp < 0.8 ? 0.35 : 0.55;
+      // İki görüş de dört blok ötedeki hedefin ön yüzünde buluşur.
+      // Duvar uzaklaşırken kamera nişan doğrusu boyunca geri çekilir.
+      const focus=3.5, side=.4, lift=.14, rx=-Math.cos(c.yaw)*side, rz=Math.sin(c.yaw)*side;
+      const offset=s=>Math.min(1,s/1.7)*(1+s/focus);
       let best = want;
       for (let s = 0.3; s <= want; s += 0.15) {
-        const qx = eye[0] - d[0] * s + right[0] * sh * (s / want), qy = eye[1] - d[1] * s + 0.25 * (s / want), qz = eye[2] - d[2] * s + right[2] * sh * (s / want);
+        const k=offset(s);
+        const qx=eye[0]-d[0]*s+rx*k, qy=eye[1]-d[1]*s+lift*k, qz=eye[2]-d[2]*s+rz*k;
         if (isSolid(this.blk(Math.floor(qx), Math.floor(qy), Math.floor(qz))) || isSolid(this.blk(Math.floor(qx), Math.floor(qy - 0.15), Math.floor(qz)))) { best = Math.max(0.3, s - 0.3); break; }
       }
       c.cur = c.cur == null ? best : best < c.cur ? best : damp(c.cur, best, 5, dt);
       const s = c.cur;
       // dar yerde (tünel, kuyu) kamera omuzda sıkışmasın: kendiliğinden göz hizasına geçer
-      const tight = clamp((1.7 - s) / 0.6, 0, 1), sk = (1 - tight) * (s / want), sb = s * (1 - tight);
-      c.ex = eye[0] - d[0] * sb + right[0] * sh * sk;
-      c.ey = eye[1] - d[1] * sb + 0.25 * sk;
-      c.ez = eye[2] - d[2] * sb + right[2] * sh * sk;
+      const back=s*clamp((s-1.1)/.6,0,1), k=offset(back);
+      c.ex=eye[0]-d[0]*back+rx*k;
+      c.ey=eye[1]-d[1]*back+lift*k;
+      c.ez=eye[2]-d[2]*back+rz*k;
+      c.aimSide=side*k/(back+focus);
+      c.aimLift=lift*k/(back+focus);
+      c.back=back;
     }
-    c.tx = c.ex + d[0]; c.ty = c.ey + d[1]; c.tz = c.ez + d[2];
+    const aim=this.aimDir(d);
+    c.tx = c.ex + aim[0]; c.ty = c.ey + aim[1]; c.tz = c.ez + aim[2];
   }
   // ekran merkezinden ışın: ilk dolu blok + yüz normali (DDA)
   ray() {
-    const c = this.cam, d = this.camDir();
+    const c = this.cam, d = this.aimDir(this.camDir());
     let x = Math.floor(c.ex), y = Math.floor(c.ey), z = Math.floor(c.ez);
     const sx = Math.sign(d[0]) || 1, sy = Math.sign(d[1]) || 1, sz = Math.sign(d[2]) || 1;
     const tdx = Math.abs(1 / (d[0] || 1e-9)), tdy = Math.abs(1 / (d[1] || 1e-9)), tdz = Math.abs(1 / (d[2] || 1e-9));
     let tx = (sx > 0 ? x + 1 - c.ex : c.ex - x) * tdx, ty = (sy > 0 ? y + 1 - c.ey : c.ey - y) * tdy, tz = (sz > 0 ? z + 1 - c.ez : c.ez - z) * tdz;
     let n = [0, 0, 0], t = 0;
-    const maxT = (this.cam.fp ? 0 : (this.cam.cur || 0)) + REACH + 0.5;
+    const back=c.fp ? 0 : (c.back ?? c.cur ?? 0);
+    const maxT = back + REACH + 0.5;
     // üçüncü kişide kamera ile karakter arasındaki blokları (ot, yaprak) hedefleme
-    const minT = this.cam.fp ? 0 : Math.max(0, (this.cam.cur || 0) - 0.9);
+    const minT = Math.max(0, back - 0.9);
     const placements=this.digPlacements?.size ? this.digPlacements : null;
     let through, openedAt, throughWater=false, previous=0, waterFaces=0;
     while (t < maxT) {

@@ -318,6 +318,32 @@ async function run(){
       wet.g.applyEdits({e0:0,en:1,es:[hole,0]});
       wet.frame(1100);
       const drained=[wet.g.hit?.throughWater,wet.g.hit?.b,wet.g.digT>0,wet.digs.length];
+      // A wall behind the swimmer disappears while the dig button is held.
+      // The camera can pull back, but the stone beside the diamond must not
+      // receive the strike. Cover both orientations and a mid-dig rotation.
+      const shoulder=[844,390,0].map(width=>{
+        const diamond=hole+64,wall=diamond-5*64;
+        const {g,el,digs}=setup(diamond);
+        delete g.stepCam;
+        Object.assign(g,{eyeY:null,landK:0,digI:-1,digT:0,me:{x:5.5,y:8.9,z:4.5,water:true},
+          cam:{fp:false,dist:5.2,yaw:0,pitch:0}});
+        for(let z=0;z<8;z++)for(let x=4;x<=5;x++)g.wb[10*4096+z*64+x]=10;
+        g.wb[diamond]=8;g.wb[diamond-1]=3;g.wb[wall]=3;
+        let stable=true,near,far;
+        for(let n=0;n<90;n++){
+          g.vw=width || (n<45?390:844);g.vh=1234-g.vw;
+          if(n===9)g.setLocal(wall,10);
+          g.lastT+=1000/60;
+          g.stepCam(1/60);
+          if(!n)near=g.cam.cur;
+          far=g.cam.cur;
+          g.stepCompass(1/60);
+          g.stepTarget(1/60);
+          if(n<89 && (g.signalTarget?.i!==diamond || g.digI!==diamond ||
+              el.tgt.textContent!=='Elmas  +12 puan' || digs.length))stable=false;
+        }
+        return [near<1,far>5,stable,digs.length,digs[0]?.i===diamond];
+      });
       const races=[0,1].map(winner=>{
         const diamond=front,iron=front+3;
         const {g,el,view,players,frame}=setup(iron);
@@ -442,7 +468,7 @@ async function run(){
       returning.frame(1016);
       standing.push(panel.posB.textContent,panel.lb.querySelector('.gap')?.textContent,
         [...panel.lb.querySelectorAll('span')].map(e=>e.textContent));
-      return {redraw,flooded,drained,races,board,standing,rollback:{exposed,restored,clean},chains,interrupted,resumed,paused};
+      return {redraw,flooded,drained,shoulder,races,board,standing,rollback:{exposed,restored,clean},chains,interrupted,resumed,paused};
     });
     if(renderer){
       for(const [i,r] of feedback.redraw.entries()){
@@ -456,6 +482,7 @@ async function run(){
     }
     assert.deepEqual(feedback.flooded,[10,true,true,8,true,'Elmas  +12 puan',0]);
     assert.deepEqual(feedback.drained,[false,8,true,1]);
+    for(const aim of feedback.shoulder)assert.deepEqual(aim,[true,true,true,1,true]);
     assert.deepEqual(feedback.board,[['A','B'],['B','A'],'A']);
     assert.deepEqual(feedback.standing,['P0','4','Fark · 56',['P5','P4','P3','P2']]);
     assert.deepEqual(feedback.rollback,{exposed:true,restored:true,clean:true});

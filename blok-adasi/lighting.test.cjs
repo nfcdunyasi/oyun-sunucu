@@ -22,7 +22,7 @@ async function run(){
       const index=(y,z)=>(y*64+z)*64+4;
       // Only one chunk fits in a slow frame. Removing or replacing the
       // block at z=7 must not show sky through the gold at z=8.
-      const boundary=[],flooded=[],waterline=[];
+      const boundary=[],flooded=[],waterline=[],occlusion=[];
       {
         const s=Object.assign(Object.create(g),{prepared:true,level:1,map:0,dark:.6,
           wb:g.wb.slice(),dirty:new Set(),chunks:[],cam:{...g.cam,yaw:0,pitch:0}});
@@ -119,6 +119,32 @@ async function run(){
               }
               waterline.push({gap,above,peak});
             }
+          }
+          // Compare the center with and without the local swimmer as the
+          // camera clears the wall and the third-person model reappears.
+          s.wb.fill(0);
+          for(let y=6;y<=12;y++)for(let z=0;z<=10;z++)for(let x=0;x<8;x++)
+            s.wb[index(y,z)+x-4]=z===10?3:10;
+          s.wb[index(10,10)]=8;
+          s.markDirty(index(10,7));
+          while(s.dirty.size)s.flushMesh();
+          s.cam={fp:false,dist:5.2,yaw:0,pitch:0};
+          s.me={x:4.5,y:8.9,z:6.5,f:8,water:true,ph:0,walk:false};
+          s.view={...s.view,me:0};
+          s.R=[{on:true,c:0}];s.time=0;s.eyeY=null;s.landK=0;s.digT=0;
+          s.stepRemote(0);
+          for(const distance of [1.8,2.5,4,5.2]){
+            s.cam.cur=distance;s.stepCam(0);s.hit=s.ray();
+            s.R[0].on=false;
+            const clear=center();
+            s.R[0].on=true;
+            const visible=center();
+            let covered=0;
+            for(let y=3;y<13;y++)for(let x=3;x<13;x++){
+              const i=4*(y*16+x);
+              if([0,1,2].some(k=>clear[i+k]!==visible[i+k]))covered++;
+            }
+            occlusion.push([s.hit?.b,covered]);
           }
           s.remeshAll();
         }
@@ -237,7 +263,7 @@ async function run(){
       for(let i=0;i<30;i++)g.ambient(1/60);
       const sparks=g.amb.length;
       g.reduced=true;g.ambient(.05);
-      return {boundary,flooded,waterline,canopy,clips,tones,reflection,gl:!!gl,surface,contact,restored,sunX,sunZ,cave,near,far,adaptation,open,pools,snow,reduced,underground,
+      return {boundary,flooded,waterline,occlusion,canopy,clips,tones,reflection,gl:!!gl,surface,contact,restored,sunX,sunZ,cave,near,far,adaptation,open,pools,snow,reduced,underground,
         reopened,sparks,reducedSparks:g.amb.length};
     },Number(process.env.LIGHT_LEVEL||1));
     console.log(JSON.stringify(result));
@@ -248,6 +274,10 @@ async function run(){
         assert.deepEqual(first,settled,'target face visible before the adjacent chunk rebuild');
       }
       assert.notDeepEqual(result.boundary[0].first,result.boundary[1].first);
+      for(const [target,covered] of result.occlusion){
+        assert.equal(target,8);
+        assert(covered<10,'swimmer obscures the reticle');
+      }
       for(const {above,peak} of result.waterline){
         assert(above<3,'no underwater tint above the crest');
         assert(peak<12,'no abrupt change as the water crosses the near plane');
