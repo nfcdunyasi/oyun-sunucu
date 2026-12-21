@@ -2410,7 +2410,9 @@ class Game {
     }
     if (v.players) this.syncPlayers(v);
     if (v.leaders?.some((i,k)=>i!==prev?.leaders?.[k])) this.scoreDirty=true;
+    if (v.me!==prev?.me) this.finds=null;
     if (v.ev) this.onEvents(v, receivedAt);
+    if (v.phase!=='play') this.finds=null;
     // Önce kesinti sırasında biriken olayları işle. Önbellekteki görünüm bağlantıyı açmaz.
     if (v!==prev) {
       this.lastPacket=performance.now();
@@ -2709,6 +2711,8 @@ class Game {
   }
   onEvents(v, receivedAt = this.ctx.serverNow()) {
     let reward=0, remoteGem=false, upgrade=0;
+    // Görünene kadar sadece kişisel toplamı tut. Yeni paket ilk kareden önce gelebilir.
+    const defer=this.finds?.pending || (typeof document!=='undefined' && document.hidden);
     const prev=this.rewardSnapshot;
     const eventGap=!this.evFirst && v.ev[0]?.[0]>this.evSeen+1;
     const gap=eventGap && v.got && prev && prev.me===v.me;
@@ -2722,9 +2726,11 @@ class Game {
         tntAdded=added==null || tntAdded==null ? null : tntAdded+added;
       }
       // Zincir patlamaları 220 ms arayla ayrı paketlerde de gelebilir.
-      if (!reward) {
+      if (!reward && !this.finds?.pending) {
         const now=performance.now();
-        if (!this.finds || now-this.finds.start>450) this.finds={start:now,points:0,counts:{},total:0};
+        if (defer || !this.finds || now-this.finds.start>450) {
+          this.finds={start:now,points:0,counts:{},total:0,pending:defer};
+        }
       }
       const f=this.finds;
       f.points+=PTS[t]*count;
@@ -2760,6 +2766,7 @@ class Game {
         const x = e[4] % W, z = Math.floor(e[4] / W) % D, y = Math.floor(e[4] / (W * D));
         if (e[2] === v.me) {
           if (!gap) record(t,1,e[5]);
+          if (defer) continue;
           this.pulse(t === 8 ? [20, 40, 30] : 18);
           this.sparkle(x, y, z, t);
           if (t === 8 && !this.reduced) this.flash = 0.25;
@@ -2785,27 +2792,13 @@ class Game {
         this.snd.play('fuse', 'stone', this.volAt(x, y, z));
       }
     }
-    if (upgrade) {
-      this.hint(upgrade===2 ? '💎 Elmas kazma! Daha hızlısın.' : '⚒️ Demir kazma! Daha hızlısın.',3600);
-      this.snd.play('chest');
-    } else if (foundChest && v.tnt!=null) {
-      const note=tntAdded==null ? `${v.tnt} dinamitin var` :
-        tntAdded ? `${tntAdded} dinamit eklendi` : 'Dinamit çantası dolu';
-      this.hint('🧨 '+note,2600);
+    if (this.finds?.pending) {
+      if (upgrade) this.finds.upgrade=upgrade;
+    } else if (!defer) {
+      if (upgrade || foundChest) this.findHint(upgrade,foundChest ? v.tnt : null,tntAdded);
+      if (reward) this.showFinds(reward);
+      else if (remoteGem) this.snd.play('gem', 'stone', 0.3);
     }
-    // Tek puan etiketi göster, yalnız yeni paketin en değerli buluntusunu seslendir.
-    if (reward) {
-      const {points,counts,total}=this.finds;
-      const types=[8,19,14,7,18,17].filter(t=>counts[t]);
-      const top=types[0], style=top===8?'gem':top===19?'emer':'';
-      if (total>1) {
-        const items=types.map(t=>ORE_LBL[t][0]+'×'+counts[t]).join(' ');
-        this.pop('+'+points+'  '+items,(style+' batch').trim());
-      } else {
-        this.pop('+'+points+' '+ORE_LBL[top].join(' ')+'!',top===17||top===18?'sm':style);
-      }
-      this.snd.play(reward === 8 || reward === 19 ? 'gem' : reward === 14 ? 'chest' : 'gold', 'stone', reward === 17 ? 0.45 : reward === 18 ? 0.7 : 1);
-    } else if (remoteGem) this.snd.play('gem', 'stone', 0.3);
     // İlk görünüm ve telafi paketlerinde güncel fitilleri sessizce eşitle.
     // Eski bir paket daha sonra doğrulanan patlamanın fitilini geri getirmesin.
     if (v.lit && v.ev[v.ev.length-1]?.[0]===this.evSeen) {
@@ -2816,6 +2809,35 @@ class Game {
       }
     }
     this.evFirst = false;
+  }
+  findHint(upgrade,tnt,tntAdded) {
+    if (upgrade) {
+      this.hint(upgrade===2 ? '💎 Elmas kazma! Daha hızlısın.' : '⚒️ Demir kazma! Daha hızlısın.',3600);
+      this.snd.play('chest');
+    } else if (tnt!=null) {
+      const note=tntAdded==null ? `${tnt} dinamitin var` :
+        tntAdded ? `${tntAdded} dinamit eklendi` : 'Dinamit çantası dolu';
+      this.hint('🧨 '+note,2600);
+    }
+  }
+  showFinds(reward) {
+    const {points,counts,total,pending,upgrade}=this.finds;
+    const types=[8,19,14,7,18,17].filter(t=>counts[t]);
+    const top=types[0], style=top===8?'gem':top===19?'emer':'';
+    if (pending) {
+      this.finds=null;
+      reward=top;
+      this.pulse(top===8 ? [20,40,30] : 18);
+      this.findHint(upgrade,counts[14] ? this.view.tnt : null);
+    }
+    if (total>1) {
+      const items=types.map(t=>ORE_LBL[t][0]+'×'+counts[t]).join(' ');
+      this.pop('+'+points+'  '+items,(style+' batch').trim());
+    } else {
+      this.pop('+'+points+' '+ORE_LBL[top].join(' ')+'!',top===17||top===18?'sm':style);
+    }
+    // Görünürken yalnız yeni paketi, dönüşte biriken en değerli buluntuyu seslendir.
+    this.snd.play(reward === 8 || reward === 19 ? 'gem' : reward === 14 ? 'chest' : 'gold', 'stone', reward === 17 ? 0.45 : reward === 18 ? 0.7 : 1);
   }
   addFuse(i, age) {
     const current=this.fuses.find(f=>f.i===i);
@@ -4297,6 +4319,7 @@ class Game {
       this.uiT += dt;
       // Puan ve sıralama, buluntu bildirimiyle aynı karede görünsün.
       if (this.scoreDirty || this.uiT > 0.12) { this.scoreDirty=false; this.uiT = 0; this.ui(); }
+      if (this.finds?.pending && this.playing()) this.showFinds();
       const muted=sfx.isMuted() || !this.snd.fx;
       if (muted!==this.effectsMuted) {
         this.effectsMuted=muted;

@@ -852,6 +852,15 @@ Bölge kuyruğu ve süre denetimi korundu. WebGL, sırası gelmeyen bölgedeki h
 - Mobil Chromium'da üçüncü kişi görünümünde kazarken beş piksellik gidiş dönüşler ölçüldü. Sürümler dönüşümlü çalıştırıldı. Isınma sonrası sürüm başına 32 × 5.000 harekette olay başına medyan süre 3,05 → 2,65 µs oldu. Sonuçlar örtüşüyor. Ölçüm çizimi içermiyor.
 - **Durum** V2'nin 13 aşaması tamamlandı. Fiziksel cihazda 30/60 FPS, pil tüketimi ve hücresel ağ doğrulanmadı. Sıradaki kontrolde elmasın kırılma onayı sekme gizliyken geldiğinde dönüşte puanın ve kazı geri bildiriminin tek kez işlendiğini sına. Yalnız doğrulanmış eksikleri ve regresyonları takip et. Yayınlama yapma.
 
+### V2 sonrası kontrol — Sekme gizliyken onaylanan kazılar
+
+`42bb533` sürümünde sekme gizliyken elmas onayı alındığında 12 puan kaydediliyordu. Bildirim ise 1,5 saniye sonra siliniyordu. İstemci artık dünyayı ve puanı hemen güncelliyor, arka planda onaylanan kişisel buluntuları tür başına sayıyor. İlk oynanabilir karede toplamı bir kez gösteriyor. Eski konumda parıltı veya ekran flaşı üretmiyor. Tur bittiğinde, ada veya oyuncu değiştiğinde bekleyen toplamı temizliyor. Sunucuya, kazma süresine ve puanlama kurallarına dokunulmadı.
+
+- Mobil Chromium ve WebKit'te 844×390 ekranda beş haritanın her birinde 20 tohumla (194814 + k × 17891231) aynı elmas onayı ve tekrar paketleri denendi. Sekme görünürlüğü ve sunucu paketleri taklit edildi. Tarayıcı başına ilk görünür karede gösterilen bildirim 0/100 → 100/100 oldu. İki sürümde de 100/100 kazıda 12 puan göründü. Yeni sürümde tekrarlanan bildirim yoktu.
+- Yerel sunucuda ayrı bir kazı isteğiyle 1,75 saniyelik arka plan süresi sınandı. Chromium WebGL'de gizliyken oluşan elmas parçacığı 26 → 0 oldu. Güncel Chromium ve WebKit'te dönüşte +12 etiketi, ses ve titreşim çağrıları birer kez kaydedildi. Chromium'da ayrıca tur sonu, süre sınırı, oyuncu değişimi, ayarlar, eşitleme, ilk kareden önce ikinci ödül ve değişen dinamit stoğu denendi.
+- `feedback.test.cjs` ve `mobile.test.cjs` içindeki yeni kontroller eski sürümde hatayı yakaladı. Güncel Chromium CPU ve WebGL, WebKit, kazma, darbe, hareket, doku, su, ışık, ses, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti. Standart ve geniş test çıktıları birebir aynı kaldı. 6.000 başlangıçta ortak ilk hedef yoktu. Tekrarlar hariç 1.040/1.040 bot puan aldı. Standart seride harita sırasıyla 3152, 3342, 2769, 3010 ve 2561 puan toplandı. İlk puan medyanları 10,08–13,30 saniyeydi.
+- **Durum** V2'nin 13 aşaması tamamlandı. Fiziksel cihazda sekme askıya alma, titreşim, duyulan ses, FPS, pil ve hücresel ağ doğrulanmadı. Sıradaki kontrolde sekme gizliyken bağlantı da koparsa yeniden katılımda kişisel ödülün kaybolup kaybolmadığını veya yinelenip yinelenmediğini sına. Yalnız doğrulanmış eksikleri ve regresyonları takip et. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

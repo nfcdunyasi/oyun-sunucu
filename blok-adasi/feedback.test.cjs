@@ -4,7 +4,8 @@ const src=require('node:fs').readFileSync(require('node:path').join(__dirname,'c
 const section=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)));
 const pulses=[],device={vibrate:pattern=>pulses.push(pattern)};
 let now=10000;
-const Miner=Function('pcol','esc','navigator','vibrate','clamp','performance','damp',
+const document={hidden:false};
+const Miner=Function('pcol','esc','navigator','vibrate','clamp','performance','damp','document',
   section('// ==GEN==','/* ============================ stil')+
   section('const PW =','const icons =')+
   'return class Miner {static crackStage=crackStage;static hardness=HARD;'+section('  onEvents(','  onPhase(prev, v)')+
@@ -13,7 +14,7 @@ const Miner=Function('pcol','esc','navigator','vibrate','clamp','performance','d
   section('  blk(x, y, z) {','\n')+section('  camDir() {','  placement(h)')+
   section('  tryPut()','  burst(x, y, z, t, n, nrm)')+
   section('  burst(x, y, z, t, n, nrm)','  ambient(dt)')+'}')(String,String,device,device.vibrate,
-    (x,a,b)=>Math.min(b,Math.max(a,x)),{now:()=>now},(a,b,k,t)=>a+(b-a)*(1-Math.exp(-k*t)));
+    (x,a,b)=>Math.min(b,Math.max(a,x)),{now:()=>now},(a,b,k,t)=>a+(b-a)*(1-Math.exp(-k*t)),document);
 const el={style:{setProperty(){}},classList:{toggle(){}}};
 function fixture(tool=0){
   const sounds=[],sent=[];
@@ -816,6 +817,32 @@ console.log('PASS chest capacity, grouped rewards, missing history and reconnect
   assert.equal(hints.length,0);
 }
 console.log('PASS late-join baseline, retained ore, stale replay and rival-only gap');
+
+// A visible coal precedes the background awards by less than the normal
+// grouping interval. A second, delayed packet has already lost the iron event.
+{
+  const {g,sounds}=fixture(),labels=[],hints=[],vibrations=[];
+  Object.assign(g,{evSeen:0,pop:t=>labels.push(t),hint:t=>hints.push(t),feed(){},
+    pulse:p=>vibrations.push(p),sparkle(){assert(!document.hidden)}});
+  const receive=(ev,got,tool=0)=>g.onEvents({ev,got,tool,me:0,players:[{},{}]});
+  receive([[1,'o',0,17,111]],[0,0,0,0,1,0]);
+  document.hidden=true;
+  try {
+    receive([[2,'o',0,8,222]],[1,0,0,0,1,0]);
+    now+=2000;
+    for(let i=0;i<2;i++)receive([[36,'o',1,8,333]],[1,0,0,1,1,0],1);
+    assert.deepEqual([labels.map(parseFloat),sounds,vibrations,hints],[[1],['gold'],[18],[]]);
+    assert(!g.parts.length && !g.flash);
+  } finally { document.hidden=false; }
+  g.showFinds();
+  assert.deepEqual(labels.slice(1),['+14  💎×1 🟠×1']);
+  assert.deepEqual(vibrations,[18,[20,40,30]]);
+  assert.equal(sounds.filter(s=>s==='gem').length,1);
+  assert.match(hints[0],/Demir kazma/);
+  receive([[37,'o',0,17,444]],[1,0,0,1,2,0],1);
+  assert.deepEqual(labels.map(parseFloat),[1,14,1]);
+}
+console.log('PASS background awards exclude prior and rival ore, recover gaps and reset the group');
 
 // A confirmed diamond keeps its score, sound and optional vibration even
 // when the player has disabled motion or the renderer has no particle pass.
