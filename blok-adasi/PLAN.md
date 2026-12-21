@@ -730,6 +730,15 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - Yeniden bağlandıktan sonra başlatılıp bir sonraki normal oyun paketinin işlendiği kareye kadar bekletilen dokunma ve fare basışları da kabul edildi. İkisinde de kazı başlangıcı olayın zamanıyla eşleşti.
 - **Durum** V2 tamamlandı. Fiziksel telefon, hücresel ağ, pil ve cihaz FPS'si doğrulanmadı. Sırada bağlantı kesintisi tur değişimiyle çakıştığında eski basışın yeni turda kazı başlatmadığını kontrol et. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Tur değişirken yükleme ekranında başlayan basış
+
+`b45a4ab` bağlantı koptuğunda basılı kazmayı durduruyor ve kesinti öncesindeki basışları eliyordu. Ancak bağlantı geldikten sonra hazırlık ekranında veya ilk görüntü çizilirken başlayan basış gecikmeli iletilirse yeni adada kazı başlıyordu. İstemci artık tur başladığında ve devam eden oyunun ilk görüntüsü hazır olduğunda basış zamanını bu sınırlarla karşılaştırıyor. Normal karelerde ve olağan konum paketlerinde sınır değişmiyor. Sunucu, puanlar ve kazma hızı değişmedi.
+
+- İki oyunculu yerel odada misafirin bağlantısı kesilirken oda sahibi turu bitirip haritayı değiştirdi. Mobil Chromium'da önceki turdan kalan basış iki sürümde de iptal edildi. Yeniden bağlanınca ilk görüntüden önce başlayan dokunuş eski WebGL denemesinde blokta %37,5 ilerleme üretmişti. Yeni sürümde ilerleme sıfır kaldı ve ilk yeni basış çalıştı. Hazırlık ekranında dönen misafiri ve kesintisiz tur değişimini de kontrol ettik.
+- Mobil Chromium'da kontrollü saatle aynı beş harita ve 20'şer tohum (194814 + k × 17891231) kullanıldı. Hazırlık ekranı ve doğrudan devam eden tura giriş, 20/30/60/120 Hz, dokunma ve fare ile beş cevher sınandı. Çizim maliyeti bu karşılaştırmadan çıkarıldı. Gecikmiş basışın madene ilerleme yazdığı deneme sayısı 1.600/1.600'den 0/1.600'e indi. Kare süresinin %10'unda başlayıp %80'inde biten geçerli basışlar iki sürümde de 1.600/1.600 doğru ölçüldü.
+- `mobile.test.cjs` hazırlık ve ilk görüntü sırasındaki basışları ve ardından gelen geçerli basışı denetliyor. Chromium CPU ve WebGL, WebKit, kazma, hareket, doku, su, ışık, ses, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti. Standart ve geniş maden testlerinde 22 ölçüm aynıydı. 6.000 başlangıçta ortak hedef yoktu. Yinelenen seri bir kez sayıldığında 1.040/1.040 bot puan aldı. Standart serinin harita başına puanları 3152, 3342, 2769, 3010 ve 2561, ilk puan medyanları 10,08–13,30 saniyeydi.
+- **Durum** V2 tamamlandı. Fiziksel telefonda FPS, pil ve hücresel ağda gecikme sıklığı doğrulanmadı. Sıradaki kontrolde sekme arka plana alınıp geri geldiğinde gecikmiş basışın kazı başlatmadığını sına. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

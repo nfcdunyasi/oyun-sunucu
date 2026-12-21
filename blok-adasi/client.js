@@ -2091,7 +2091,7 @@ class Game {
       armT = setTimeout(() => { if (this.dead) return; delete b.dataset.act; b.classList.remove('arm'); b.textContent = '✕'; }, 2600);
     });
     this.el.view.addEventListener('click', () => { if (!this.playing() || this.cpu) return; this.cam.fp = !this.cam.fp; this.el.view.setAttribute('aria-pressed',String(this.cam.fp)); });
-    // Kesinti sırasında kuyruğa giren basış yeni dünyada hedef seçmesin.
+    // Tur veya bağlantı beklerken kuyruğa giren basış yeni adada hedef seçmesin.
     const canPress=e=>this.playing() && (!e.timeStamp || e.timeStamp>=this.resumedAt);
     // Her parmak yalnızca başladığı düğmeyi yönetir. Sürükleyip bırakarak iptal et.
     this.el.btns.querySelectorAll('[data-b]').forEach(b=>{
@@ -2381,7 +2381,7 @@ class Game {
     if (v!==prev) {
       this.lastPacket=performance.now();
       const synced=!this.syncing();
-      if (interrupted && synced) this.resumedAt=this.lastPacket;
+      if (v.phase==='play' && synced && (interrupted || prev?.phase!=='play')) this.resumedAt=this.lastPacket;
       // Yolda kaybolan paketlerde de son düzenleme sayfasını bekle.
       if (this.fuses.length && (v.es?.length || this.offline) && synced) {
         this.fuses = this.fuses.filter(f => this.wb[f.i] === 33);
@@ -4207,6 +4207,8 @@ class Game {
       if (!this.prepared) {
         if (this.X?.gl.isContextLost()) return;
         this.prepared = true;
+        // Devam eden tura katılınca ilk görüntü oyun paketinden sonra hazır olur.
+        if (v.phase==='play') this.resumedAt=performance.now();
         this.progress = 100;
         this.panel();
       }

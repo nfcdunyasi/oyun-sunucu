@@ -159,8 +159,31 @@ async function run(){
     await page.locator('[data-ba="go"]').waitFor();
     assert.equal(startCommands,2);
     assert.equal(await page.locator('.dock .gold').textContent(),'Tekrar dene');
+    const menuPress=await page.evaluateHandle(()=>new PointerEvent('pointerdown',{pointerType:'touch',pointerId:75}));
     await tap('[data-ba="go"]');
     await page.waitForFunction(()=>window.__BA._dbg().G.playing());
+    // Deliver presses only after play starts, including one from the gap
+    // between a direct rejoin into play and the first completed frame.
+    const firstPress=await page.evaluate(async menuPress=>{
+      const g=window.__BA._dbg().G,button=g.el.btns.querySelector('[data-b="dig"]');
+      const test=(target,down)=>{
+        target.dispatchEvent(down);
+        const active=g.digging || g.mouseDig || !!g.look || !!button.dataset.pointer;
+        target.dispatchEvent(new PointerEvent('pointercancel',{pointerId:down.pointerId,pointerType:down.pointerType}));
+        return active;
+      };
+      const menu=test(button,menuPress);
+      await new Promise(requestAnimationFrame);
+      g.prepared=false;
+      const mouse={pointerId:1,pointerType:'mouse',button:0};
+      const duringLoad=new PointerEvent('pointerdown',mouse);
+      await new Promise(requestAnimationFrame);
+      const loading=test(g.el.cv,duringLoad);
+      const fresh=test(g.el.cv,new PointerEvent('pointerdown',mouse));
+      return {menu,loading,fresh};
+    },menuPress);
+    await menuPress.dispose();
+    assert.deepEqual(firstPress,{menu:false,loading:false,fresh:true});
     assert.equal(startCommands,4);
     console.log('PASS lost start, explicit retry and cancellation while the last guest loads');
     assert.equal(await page.evaluate(()=>{
@@ -448,6 +471,8 @@ async function run(){
     assert.deepEqual(held,[[0,['dig']],[0,['dig']]],'diamond needs 1500 ms after pointerdown');
     // Drag out and press again during a single 50 ms frame. The later up
     // belongs to the cancelled finger and must not end the new press.
+    // Keep the entire simulated 700 ms timeline inside the active round.
+    await page.waitForFunction(()=>performance.now()-window.__BA._dbg().G.resumedAt>=700);
     const resumedDig=await page.evaluate(()=>{
       const g=window.__BA._dbg().G,btn=g.el.btns.querySelector('[data-b="dig"]');
       const r=btn.getBoundingClientRect(),base=performance.now()-700;
