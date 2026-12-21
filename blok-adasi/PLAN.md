@@ -871,6 +871,16 @@ Bölge kuyruğu ve süre denetimi korundu. WebGL, sırası gelmeyen bölgedeki h
 - Standart ve geniş serilerin çıktıları birebir eşleşti. 6.000 başlangıçta ortak ilk hedef yoktu. Tekrarlar hariç 1.040/1.040 bot puan aldı. Standart seride harita sırasıyla 3152, 3342, 2769, 3010 ve 2561 puan toplandı. İlk puan medyanları 10,08–13,30 saniyeydi.
 - **Durum** V2'nin 13 aşaması tamamlandı. Fiziksel telefonda sekme askıya alma, titreşim, ses, FPS, pil ve hücresel ağ doğrulanmadı. Sıradaki kontrolde yeniden katılım sırasında zincir patlamaları olay geçmişini aşarsa kişisel ödül toplamını ve sandıktan gelen dinamit bilgisini denetle. Yalnız doğrulanmış eksikleri ve regresyonları takip et. Yayınlama yapma.
 
+### V2 sonrası kontrol — Zincir patlamasında sandık ve kazma yükseltmesi
+
+`7a1b815` sürümünde iki dinamit art arda patlayıp aynı güncellemede sandık ve kazma yükseltmesi kazandırdığında yükseltme mesajı dinamit bilgisini gizliyordu. Sandık en değerli buluntuysa aynı ses iki kez tetikleniyordu. İstemci iki bilgiyi tek mesajda gösteriyor ve sandık sesini bir kez çalıyor. Tam geçmişte eklenen miktarı veya dolu çantayı, eksik geçmişte ve bekletilen bildirimde güncel stoku gösteriyor. Sunucu, envanter ve puanlama kuralları değişmedi.
+
+- Beş haritada 20'şer aynı tohumla (194814 + k × 17891231) sunucunun ada üretimi ve zamanlayıcıları kullanılarak sandıkla birlikte demir veya elmas kazma kazandıran 100 zincir denendi. Bağlantısı kesilen oyuncu dönmeden rakip 36 kömür kazdı. Son 30 olayda sandık kalmadı. İki sürümde de kişisel puan farkı 100/100 doğruydu. Harita sırasıyla 398, 442, 542, 568 ve 402 puan kazanıldı. Dinamit bilgisinin gösterimi 0/100 → 100/100, çift sandık sesi çağrısı 34/100 → 0/100 oldu.
+- Tam, eksik ve eşitleme sonrasına ertelenmiş olaylar yedi ekran boyutunda mobil Chromium ve WebKit'te tekrarlandı. Tarayıcı başına 2.100/2.100 gösterimde puan, kazma ve dinamit bilgisi doğruydu. Puan etiketinin mesajla çakışması, yatay taşma veya tekrarlanan paketle ikinci bildirim görülmedi.
+- İki oyunculu yerel odada beş haritada da ilk oyuncunun soketi patlamadan önce kapatıldı. Rakip 33 kömür kazdıktan sonra yeniden katılımda skorlar eşleşti. Ödül farkları 11, 17, 39, 17 ve 7 puandı. Beşinde de doğru kazma ve kalan iki dinamit tek mesajda gösterildi.
+- `feedback.test.cjs` içindeki yeni test eski sürümde hatayı yakaladı. Chromium CPU ve WebGL, WebKit, kazma, darbe, hareket, doku, su, ışık, ses, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti. Standart ve geniş test çıktıları aynı kaldı. 6.000 başlangıçta ortak ilk hedef yoktu. Tekrarlar hariç 1.040/1.040 bot puan aldı. Standart seride harita toplamları 3152, 3342, 2769, 3010 ve 2561 puan, ilk puan medyanları 10,08–13,30 saniyeydi.
+- **Durum** V2'nin 13 aşaması tamamlandı. Ses çağrıları ölçüldü. Fiziksel telefonda duyulan ses, FPS, pil ve hücresel ağ doğrulanmadı. Sırada zincirin iki halkası ayrı paketlerde geldiğinde kazma ve sandık bildirimlerinin okunabilirliğini kontrol et. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

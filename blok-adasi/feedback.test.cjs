@@ -797,6 +797,35 @@ console.log('PASS chain totals, rival exclusion, tool hint and separate later di
 }
 console.log('PASS chest capacity, grouped rewards, missing history and reconnect replay');
 
+// A chain can open a chest and mine the third iron before the next view.
+// Once the log rolls over, use the current stock, not an inferred gain.
+for(const mode of ['gain','full','gap','pending']){
+  const {g,sounds}=fixture(),labels=[],hints=[];
+  Object.assign(g,{evFirst:true,evSeen:0,pop:t=>labels.push(t),hint:t=>hints.push(t),
+    feed(){},pulse(){},sparkle(){}});
+  const base={me:0,players:[{},{}],ev:[],tool:0,got:[0,0,0,2,0,0]};
+  g.onEvents(base);
+  const gap=mode==='gap'||mode==='pending';
+  const packet={...base,tool:1,tnt:9,got:[0,0,0,3,0,1],
+    ev:gap?[[35,'o',1,17,901]]:[[1,'o',0,14,501,mode==='full'?0:1],[2,'o',0,18,502],[3,'t',0,1]]};
+  g.view=packet;
+  g.onEvents(packet,now,mode==='pending');
+  g.onEvents(packet);
+  if(mode==='pending'){
+    assert.deepEqual([hints,labels,sounds],[[],[],[]]);
+    g.view={...packet,tnt:8};
+    g.showFinds();
+  }
+  g.onEvents(g.view);
+  assert.deepEqual(labels,['+7  🎁×1 🟠×1']);
+  assert.equal(hints.length,1);
+  assert.match(hints[0],/Demir kazma/);
+  assert.match(hints[0],{gain:/1 dinamit eklendi/,full:/çantası dolu/,
+    gap:/9 dinamitin var/,pending:/8 dinamitin var/}[mode]);
+  assert.deepEqual(sounds,['chest']);
+}
+console.log('PASS combined tool and dynamite hint, single chest sound and replay');
+
 // A late join starts with existing ore counts. Only the difference since the
 // last fresh packet belongs in the popup, including a partially retained blast.
 {
