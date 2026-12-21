@@ -3271,6 +3271,12 @@ class Game {
     if (mouse) this.mouseDig=false;
     else this.digging=false;
     if (this.digging || this.mouseDig) return;
+    // Dönüş ve bırakış arasına kare girmediyse son hedefi şimdi ölç.
+    // Sonraki kare aynı dönüşü ikinci kez işleyip bu süreyi silmesin.
+    if (this.digTurn?.at!=null || this.digPlacements?.size) {
+      const i=this.updateDigTarget();
+      if (this.digI!==i) { this.digI=i; this.digT=0; }
+    }
     const h=this.hit;
     if (!h || this.digI!==I(h.x,h.y,h.z)) return;
     const at=this.digInputTime(e);
@@ -3279,10 +3285,6 @@ class Game {
     // Bırakma olayı tek başına darbe veya kırma isteği üretmez.
     const held=(at-Math.max(this.lastT,this.digStart ?? 0))/1000;
     if (held<=0) return;
-    if (this.digTurn?.at!=null || this.digPlacements?.size) {
-      const face=this.ray();
-      if (!face || face.openedAt!=null || this.digI!==I(face.x,face.y,face.z)) return;
-    }
     this.digT=Math.min(1,this.digT+Math.min(held,.1)/this.digDuration(h.b));
   }
   beginDig(e,mouse=false) {
@@ -3296,26 +3298,11 @@ class Game {
     if (mouse) this.mouseDig=true;
     else this.digging=true;
   }
-  stepTarget(dt) {
-    let h = null;
-    if (this.playing()) {
-      h = this.ray();
-      if (h && (!this.reachOk(h.x, h.y, h.z) || h.b === 9 || h.b === 38)) h = h && (h.b === 9 || h.b === 38) && this.reachOk(h.x, h.y, h.z) ? Object.assign(h, { bed: true }) : null;
-    }
-    this.hit = h;
-    this.preview = this.placing && h ? this.placement(h) : null;
-    this.el.x.classList.toggle('on', !!h);
-    const lab = h && (!h.bed || h.b === 38) ? (NAME[h.b] || (h.b >= 20 ? 'Renkli blok' : '')) : '';
-    const points=h && PTS[h.b];
-    if (lab !== this.lastLab) {
-      this.lastLab=lab;
-      this.el.tgt.textContent=points ? lab+'  +'+points+' puan' : lab;
-      this.el.tgt.classList.toggle('valuable',!!points);
-      if (points) this.el.tgt.style.setProperty('--ore',ORE_RGB[h.b]);
-    }
-    // kazma
-    const can = this.playing();
-    const want = (this.digging || this.mouseDig) && can && h && !h.bed && h.b!==33;
+  updateDigTarget() {
+    let h=this.playing() ? this.ray() : null;
+    if (h && !this.reachOk(h.x,h.y,h.z)) h=null;
+    if (h && (h.b===9 || h.b===38)) h.bed=true;
+    this.hit=h;
     const i=h ? I(h.x,h.y,h.z) : -1;
     const turn=this.digTurn;
     if (turn?.at!=null) {
@@ -3336,6 +3323,22 @@ class Game {
         this.digStart=Math.max(this.digStart ?? 0,placedAt ?? 0,h.openedAt ?? 0);
       this.digPlacements.clear();
     }
+    return h && !h.bed && h.b!==33 ? i : -1;
+  }
+  stepTarget(dt) {
+    const i=this.updateDigTarget(),h=this.hit;
+    this.preview = this.placing && h ? this.placement(h) : null;
+    this.el.x.classList.toggle('on', !!h);
+    const lab = h && (!h.bed || h.b === 38) ? (NAME[h.b] || (h.b >= 20 ? 'Renkli blok' : '')) : '';
+    const points=h && PTS[h.b];
+    if (lab !== this.lastLab) {
+      this.lastLab=lab;
+      this.el.tgt.textContent=points ? lab+'  +'+points+' puan' : lab;
+      this.el.tgt.classList.toggle('valuable',!!points);
+      if (points) this.el.tgt.style.setProperty('--ore',ORE_RGB[h.b]);
+    }
+    // kazma
+    const want=(this.digging || this.mouseDig) && i!==-1;
     if (!want) {
       if (h && i===this.digI) this.decayDig(this.lastT,dt);
       else this.digT=0;

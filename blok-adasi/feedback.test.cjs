@@ -376,14 +376,13 @@ for(const hz of [20,30,60,120])for(const queued of [false,true])for(const multi 
   assert.equal(g.wb[coal+1],0);
 }
 console.log('PASS held dig across adjacent ores, repeated moves and queued frames');
-// Leave a partially mined face and return. Drawing a frame on the other
-// ore must not change the first strike or the frame that breaks the block.
-for(const mode of ['paused','resumeAway','held','waiting','same'])
-for(const drawn of [false,true])for(const extra of [false,true])for(const queued of [false,true])
-for(const hz of [10,20,30,60,90,120,144])for(const b of [17,18,7,19,8])for(const tool of [0,1,2]){
-  const {g,sent}=fixture(tool),i=(18*64+7)*64+5,dt=1000/hz,hard=1000*g.digDuration(b);
+// Swipe and frame times are fractions of a frame, dt is in milliseconds.
+function swipeFixture(b,tool,hz,queued){
+  const {g,sent}=fixture(tool),i=(18*64+7)*64+5,dt=1000/hz;
   delete g.ray;
   delete g.blk;
+  delete g.reachOk;
+  g.me={x:5.5,y:17,z:4.5};
   g.wb[i]=b;
   g.wb[i+1]=b===8 ? 17 : 8;
   g.cam={ex:5.5,ey:18.5,ez:4.5,yaw:0,pitch:0,fp:true};
@@ -403,6 +402,15 @@ for(const hz of [10,20,30,60,90,120,144])for(const b of [17,18,7,19,8])for(const
   };
   g.lastT=base;
   g.stepTarget(0);
+  return {g,sent,i,dt,move,event,frame};
+}
+// Leave a partially mined face and return. Drawing a frame on the other
+// ore must not change the first strike or the frame that breaks the block.
+for(const mode of ['paused','resumeAway','held','waiting','same'])
+for(const drawn of [false,true])for(const extra of [false,true])for(const queued of [false,true])
+for(const hz of [10,20,30,60,90,120,144])for(const b of [17,18,7,19,8])for(const tool of [0,1,2]){
+  const {g,sent,i,dt,move,event,frame}=swipeFixture(b,tool,hz,queued);
+  const hard=1000*g.digDuration(b);
   g.digT=.8;
   if(mode!=='held')g.endDig(event(0));
   move(mode==='same' ? 230 : 190,.2);
@@ -428,6 +436,63 @@ for(const hz of [10,20,30,60,90,120,144])for(const b of [17,18,7,19,8])for(const
   assert(g.wb[i+1]);
 }
 console.log('PASS 4200 return swipes and same-face controls with and without intermediate frames');
+// The release can land after the final swipe but before the next frame.
+// Check the last held interval, then the exact completion time after resuming.
+for(const mode of ['return','stay','switch','miss','slowResume'])
+for(const drawn of ['none','before','after'])for(const extra of [false,true])for(const queued of [false,true])
+for(const hz of [10,20,30,60,90,120,144])for(const b of [8,7,17,18,19])for(const tool of [0,1,2]){
+  const {g,sent,i,dt,move,event,frame}=swipeFixture(b,tool,hz,queued);
+  g.digT=.6;
+  move(mode==='stay' ? 234 : mode==='miss' ? 300 : 190,.1);
+  if(drawn==='before')frame(.18);
+  if(mode!=='switch')move(240,.25);
+  if(extra)move(mode==='switch' ? 194 : 236,.42);
+  if(drawn==='after')frame(.5);
+  const target=mode==='switch' ? i+1 : i,hard=1000*Miner.hardness[g.wb[target]]/(1+.4*tool);
+  const since=mode==='switch' ? .1 : mode==='stay' ? 0 : .25;
+  const held=(mode==='stay' ? .6 : 0)+(.8-since)*dt/hard;
+  const label=`${mode} ${drawn} ${hz} Hz ore ${b} tool ${tool} extra ${extra} queued ${queued}`;
+  g.endDig(event(.8));
+  assert.equal(g.digI,target,label);
+  assert(Math.abs(g.digT-held)<1e-9,label);
+  if(queued)frame(.65);
+  const press=mode==='slowResume' ? 1.6 : .85;
+  if(press>1)frame(1);
+  g.beginDig(event(press));
+  const kept=Math.max(0,held-(press-.8)*dt*.003);
+  const end=press+(1-kept)*hard/dt,justBefore=end-.001/dt;
+  for(let t=Math.ceil(press);t<justBefore;t++)frame(t);
+  frame(justBefore);
+  assert.deepEqual(sent,[],label);
+  frame(end);
+  assert.deepEqual(sent,['dig'],label);
+  assert.equal(g.wb[target],0,label);
+  assert(g.wb[target===i ? i+1 : i],label);
+}
+console.log('PASS release after final swipe, idle decay and exact break time in 6300 cases');
+for(const block of [0,9,33,38,17]){
+  const {g,sent,i,move,event}=swipeFixture(8,0,20,false);
+  g.wb[i+1]=block;
+  if(block===17)g.me.x=15; // Out of reach.
+  g.digT=.9;
+  move(190,.1);
+  g.endDig(event(.8));
+  assert.equal(g.digT,0,'no progress on an invalid face');
+  assert.deepEqual(sent,[]);
+}
+{
+  const {g,sent,i,move,event}=swipeFixture(8,0,20,false);
+  g.digT=.9;
+  move(190,.1);
+  move(240,.25);
+  event(.4);
+  g.reconcileBlock(i-64,21);
+  event(.6);
+  g.reconcileBlock(i-64,0);
+  g.endDig(event(.8));
+  assert(Math.abs(g.digT-10/1500)<1e-10,'only time after reopening counts at release');
+  assert.deepEqual(sent,[]);
+}
 // A queued animation frame can have a timestamp older than the pointer event.
 {
   const {g,sent}=fixture();

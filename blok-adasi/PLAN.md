@@ -701,6 +701,16 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - Mobil Chromium'da elmas → kömür → elmas dönüşünün son hareketi yalnız parmak kalkarken geldi. Yeniden basıştan 16 ms sonraki elmas ilerlemesi 363 ms'den 16 ms'ye düştü. Chromium CPU ve WebGL, WebKit, hareket, kazma, doku, su, aydınlatma, ses, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti. Standart ve geniş seride 22 ölçüm aynı kaldı. 6.000 başlangıçta ortak hedef yoktu. Tekrarlanan seriyi bir kez sayınca 1.040/1.040 bot puan aldı.
 - **Durum** V2 tamamlandı. Fiziksel telefon, pil ve hücresel ağ ölçülmedi. Sırada tek karede başka madene bakıp geri döndükten sonra aynı kare bitmeden kazma bırakıldığında son basılı sürenin doğru işlenmesini kontrol et. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Dönüşten hemen sonra kazmayı bırakma
+
+`27fde7b` sürümünde başka madene bakıp geri döndükten sonra kare çizilmeden kazma bırakılırsa son basılı süre kayboluyordu. İstemci şimdi bekleyen kamera hareketini ve nişan hattındaki değişiklikleri bırakışta da aynı hedef kontrolüyle işliyor. Son geçerli hedefte basılı tutulan süre yalnızca bir kez sayılıyor. Bırakış tek başına kırma isteği göndermiyor. Sunucu, puanlar ve kazma hızları değişmedi.
+
+- `feedback.test.cjs` beş cevher, üç kazma seviyesi, 10–144 Hz arasında yedi hız, beş hareket ve üç kare düzenini ek hareket ve gecikmiş karelerle deniyor. Aynı 6.300 senaryoda tam sürede çıkmayan istek 2.100'den sıfıra indi. Bir mikrosaniye önce kırma veya yanlış hedef yoktu. Menzil dışı hedef, hava, ana kaya, dinamit, magma ve araya girip kaldırılan blok da denetlendi.
+- Yerel iki oyunculu denemede beş harita, harita başına 20 tohum (194814 + k × 17891231), 20/30/60/120 Hz ve üç kare düzeni kullanıldı. İkinci oyuncu bitişik cevherlerin önünü açtı. İlk oyuncu kare süresinin %10'unda diğer madene baktı, %25'inde geri döndü, %80'inde bıraktı ve %85'inde yeniden bastı. Geciken istek 800/1.200'den 0/1.200'e indi. Her iki sürümde de harita başına beş cevherin her birinden 48 kazıyla 1.248 puan alındı.
+- Mobil Chromium'da elmasa döndükten 30 ms sonra bırakıp 5 ms bekledim. Yeniden 5 ms kazınca ilerleme önceki 5 ms yerine beklenen 12,5 ms oldu. `mobile.test.cjs` Chromium CPU ve WebGL ile WebKit'te geçti. Hareket, kazma, ışık, su, doku, ses, kısa performans ve 12 oyunculu 15 yeniden bağlantı testleri geçti. Standart ve geniş seride 22 ölçüm aynı kaldı. 6.000 başlangıçta ortak hedef yoktu. Yinelenen seri bir kez sayılınca 1.040/1.040 bot puan aldı.
+- Yeşil Ada, 643281618 tohumu, 740 × 360 mobil Chromium ve aynı yatay kamera hareketiyle SwiftShader ölçümü yapıldı. 12 saniye ısınma ve 18 saniye ölçümde otomatik kalite iki sürümde de 444 × 216 çizdi. Ortalama 27,6 ve 28,1 FPS, kare aralığının 95. yüzdeliği 64 ve 63,2 ms idi. Güncel sürümde ayrı koşu 26,5 FPS verdi. Bu yazılımsal ölçümde kararlı 30 FPS sağlanmadı.
+- **Durum** V2 tamamlandı. Fiziksel telefon, pil tüketimi ve hücresel ağ doğrulanmadı. Sırada ilk basış ve bırakış iki kare arasında kaldığında yeni hedefe yazılan kazı süresini kontrol et. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

@@ -450,9 +450,9 @@ async function run(){
     // belongs to the cancelled finger and must not end the new press.
     const resumedDig=await page.evaluate(()=>{
       const g=window.__BA._dbg().G,btn=g.el.btns.querySelector('[data-b="dig"]');
-      const r=btn.getBoundingClientRect(),base=performance.now()-600;
+      const r=btn.getBoundingClientRect(),base=performance.now()-700;
       const saved={lastT:g.lastT,hit:g.hit,digI:g.digI,digT:g.digT,
-        digStart:g.digStart,digPausedAt:g.digPausedAt,digTurn:g.digTurn,cam:g.cam,wb:g.wb};
+        digStart:g.digStart,digPausedAt:g.digPausedAt,digTurn:g.digTurn,cam:g.cam,wb:g.wb,me:g.me,view:g.view};
       const send=(type,pointerId,ms,dx=0)=>{
         const e=new PointerEvent(type,{pointerType:'touch',pointerId,
           clientX:r.left+r.width/2+dx,clientY:r.top+r.height/2});
@@ -483,17 +483,32 @@ async function run(){
         send('pointerdown',82,534);
         send('pointerup',81,540);
         const el=document.createElement('div');
-        const copy=Object.assign(Object.create(g),{lastT:base+550,view:{tool:0},
-          el:{x:el,tgt:el},playing:()=>true,reachOk:()=>true,ctx:{send(){}}});
-        copy.stepTarget(.05);
-        return [stopped,g.digging,Math.round((1/3-g.digT)*1000),other,copy.hit?.b,Math.round(copy.digT*1500)];
+        const sample=ms=>{
+          const copy=Object.assign(Object.create(g),{lastT:base+ms,view:{tool:0},digTurn:{...g.digTurn},
+            el:{x:el,tgt:el},playing:()=>true,reachOk:()=>true,ctx:{send(){}}});
+          copy.stepTarget(.05);
+          return [copy.hit?.b,Math.round(copy.digT*15000)/10];
+        };
+        const paused=[stopped,g.digging,Math.round((1/3-g.digT)*1000),other,...sample(550)];
+        // This time release 30 ms after returning, with no frame in between.
+        Object.assign(g,{lastT:base+550,digT:.6,digStart:null,digTurn:null,
+          me:{x:5.5,y:17,z:4.5},view:{...g.view,tool:0}});
+        look('pointerdown',240,552);
+        look('pointermove',190,555);
+        look('pointerup',240,560);
+        send('pointerup',82,590);
+        const held=Math.round(g.digT*1500);
+        send('pointerdown',84,595);
+        return {paused,released:[held,...sample(600)]};
       } finally {
+        send('pointercancel',84,601);
         send('pointercancel',82,541);
         send('pointercancel',81,541);
         Object.assign(g,saved);
       }
     });
-    assert.deepEqual(resumedDig,[true,true,102,17,8,16],'34 ms pause and 16 ms back on diamond');
+    assert.deepEqual(resumedDig.paused,[true,true,102,17,8,16],'34 ms pause and 16 ms back on diamond');
+    assert.deepEqual(resumedDig.released,[30,8,12.5],'30 ms on diamond, 5 ms idle, 5 ms held again');
     // A final release can fall between two position updates. The observer
     // must see one stop even when the local action flag has already cleared.
     const pause=await page.evaluate(()=>{
