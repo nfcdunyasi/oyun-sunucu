@@ -720,6 +720,16 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - Mobil Chromium'da ilk 35 ms'lik elmas kazısı 0 ms sayılıyordu. 5 ms ara ve 5 ms yeniden basış sonunda 5 ms görünen ilerleme artık beklenen 17,5 ms. Chromium CPU ve WebGL, WebKit, hareket, kazma, ışık, doku, su, ses, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti. Standart ve geniş seride 22 ölçüm değişmedi. 6.000 başlangıçta ortak hedef yoktu. Yinelenen seri bir kez sayılınca 1.040/1.040 bot puan aldı.
 - **Durum** V2 tamamlandı. Fiziksel telefon, pil, cihaz FPS'si ve hücresel ağ doğrulanmadı. Sırada bağlantı kesintisiyle çakışan kısa basışın yeniden katılınca başka bir hedefe ilerleme aktarmadığını kontrol et. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Yeniden bağlanırken gecikmiş kazı basışı
+
+`3294006` kesinti anında basılı olan kazmayı durduruyordu. Ancak tarayıcı eski bir basışı bağlantı döndükten veya eksik bloklar tamamlandıktan sonra iletirse bu basış yeni açılan madende kazı başlatabiliyordu. İstemci artık bu iki durumda son eksik paketin işlendiği zamanı kaydediyor. Oyun alanında ve eylem düğmelerinde daha önce başlayan basışları parmağı yakalamadan eliyor. Normal paketler bu zamanı değiştirmiyor. Kazma süresi, puanlar ve sunucu değişmedi.
+
+- `mobile.test.cjs` eski sürümde hem eksik elmas güncellemesini izleyen fare basışında hem de bağlantı kesikken başlayan dokunuşta hata verdi. Yeni sürümde eski basıştan kalan ilerleme sıfır, yeni basış etkin. Turun tohumu, bitiş zamanı ve 13 puan korundu. Mobil Chromium CPU, WebGL ve WebKit testleri geçti.
+- Mobil Chromium CPU emülasyonunda her sürüm için bir kez oda bağlantısı kesilip yeniden kuruldu. Ardından beş haritada 20'şer tohumla (194814 + k × 17891231) farklı türde bitişik iki cevher seçildi. Öndeki kaldırılıp eski basış iletildi, son kareden bir kare süresinin %80'i sonra bırakıldı. Dokunma ve fareyle 20, 30, 60 ve 120 Hz zamanlamalarında arkadaki cevhere yanlış ilerleme yazılan deneme sayısı 800/800'den 0/800'e indi. Ayrı kontrolde kare süresinin %10'unda başlayıp %80'inde biten yeni basışın süresi iki sürümde de 800/800 doğruydu. Gecikme kontrollü üretildi, gerçek ağda görülme sıklığı ölçülmedi.
+- Standart ve geniş maden testinde 22 ölçüm aynı kaldı. 6.000 başlangıçta ortak hedef yoktu. Yinelenen seri bir kez sayıldığında 1.040/1.040 bot puan aldı. Standart seride harita sırasıyla toplam puanlar 3152, 3342, 2769, 3010 ve 2561, ilk puan medyanları 10,08–13,30 saniyeydi. Kazma, hareket, doku, su, ışık, ses, kısa performans ve beş haritada 12 oyunculu 15 yeniden bağlantı testi geçti.
+- Yeniden bağlandıktan sonra başlatılıp bir sonraki normal oyun paketinin işlendiği kareye kadar bekletilen dokunma ve fare basışları da kabul edildi. İkisinde de kazı başlangıcı olayın zamanıyla eşleşti.
+- **Durum** V2 tamamlandı. Fiziksel telefon, hücresel ağ, pil ve cihaz FPS'si doğrulanmadı. Sırada bağlantı kesintisi tur değişimiyle çakıştığında eski basışın yeni turda kazı başlatmadığını kontrol et. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

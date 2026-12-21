@@ -918,13 +918,17 @@ async function run(){
         g.ctx.sendQuiet('dig',{seed,i,expected:g.wb[i]});
       };
       const update=g.update;
-      let stage=0,gap;
+      let stage=0,gap,queuedMouse;
       try {
         return await new Promise((resolve,reject)=>{
           const timeout=setTimeout(()=>reject(Error('sync timeout at stage '+stage)),8000);
           g.update=function(root,ctx){
             const v=ctx.view;
-            if(stage===1 && v.es?.[0]===diamond){stage=2;return}
+            if(stage===1 && v.es?.[0]===diamond){
+              queuedMouse=new PointerEvent('pointerdown',{pointerId:1,pointerType:'mouse',button:0});
+              stage=2;
+              return;
+            }
             if(stage===2 && v.e0>this.applied)this.digging=true; // held at the gap
             update.call(this,root,ctx);
             if(stage===0 && this.wb[coal]===0){
@@ -937,7 +941,11 @@ async function run(){
             }else if(stage===3 && !this.syncing()){
               clearTimeout(timeout);
               this.stepCompass(0);
-              resolve({gap,offset:v.e0-start,count:v.es.length/2,block:this.wb[diamond],
+              // A press targeting the old world arrives after the missing edit.
+              this.el.cv.dispatchEvent(queuedMouse);
+              const staleDig=this.mouseDig || !!this.look;
+              this.el.cv.dispatchEvent(new PointerEvent('pointercancel',{pointerId:1,pointerType:'mouse'}));
+              resolve({gap,staleDig,offset:v.e0-start,count:v.es.length/2,block:this.wb[diamond],
                 playing:this.playing(),points:v.players[v.me].s-points,
                 compass:getComputedStyle(this.el.det).display!=='none' && this.signalTarget?.i!==diamond});
             }
@@ -946,7 +954,7 @@ async function run(){
         });
       } finally {g.update=update}
     });
-    assert.deepEqual(recovered,{gap:[false,8,false,'none'],offset:1,count:1,block:0,playing:true,points:13,compass:true});
+    assert.deepEqual(recovered,{gap:[false,8,false,'none'],staleDig:false,offset:1,count:1,block:0,playing:true,points:13,compass:true});
     console.log('PASS missing diamond delta, sync and resumed play');
     // Lose only the game connection. The browser stays online and the finger stays down.
     const before=await page.evaluate(()=>{
@@ -966,19 +974,25 @@ async function run(){
       g.update(null,g.ctx); // Repainting the cached view is not a new packet.
       return [navigator.onLine,g.playing(),g.digging,g.digT,!!g.el.btns.querySelector('[data-pointer]')];
     }),[true,false,false,0,false]);
+    const delayedPress=await page.evaluateHandle(()=>new PointerEvent('pointerdown',{pointerId:94,pointerType:'touch'}));
     await page.waitForFunction(()=>window.__BA._dbg().G?.playing());
     assert.notEqual(transport.socket,socket);
-    const resumed=await page.evaluate(()=>{
+    const resumed=await page.evaluate(delayed=>{
       const g=window.__BA._dbg().G,button=g.el.btns.querySelector('[data-b="dig"]');
       const press=(type,id)=>button.dispatchEvent(new PointerEvent(type,{pointerId:id,pointerType:'touch'}));
       const state=[g.seed,g.view.endsAt,g.view.players[g.view.me].s,g.digging,g.digT];
       press('pointerup',92);
+      button.dispatchEvent(delayed);
+      const staleDig=g.digging || !!button.dataset.pointer;
+      press('pointerup',94);
+      const progress=g.digT;
       press('pointerdown',93);
-      state.push(g.digging);
+      const freshDig=g.digging;
       press('pointercancel',93);
-      return state;
-    });
-    assert.deepEqual(resumed,[...before,false,0,true]);
+      return {state,staleDig,progress,freshDig};
+    },delayedPress);
+    await delayedPress.dispose();
+    assert.deepEqual(resumed,{state:[...before,false,0],staleDig:false,progress:0,freshDig:true});
     console.log('PASS socket loss cancels mining until a fresh press');
     if(renderer && !safari){
       await page.evaluate(()=>window.__BA._dbg().G.X.gl.getExtension('WEBGL_lose_context').loseContext());

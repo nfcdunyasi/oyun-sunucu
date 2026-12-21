@@ -1707,6 +1707,7 @@ class Game {
     this.applied = 0;
     this.pend = new Map();
     this.offline = false;
+    this.resumedAt = 0;
     this.evSeen = 0;
     this.evFirst = true;
     this.panelKey = '';
@@ -2090,6 +2091,8 @@ class Game {
       armT = setTimeout(() => { if (this.dead) return; delete b.dataset.act; b.classList.remove('arm'); b.textContent = '✕'; }, 2600);
     });
     this.el.view.addEventListener('click', () => { if (!this.playing() || this.cpu) return; this.cam.fp = !this.cam.fp; this.el.view.setAttribute('aria-pressed',String(this.cam.fp)); });
+    // Kesinti sırasında kuyruğa giren basış yeni dünyada hedef seçmesin.
+    const canPress=e=>this.playing() && (!e.timeStamp || e.timeStamp>=this.resumedAt);
     // Her parmak yalnızca başladığı düğmeyi yönetir. Sürükleyip bırakarak iptal et.
     this.el.btns.querySelectorAll('[data-b]').forEach(b=>{
       const k=b.dataset.b;
@@ -2115,7 +2118,7 @@ class Game {
       };
       b.addEventListener('pointerdown',e=>{
         e.preventDefault();
-        if (b.dataset.pointer || !this.playing()) return;
+        if (b.dataset.pointer || !canPress(e)) return;
         b.dataset.pointer=String(e.pointerId);
         try { b.setPointerCapture(e.pointerId); } catch {}
         b.classList.add('on');
@@ -2142,7 +2145,7 @@ class Game {
     const lookTouches = new Map();
     cv.addEventListener('contextmenu', (e) => e.preventDefault());
     cv.addEventListener('pointerdown', (e) => {
-      if (!this.playing()) return;
+      if (!canPress(e)) return;
       const r = this.el.wrap.getBoundingClientRect();
       const lx = e.clientX - r.left, ly = e.clientY - r.top;
       try { cv.setPointerCapture(e.pointerId); } catch { /* yok */ }
@@ -2333,6 +2336,7 @@ class Game {
     if (root && root.dataset.ba !== '1') { root.dataset.ba = '1'; root.innerHTML = '<p class="py-16 text-center">Blok Adası<\/p>'; }
     const v = ctx.view;
     const prev = this.view;
+    const interrupted = this.offline || this.syncing();
     this.view = v;
     if (!ctx.isHost || v?.phase!=='ready' || v.seed!==prev?.seed) {
       this.menuRequest=null;
@@ -2376,11 +2380,13 @@ class Game {
     // Önce kesinti sırasında biriken olayları işle. Önbellekteki görünüm bağlantıyı açmaz.
     if (v!==prev) {
       this.lastPacket=performance.now();
+      const synced=!this.syncing();
+      if (interrupted && synced) this.resumedAt=this.lastPacket;
       // Yolda kaybolan paketlerde de son düzenleme sayfasını bekle.
-      if (this.fuses.length && (v.es?.length || this.offline) && !this.syncing()) {
+      if (this.fuses.length && (v.es?.length || this.offline) && synced) {
         this.fuses = this.fuses.filter(f => this.wb[f.i] === 33);
       }
-      if (this.offline && !this.syncing()) {
+      if (this.offline && synced) {
         // Tüm sayfalar geldi. applyEdits onaylananları zaten bekleyenlerden çıkardı.
         this.offline=false;
         if (v.phase==='play') this.stepPending(true);
