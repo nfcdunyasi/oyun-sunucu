@@ -4,14 +4,16 @@ const src=require('node:fs').readFileSync(require('node:path').join(__dirname,'c
 const section=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)));
 const pulses=[],device={vibrate:pattern=>pulses.push(pattern)};
 let now=10000;
-const Miner=Function('pcol','esc','navigator','vibrate','clamp','performance',
+const Miner=Function('pcol','esc','navigator','vibrate','clamp','performance','damp',
   section('// ==GEN==','/* ============================ stil')+
+  section('const PW =','const icons =')+
   'return class Miner {static crackStage=crackStage;static hardness=HARD;'+section('  onEvents(','  onPhase(prev, v)')+
   section('  syncing() {','  /* ---------- sunucudan gelen görünüm')+
   section('  sparkle(x, y, z, t)','  explode(')+section('  setLocal(i, t)','  syncPlayers(v)')+
-  section('  blk(x, y, z) {','\n')+section('  camDir() {','  stepCam(dt) {')+
-  section('  ray() {','  placement(h)')+section('  tryPut()','  burst(x, y, z, t, n, nrm)')+
-  section('  burst(x, y, z, t, n, nrm)','  ambient(dt)')+'}')(String,String,device,device.vibrate,(x,a,b)=>Math.min(b,Math.max(a,x)),{now:()=>now});
+  section('  blk(x, y, z) {','\n')+section('  camDir() {','  placement(h)')+
+  section('  tryPut()','  burst(x, y, z, t, n, nrm)')+
+  section('  burst(x, y, z, t, n, nrm)','  ambient(dt)')+'}')(String,String,device,device.vibrate,
+    (x,a,b)=>Math.min(b,Math.max(a,x)),{now:()=>now},(a,b,k,t)=>a+(b-a)*(1-Math.exp(-k*t)));
 const el={style:{setProperty(){}},classList:{toggle(){}}};
 function fixture(tool=0){
   const sounds=[],sent=[];
@@ -419,6 +421,41 @@ function swipeFixture(b,tool,hz,queued){
   g.stepTarget(0);
   return {g,sent,i,dt,move,event,frame,queued};
 }
+// The same short swipe stays on an open face but catches the side of
+// a narrow cave. Compare both with and without a frame mid-gesture.
+for(const hz of [30,60,120])for(const cave of [false,true])for(const release of [false,true]){
+  for(const drawn of [false,true]){
+    const {g,dt,move,event,frame}=swipeFixture(8,0,hz,false);
+    const at=(x,z)=>18*4096+z*64+x;
+    const target=at(cave?7:9,5);
+    g.wb.fill(0);
+    g.wb[target]=8;
+    g.wb[target-64]=17;
+    if(cave)g.wb[at(2,6)]=g.wb[at(5,6)]=3;
+    g.me={x:5.5,y:17,z:5.5,ground:true,ph:0};
+    g.opts.fov=70;
+    g.cam={yaw:Math.PI/2,pitch:Math.atan2(-.1,cave?2:4),fp:false,dist:5.2};
+    g.stepCam(0);
+    frame(0);
+    assert.equal(g.digI,target);
+    g.digT=.8;
+    move(226,.2);
+    if(drawn){g.stepCam(0);frame(.35)}
+    const pose={...g.cam,yaw:Math.PI/2};
+    if(release)g.endDig(event(.45));
+    move(240,.65);
+    assert.deepEqual(g.cam,pose,'sampling a swipe must not move the rendered camera');
+    if(release)g.beginDig(event(.85));
+    g.stepCam(0);
+    frame(1);
+    const kept=cave ? 0 : release ? .8+.45*dt/1500-.4*dt*.003 : .8;
+    const start=release ? .85 : cave ? .65 : 0;
+    assert.equal(g.digI,target);
+    assert(Math.abs(g.digT-kept-(1-start)*dt/1500)<1e-9,
+      `shoulder camera ${hz} Hz cave=${cave} release=${release} drawn=${drawn}`);
+  }
+}
+console.log('PASS third-person return swipes across open and obstructed sight lines');
 // Leave a partially mined face and return. Drawing a frame on the other
 // ore must not change the first strike or the frame that breaks the block.
 for(const mode of ['paused','resumeAway','held','waiting','same'])

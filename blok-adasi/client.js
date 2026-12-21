@@ -3193,8 +3193,7 @@ class Game {
   /* ---------- kamera + hedef ---------- */
   camDir() { const c = this.cam; return [Math.sin(c.yaw) * Math.cos(c.pitch), Math.sin(c.pitch), Math.cos(c.yaw) * Math.cos(c.pitch)]; }
   // Dokunma hareketleri arasında da çizimle aynı omuz düzeltmesini kullan.
-  aimDir(d) {
-    const c=this.cam;
+  aimDir(d, c=this.cam) {
     if (c.fp || !c.aimSide) return d;
     const x=d[0]+Math.cos(c.yaw)*c.aimSide, y=d[1]-c.aimLift, z=d[2]-Math.sin(c.yaw)*c.aimSide;
     const length=Math.hypot(x,y,z);
@@ -3223,7 +3222,15 @@ class Game {
     this.eyeY = damp(this.eyeY, feet, p.ground ? 14 : 30, dt);
     this.landK = Math.max(0, (this.landK || 0) - dt * 4.5);
     const fpBob = !this.reduced && c.fp && p.walk && p.ground ? Math.sin(p.ph * 2) * 0.04 : 0;
-    const eye = [p.drawX??p.x, this.eyeY + EYE + fpBob - (this.reduced ? 0 : this.landK * 0.14), p.drawZ??p.z];
+    c.eye = [p.drawX??p.x, this.eyeY + EYE + fpBob - (this.reduced ? 0 : this.landK * 0.14), p.drawZ??p.z];
+    c.viewYaw=c.yaw;
+    c.viewPitch=c.pitch;
+    this.positionCam(c,d,dt);
+    const aim=this.aimDir(d);
+    c.tx = c.ex + aim[0]; c.ty = c.ey + aim[1]; c.tz = c.ez + aim[2];
+  }
+  positionCam(c,d,dt) {
+    const eye=c.eye;
     if (c.fp) {
       c.ex = eye[0]; c.ey = eye[1]; c.ez = eye[2];
     } else {
@@ -3253,12 +3260,18 @@ class Game {
       c.aimLift=lift*k/(back+focus);
       c.back=back;
     }
-    const aim=this.aimDir(d);
-    c.tx = c.ex + aim[0]; c.ty = c.ey + aim[1]; c.tz = c.ez + aim[2];
   }
   // ekran merkezinden ışın: ilk dolu blok + yüz normali (DDA)
   ray() {
-    const c = this.cam, d = this.aimDir(this.camDir());
+    const dir=this.camDir();
+    let c=this.cam;
+    // İki kare arasındaki kaydırmada ışının başlangıcı da omuzla döner.
+    // Çizilen kamerayı değiştirmeden ve geri çekilmeyi ilerletmeden ölç.
+    if (!c.fp && c.eye && (c.yaw!==c.viewYaw || c.pitch!==c.viewPitch)) {
+      c={...c};
+      this.positionCam(c,dir,0);
+    }
+    const d=this.aimDir(dir,c);
     let x = Math.floor(c.ex), y = Math.floor(c.ey), z = Math.floor(c.ez);
     const sx = Math.sign(d[0]) || 1, sy = Math.sign(d[1]) || 1, sz = Math.sign(d[2]) || 1;
     const tdx = Math.abs(1 / (d[0] || 1e-9)), tdy = Math.abs(1 / (d[1] || 1e-9)), tdz = Math.abs(1 / (d[2] || 1e-9));
