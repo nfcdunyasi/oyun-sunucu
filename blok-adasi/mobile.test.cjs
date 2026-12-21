@@ -180,10 +180,30 @@ async function run(){
       await new Promise(requestAnimationFrame);
       const loading=test(g.el.cv,duringLoad);
       const fresh=test(g.el.cv,new PointerEvent('pointerdown',mouse));
-      return {menu,loading,fresh};
+      // A tab switch can fire blur alone, or hide the page and deliver
+      // queued input after the page becomes visible again.
+      const touch=()=>new PointerEvent('pointerdown',{pointerType:'touch',pointerId:76});
+      const beforeBlur=touch();
+      await new Promise(requestAnimationFrame);
+      window.dispatchEvent(new Event('blur'));
+      const blurred=test(button,beforeBlur);
+      let hidden,queued;
+      try {
+        Object.defineProperty(document,'hidden',{configurable:true,value:true});
+        g.visibility();
+        hidden=test(button,touch());
+        queued=new PointerEvent('pointerdown',mouse);
+        await new Promise(resolve=>setTimeout(resolve,20));
+      } finally {
+        delete document.hidden;
+        g.visibility();
+      }
+      const delayed=test(g.el.cv,queued);
+      const resumed=test(button,touch());
+      return {menu,loading,fresh,blurred,hidden,delayed,resumed};
     },menuPress);
     await menuPress.dispose();
-    assert.deepEqual(firstPress,{menu:false,loading:false,fresh:true});
+    assert.deepEqual(firstPress,{menu:false,loading:false,fresh:true,blurred:false,hidden:false,delayed:false,resumed:true});
     assert.equal(startCommands,4);
     console.log('PASS lost start, explicit retry and cancellation while the last guest loads');
     assert.equal(await page.evaluate(()=>{

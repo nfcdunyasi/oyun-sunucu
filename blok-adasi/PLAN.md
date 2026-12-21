@@ -739,6 +739,15 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - `mobile.test.cjs` hazırlık ve ilk görüntü sırasındaki basışları ve ardından gelen geçerli basışı denetliyor. Chromium CPU ve WebGL, WebKit, kazma, hareket, doku, su, ışık, ses, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti. Standart ve geniş maden testlerinde 22 ölçüm aynıydı. 6.000 başlangıçta ortak hedef yoktu. Yinelenen seri bir kez sayıldığında 1.040/1.040 bot puan aldı. Standart serinin harita başına puanları 3152, 3342, 2769, 3010 ve 2561, ilk puan medyanları 10,08–13,30 saniyeydi.
 - **Durum** V2 tamamlandı. Fiziksel telefonda FPS, pil ve hücresel ağda gecikme sıklığı doğrulanmadı. Sıradaki kontrolde sekme arka plana alınıp geri geldiğinde gecikmiş basışın kazı başlatmadığını sına. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Sekmeye dönünce gecikmiş kazı basışı
+
+`6b2af0a` odak kaybında basılı kazmayı durduruyordu. Ancak tarayıcının sonradan ilettiği eski bir dokunuş yeniden kazı başlatabiliyordu. Ayrıca gizli sekmede yeni basış kabul ediliyordu. İstemci artık kontrolleri sıfırlarken saati kaydediyor. Kazma ve diğer eylem düğmeleri ile oyun alanı, önceki basışları ve sayfa gizliyken iletilen basışları yok sayıyor. Dönüşte yeni bir bekleme süresi yok. Sunucu, kazma süresi ve puanlar değişmedi.
+
+- Mobil Chromium'da ikinci sekmeye geçiş odak kaybı üretti. Tarayıcı sayfayı görünür bildirdiği için gizlenme ve dönüş olaylarını ayrıca taklit ettik. Geçişten önceki zaman damgasıyla dönüşte iletilen dokunuş iki eski sürüm denemesinde de yaklaşık %16,7 ilerleme üretmişti. Yeni sürümde ikisi de sıfır kaldı. İlk yeni basış çalıştı. Ayrı düğme testinde eski basışlar zıplamayı, blok yerleştirmeyi ve dinamiti tetiklemedi.
+- Mobil Chromium'da beş haritada 20'şer tohum (194814 + k × 17891231), beş cevher, 20/30/60/120 Hz ve fare ile dokunma kullanıldı. Kontrollü saatle odak kaybından önce başlayan, gizliyken iletilen ve dönüşe kadar bekletilen basışlar ayrı ayrı sınandı. Üç durumda da hatalı ilerleme 800/800'den 0/800'e indi. Kare süresinin %10'unda başlayıp %80'inde biten yeni basışın süresi iki sürümde de 800/800 doğru ölçüldü.
+- `mobile.test.cjs` eski sürümde üç durumu da yakaladı. Chromium CPU, WebGL ve WebKit testleri, kazma, hareket, doku, su, ışık, ses, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testi geçti. Standart ve geniş seride 22 ölçüm aynı kaldı. 6.000 başlangıçta ortak pusula hedefi yoktu. Yinelenen seri bir kez sayılınca 1.040/1.040 bot puan aldı. Standart seride harita sırasıyla 3152, 3342, 2769, 3010 ve 2561 puan toplandı. İlk puan medyanları 10,08–13,30 saniyeydi.
+- **Durum** V2 tamamlandı. Fiziksel cihazda olay sıklığı, FPS, pil ve hücresel ağ doğrulanmadı. Sıradaki kontrolde rakip sekme gizliyken hedefi kazarsa dönüşteki ilk karede pusula ile kazı hedefinin güncelliğini sına. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

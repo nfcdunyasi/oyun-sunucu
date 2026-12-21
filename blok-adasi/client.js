@@ -2091,8 +2091,7 @@ class Game {
       armT = setTimeout(() => { if (this.dead) return; delete b.dataset.act; b.classList.remove('arm'); b.textContent = '✕'; }, 2600);
     });
     this.el.view.addEventListener('click', () => { if (!this.playing() || this.cpu) return; this.cam.fp = !this.cam.fp; this.el.view.setAttribute('aria-pressed',String(this.cam.fp)); });
-    // Tur veya bağlantı beklerken kuyruğa giren basış yeni adada hedef seçmesin.
-    const canPress=e=>this.playing() && (!e.timeStamp || e.timeStamp>=this.resumedAt);
+    const canPress=e=>!document.hidden && this.playing() && (!e.timeStamp || e.timeStamp>=this.resumedAt);
     // Her parmak yalnızca başladığı düğmeyi yönetir. Sürükleyip bırakarak iptal et.
     this.el.btns.querySelectorAll('[data-b]').forEach(b=>{
       const k=b.dataset.b;
@@ -2246,6 +2245,8 @@ class Game {
     window.addEventListener('keydown', this.onKey);
     window.addEventListener('keyup', this.onKey);
     this.onBlur = () => {
+      // Kontroller sıfırlanmadan önce başlayan bir basış sonradan iletilebilir.
+      this.resumedAt=performance.now();
       this.keys.clear();
       this.jumpHeld = this.mouseDig = this.digging = false;
       this.digStart=null;
@@ -2271,7 +2272,7 @@ class Game {
     this.visibility = () => {
       this.onBlur();
       this.cpuFrame=null;
-      this.lastT = performance.now();
+      this.lastT = this.resumedAt;
       cancelAnimationFrame(this.raf);
       if (!document.hidden && !this.dead) this.raf=requestAnimationFrame(this.frameB);
       if (document.hidden) { this.snd.music(null); this.snd.silenceEffects(); }
