@@ -334,8 +334,10 @@ async function run(){
       const t=performance.now();
       g.lastT=t-150;
       g.ui();g.stepCompass(0);
-      frame(t-100);frame(t-50);
-      const exposed=g.hit?.b===7 && g.signalTarget?.i===back;
+      frame(t-100);
+      const exposed=g.hit?.b===7 && g.signalTarget?.i===back && el.tgt.textContent.startsWith('Altın ') &&
+        g.digT===0 && digs.length===1;
+      frame(t-50);
       g.digT=.999;
       g.pend.get(front).t=performance.now()-3501;
       frame(t);

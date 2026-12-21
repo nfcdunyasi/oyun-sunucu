@@ -20,6 +20,34 @@ async function run(){
         visible:[],hit:null,fov:1,time:0,shake:0});
       const gl=g.X?.gl;
       const index=(y,z)=>(y*64+z)*64+4;
+      // Only one chunk fits in a slow frame. Removing or replacing the
+      // block at z=7 must not show sky through the gold at z=8.
+      const boundary=[];
+      if(gl){
+        const s=Object.assign(Object.create(g),{prepared:true,level:1,map:0,dark:.6,
+          wb:g.wb.slice(),dirty:new Set(),chunks:[],cam:{...g.cam,yaw:0,pitch:0}});
+        const front=index(18,7);
+        s.wb[front]=8;s.wb[front+64]=7;
+        s.markDirty(front);
+        while(s.dirty.size)s.flushMesh();
+        s.hit=s.ray();
+        const sample=()=>{
+          s.draw();
+          const pixels=new Uint8Array(16*16*4);
+          gl.readPixels((gl.drawingBufferWidth>>1)-8,(gl.drawingBufferHeight>>1)-8,16,16,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+          return [0,1,2].map(c=>Math.round(pixels.reduce((sum,v,i)=>sum+(i%4===c?v:0),0)/256));
+        };
+        for(const t of [0,21,0]){
+          const prior=s.hit;
+          s.wb[front]=t;s.markDirty(front);
+          s.hit=s.ray();
+          s.flushMesh(1,prior);
+          const first=sample(),pending=s.dirty.size;
+          s.flushMesh(1);
+          boundary.push({first,pending,settled:sample()});
+        }
+        s.remeshAll();
+      }
       const clips=[],tones=[],canopy=[];
       function render(type,covered,distance=4.5,side){
         g.me.z=g.cam.ez=7-distance;
@@ -134,11 +162,18 @@ async function run(){
       for(let i=0;i<30;i++)g.ambient(1/60);
       const sparks=g.amb.length;
       g.reduced=true;g.ambient(.05);
-      return {canopy,clips,tones,reflection,gl:!!gl,surface,contact,restored,sunX,sunZ,cave,near,far,adaptation,open,pools,snow,reduced,underground,
+      return {boundary,canopy,clips,tones,reflection,gl:!!gl,surface,contact,restored,sunX,sunZ,cave,near,far,adaptation,open,pools,snow,reduced,underground,
         reopened,sparks,reducedSparks:g.amb.length};
     },Number(process.env.LIGHT_LEVEL||1));
     console.log(JSON.stringify(result));
     assert.equal(result.gl,!cpu);
+    if(!cpu){
+      for(const {first,pending,settled} of result.boundary){
+        assert.equal(pending,1,'second chunk stays within the normal queue');
+        assert.deepEqual(first,settled,'target face visible before the adjacent chunk rebuild');
+      }
+      assert.notDeepEqual(result.boundary[0].first,result.boundary[1].first);
+    }
     const [grove,palm,pine,ash,tropical]=result.canopy;
     assert(palm[0]>grove[0]+15 && pine[2]>grove[2]+15);
     assert(ash[0]>ash[1] && tropical[2]>grove[2]+10);

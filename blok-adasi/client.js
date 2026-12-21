@@ -1251,10 +1251,12 @@ function magLight(wb) {
   return L;
 }
 function meshChunk(wb, cx, cz, map = 0) {
+  return meshRegion(wb, map, cx * CH, cz * CH, CH, 0, H);
+}
+function meshRegion(wb, map, x0, z0, width, y0, y1) {
   const op = [], wa = [], pl = [];
   const get = (x, y, z) => (x < 0 || z < 0 || x >= W || z >= D || y >= H ? 0 : y < 0 ? 9 : wb[I(x, y, z)]);
   const occ = (x, y, z) => (isCube(get(x, y, z)) ? 1 : 0);
-  const x0 = cx * CH, z0 = cz * CH;
   const tops = new Map();
   const topOf = (x, z) => {
     if (x < 0 || z < 0 || x >= W || z >= D) return 0;
@@ -1263,7 +1265,7 @@ function meshChunk(wb, cx, cz, map = 0) {
     if (v === undefined) { v = 0; for (let y = H - 1; y >= 0; y--) { const q = wb[I(x, y, z)]; if (q && q !== 6 && q !== 10 && !isPlant(q)) { v = y + 1; break; } } tops.set(k, v); }
     return v;
   };
-  for (let y = 0; y < H; y++) for (let z = z0; z < z0 + CH; z++) for (let x = x0; x < x0 + CH; x++) {
+  for (let y = y0; y < y1; y++) for (let z = z0; z < z0 + width; z++) for (let x = x0; x < x0 + width; x++) {
     const t = wb[I(x, y, z)];
     if (!t) continue;
     if (isCube(t)) {
@@ -3338,7 +3340,7 @@ class Game {
     }
     return h && !h.bed && h.b!==33 ? i : -1;
   }
-  stepTarget(dt) {
+  refreshTarget() {
     const i=this.updateDigTarget(),h=this.hit;
     this.preview = this.placing && h ? this.placement(h) : null;
     this.el.x.classList.toggle('on', !!h);
@@ -3350,6 +3352,10 @@ class Game {
       this.el.tgt.classList.toggle('valuable',!!points);
       if (points) this.el.tgt.style.setProperty('--ore',ORE_RGB[h.b]);
     }
+    return i;
+  }
+  stepTarget(dt) {
+    const i=this.refreshTarget(),h=this.hit;
     // kazma
     const want=(this.digging || this.mouseDig) && i!==-1;
     if (!want) {
@@ -3407,6 +3413,9 @@ class Game {
       if (!PTS[old]) this.pulse(10);
       try { this.ctx.send('dig', { i, expected:old, seed:this.seed, through:h.through }); } catch { /* yok */ }
       if (!this.dugOnce) { this.dugOnce = true; if (!PTS[old]) this.hint('Taş ve toprak puan vermez. Maden damarını bul!', 3400); }
+      // Açılan yüzü hemen göster, bu darbenin süresini ona aktarma.
+      this.refreshTarget();
+      return h;
     }
   }
   placement(h) {
@@ -3727,6 +3736,15 @@ class Game {
       if (!menu && (x*x+z*z>far || (len>.92 && (x*dx+z*dz)<-CH-14))) continue;
       visible.push(ch);
       voxDraw(X,ch.op);
+    }
+    // Süre dolduğunda komşu bölge bekleyebilir. Nişandaki tek bloğu
+    // normal dokusu ve köşe gölgeleriyle çizerek geçici boşluğu kapat.
+    const target = this.hit;
+    if (this.dirty.size && target && isCube(target.b) && this.dirty.has(hitChunk(target))) {
+      const {x, y, z} = target;
+      const block = voxBuf(X, meshRegion(this.wb, this.map, x, z, 1, y, y + 1).op);
+      voxDraw(X, block);
+      voxFree(X, block);
     }
     gl.disable(gl.CULL_FACE);
     voxDraw(X, this.floor);
@@ -4196,13 +4214,13 @@ class Game {
       this.stepCam(dt);
       this.stepLight(dt);
       const previousHit = this.hit;
-      this.stepTarget(dt);
+      const broken = this.stepTarget(dt);
       // Son darbeyi ve geri alınan kazıları pusulaya bu karede yansıt.
       this.stepCompass(dt);
       this.stepParts(dt);
       this.ambient(dt);
       this.stepRemote(dt);
-      this.flushMesh(this.prepared ? 3 : 6, previousHit);
+      this.flushMesh(this.prepared ? 3 : 6, broken || previousHit);
       if (!this.prepared && this.dirty.size) {
         this.progress = Math.floor(100 * (1 - this.dirty.size / (NCX * NCZ)));
         this.showProgress();
