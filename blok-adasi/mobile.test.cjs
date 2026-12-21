@@ -452,7 +452,7 @@ async function run(){
       const g=window.__BA._dbg().G,btn=g.el.btns.querySelector('[data-b="dig"]');
       const r=btn.getBoundingClientRect(),base=performance.now()-600;
       const saved={lastT:g.lastT,hit:g.hit,digI:g.digI,digT:g.digT,
-        digStart:g.digStart,digPausedAt:g.digPausedAt};
+        digStart:g.digStart,digPausedAt:g.digPausedAt,digTurn:g.digTurn,cam:g.cam,wb:g.wb};
       const send=(type,pointerId,ms,dx=0)=>{
         const e=new PointerEvent(type,{pointerType:'touch',pointerId,
           clientX:r.left+r.width/2+dx,clientY:r.top+r.height/2});
@@ -461,19 +461,39 @@ async function run(){
       };
       try {
         send('pointerdown',81,0);
-        Object.assign(g,{lastT:base+500,hit:{x:5,y:18,z:7,b:8},digI:(18*64+7)*64+5,digT:1/3});
+        Object.assign(g,{lastT:base+500,hit:{x:5,y:18,z:7,b:8},digI:(18*64+7)*64+5,digT:1/3,
+          digStart:null,digTurn:null});
         send('pointermove',81,500,-170);
         const stopped=!g.digging;
+        // Turn from diamond to coal during the pause. The final move back
+        // arrives only on pointerup, before the next animation frame.
+        g.cam={ex:5.5,ey:18.5,ez:4.5,fp:true,yaw:0,pitch:0};
+        g.wb=new Uint8Array(g.wb.length);
+        g.wb[g.digI]=8;
+        g.wb[g.digI+1]=17;
+        const look=(type,x,ms)=>{
+          const e=new PointerEvent(type,{pointerType:'touch',pointerId:83,clientX:x,clientY:80});
+          Object.defineProperty(e,'timeStamp',{value:base+ms});
+          g.el.cv.dispatchEvent(e);
+        };
+        look('pointerdown',240,505);
+        look('pointermove',190,510);
+        const other=g.ray()?.b;
+        look('pointerup',240,530);
         send('pointerdown',82,534);
         send('pointerup',81,540);
-        return [stopped,g.digging,Math.round((1/3-g.digT)*1000)];
+        const el=document.createElement('div');
+        const copy=Object.assign(Object.create(g),{lastT:base+550,view:{tool:0},
+          el:{x:el,tgt:el},playing:()=>true,reachOk:()=>true,ctx:{send(){}}});
+        copy.stepTarget(.05);
+        return [stopped,g.digging,Math.round((1/3-g.digT)*1000),other,copy.hit?.b,Math.round(copy.digT*1500)];
       } finally {
         send('pointercancel',82,541);
         send('pointercancel',81,541);
         Object.assign(g,saved);
       }
     });
-    assert.deepEqual(resumedDig,[true,true,102],'34 ms outside the dig button');
+    assert.deepEqual(resumedDig,[true,true,102,17,8,16],'34 ms pause and 16 ms back on diamond');
     // A final release can fall between two position updates. The observer
     // must see one stop even when the local action flag has already cleared.
     const pause=await page.evaluate(()=>{

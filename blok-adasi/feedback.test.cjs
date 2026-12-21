@@ -150,6 +150,24 @@ for(const hz of [10,20,30,60,90,120,144]){
   assert.deepEqual(sent,['dig']);
 }
 console.log('PASS release, idle decay and resumed strikes across frame rates');
+// At 80% on diamond, 34.4 ms idle costs 154.8 ms of extra mining.
+// The exact finish is 34.4 + 300 + 154.8 ms after release, even in an old tab.
+for(const base of [10000,7200000,14400000]){
+  const {g,sent}=fixture();
+  g.ray=()=>({x:5,y:18,z:7,b:8,n:[1,0,0]});
+  now=g.lastT=base;
+  g.stepTarget(0);
+  g.digT=.8;
+  g.endDig({timeStamp:base});
+  now=base+34.4;
+  g.beginDig({timeStamp:now});
+  for(const elapsed of [50,100,150,200,250,300,350,400,450,489.199,489.2]){
+    const last=g.lastT;
+    now=g.lastT=base+elapsed;
+    g.stepTarget((now-last)/1000);
+    assert.equal(sent.length,elapsed===489.2 ? 1 : 0,`clock ${base}, elapsed ${elapsed}`);
+  }
+}
 // A rival reveals a diamond or places a block in front of it, 1 ms before
 // the next frame. Only time spent on the new face counts toward its break.
 for(const placing of [false,true])for(const hz of [20,30,60,120])
@@ -358,6 +376,58 @@ for(const hz of [20,30,60,120])for(const queued of [false,true])for(const multi 
   assert.equal(g.wb[coal+1],0);
 }
 console.log('PASS held dig across adjacent ores, repeated moves and queued frames');
+// Leave a partially mined face and return. Drawing a frame on the other
+// ore must not change the first strike or the frame that breaks the block.
+for(const mode of ['paused','resumeAway','held','waiting','same'])
+for(const drawn of [false,true])for(const extra of [false,true])for(const queued of [false,true])
+for(const hz of [10,20,30,60,90,120,144])for(const b of [17,18,7,19,8])for(const tool of [0,1,2]){
+  const {g,sent}=fixture(tool),i=(18*64+7)*64+5,dt=1000/hz,hard=1000*g.digDuration(b);
+  delete g.ray;
+  delete g.blk;
+  g.wb[i]=b;
+  g.wb[i+1]=b===8 ? 17 : 8;
+  g.cam={ex:5.5,ey:18.5,ez:4.5,yaw:0,pitch:0,fp:true};
+  g.opts.sense=100;
+  const finger={x:240,y:120},base=queued ? 7200000 : 10000;
+  now=base;
+  const event=k=>{
+    now=base+dt*k;
+    return {timeStamp:now};
+  };
+  const move=(x,k)=>swipe.call(g,finger,{clientX:x,clientY:120,...event(k)});
+  const frame=k=>{
+    const last=g.lastT;
+    g.lastT=base+dt*k;
+    now=Math.max(now,g.lastT);
+    g.stepTarget((g.lastT-last)/1000);
+  };
+  g.lastT=base;
+  g.stepTarget(0);
+  g.digT=.8;
+  if(mode!=='held')g.endDig(event(0));
+  move(mode==='same' ? 230 : 190,.2);
+  assert.equal(g.ray().x,mode==='same' ? 5 : 6);
+  if(drawn)frame(.3);
+  if(mode==='resumeAway')g.beginDig(event(.4));
+  move(240,.6);
+  if(extra)move(236,.7);
+  if(mode==='paused'||mode==='same')g.beginDig(event(.8));
+  if(queued)frame(.5);
+  if(mode==='waiting'){frame(.9);g.beginDig(event(.95))}
+  frame(1);
+  const start={paused:.8,resumeAway:.6,held:.6,waiting:.95,same:.8}[mode];
+  const prior=mode==='same' ? .8-.8*dt*.003 : 0;
+  const label=`${mode} ${hz} Hz ore ${b} tool ${tool} drawn ${drawn} extra ${extra} queued ${queued}`;
+  assert(Math.abs(g.digT-prior-(1-start)*dt/hard)<1e-9,label);
+  const end=Math.ceil((1-prior)*hard/dt+start-1e-10);
+  for(let n=2;n<end;n++)frame(n);
+  assert.deepEqual(sent,[],label);
+  frame(end);
+  assert.deepEqual(sent,['dig'],label);
+  assert.equal(g.wb[i],0);
+  assert(g.wb[i+1]);
+}
+console.log('PASS 4200 return swipes and same-face controls with and without intermediate frames');
 // A queued animation frame can have a timestamp older than the pointer event.
 {
   const {g,sent}=fixture();

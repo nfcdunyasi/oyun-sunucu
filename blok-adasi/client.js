@@ -2188,7 +2188,7 @@ class Game {
       if (L.mouse && this.mouseDig && Math.hypot(L.x-L.sx,L.y-L.sy)>7) this.endDig(e,true);
       const k=(L.mouse ? .0055 : .0062)*this.opts.sense/100;
       const pitch=clamp(this.cam.pitch-dy*k*.85,-1.569,1.569);
-      if ((this.digging || this.mouseDig) && (dx || pitch!==this.cam.pitch)) this.noteDigTurn(e);
+      if ((this.digging || this.mouseDig || this.digPausedAt!=null) && (dx || pitch!==this.cam.pitch)) this.noteDigTurn(e);
       this.cam.yaw-=dx*k;
       this.cam.pitch=pitch;
     };
@@ -3244,9 +3244,12 @@ class Game {
   }
   noteDigTurn(e) {
     const turn=this.digTurn ??= {};
-    // Aynı karede ikinci hareket gelirse önceki yönü şimdi ölç.
-    // Tek harekette stepTarget'ın ışını yeterli.
-    if (turn.at!=null) {
+    // İlk harekette son karenin hedefini kullan. Yalnız ara yönlere ışın at.
+    if (turn.at==null) {
+      const h=this.hit;
+      turn.i=h ? I(h.x,h.y,h.z) : -1;
+      turn.since=null;
+    } else {
       const h=this.ray();
       const i=h ? I(h.x,h.y,h.z) : -1;
       if (turn.i!==i) { turn.i=i; turn.since=turn.at; }
@@ -3299,7 +3302,6 @@ class Game {
       h = this.ray();
       if (h && (!this.reachOk(h.x, h.y, h.z) || h.b === 9 || h.b === 38)) h = h && (h.b === 9 || h.b === 38) && this.reachOk(h.x, h.y, h.z) ? Object.assign(h, { bed: true }) : null;
     }
-    const previous=this.hit;
     this.hit = h;
     this.preview = this.placing && h ? this.placement(h) : null;
     this.el.x.classList.toggle('on', !!h);
@@ -3317,11 +3319,13 @@ class Game {
     const i=h ? I(h.x,h.y,h.z) : -1;
     const turn=this.digTurn;
     if (turn?.at!=null) {
-      // Aynı blokta sürüklemek kazıyı kesmez. Yeni blokta ilk temas anını kullan.
-      if (want && (!previous || i!==I(previous.x,previous.y,previous.z))) {
+      // Aynı karede başka bloğa bakıp geri dönmek de kazıyı keser.
+      // Son hedefte kesintisiz geçirilen süreyi yeniden basışla sınırla.
+      if (turn.i!==i || turn.since!=null) {
+        this.digT=0;
         this.digStart=Math.max(this.digStart ?? 0,turn.i===i ? turn.since : turn.at);
       }
-      turn.at=turn.i=null;
+      turn.at=null;
     }
     if (this.digPlacements?.size) {
       const placedAt=this.digPlacements.get(i);
@@ -3352,8 +3356,9 @@ class Game {
     const beats=Math.max(1,Math.round(hard/.32));
     const prev=Math.floor(this.digT*beats);
     const progress=this.digT+dt/hard;
-    // Tam sürede biriken yuvarlama hatası son darbeyi bir kare geciktirmesin.
-    this.digT=progress>=1-1e-12 ? 1 : progress;
+    // Saatlerdir açık sekmede zaman damgalarının farkı yuvarlanabilir.
+    // Son darbede en çok 1 nanosaniyelik farkı yok say.
+    this.digT=(1-progress)*hard<=1e-9 ? 1 : progress;
     const phase=this.digT*beats;
     const fraction=phase-Math.floor(phase);
     // İlk salınım dinlenme konumundan başlar. Kare darbe sınırını

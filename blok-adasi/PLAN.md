@@ -691,6 +691,16 @@ Beş harita × (20 + 80) tohum × 12 oyuncu aynı girdilerle karşılaştırıld
 - Chromium CPU ve WebGL, WebKit, hareket, kazma, doku, su, ses, ışık, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti. Standart ve geniş seride 22 ölçüm satırı aynı kaldı. 6.000 başlangıçta ortak hedef yoktu. Tekrarlanan seriyi bir kez sayınca 1.040/1.040 bot puan aldı.
 - **Durum** V2 tamamlandı. Paket sırası ve kare süreleri yerel olarak simüle edildi. Fiziksel telefon, pil tüketimi ve hücresel ağ doğrulanmadı. Sırada kısa kazı arası sırasında kamera aynı kare içinde başka bir madene dönüp geri geldiğinde hedef ve ilerleme tutarlılığını kontrol et. Yalnız doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Kamera aynı karede madenden ayrılıp geri döndüğünde kazı süresi
+
+`5fe8a73` sürümünde kamera iki kare arasında başka bir madene dönüp geri gelirse ilk madenin ilerlemesi korunabiliyordu. %80 kazılmış elmasta 20 Hz'de, bırakıştan 40 ms sonra tekrar basıldığında kırma isteği arada kare çizilirse 1.550 ms, çizilmezse 550 ms sonra gidiyordu.
+
+- İstemci artık kısa kazı arasında da yön değişimlerini izliyor. İlk hareket son karenin hedefini, son hareket normal hedef kontrolünü kullanıyor. Yalnızca ara yönlere ek ışın atılıyor. Başka bir bloğa bakıp dönüşte ilerleme sıfırlanıyor. Aynı blok üzerindeki kaydırmada olağan ara kaybı dışında ilerleme korunuyor. Sunucu, kazma hızı ve ödüller değişmedi.
+- `feedback.test.cjs` beş cevher, üç kazma seviyesi, 10–144 Hz arasında yedi hız ve farklı hareket, basış ve kare sıralarını kapsıyor. 4.200 karşılaştırmada 1.680 erken ve 4 geç istek sıfıra indi. Yanlış hedef yoktu. Uzun süredir açık bir sekmede zaman farkları yuvarlandığında son darbe bir kare gecikebiliyordu. Bitişte en fazla 1 nanosaniye farkı yok sayarak 10 saniye, 2 saat ve 4 saatlik yapay saatlerle 1.500 ek denemede gecikmeyi 300'den sıfıra indirdim. Bitişten 1 mikrosaniye önce hiç istek çıkmadı.
+- Yerel sunucuda beş harita × 20 tohum (194814 + k × 17891231) × 20/30/60/120 Hz × iki kare düzeni denendi. İkinci oyuncu bitişik cevherlerin önünü açtı. Arada kare çizilmediğinde erken istek 400/400'den 0/400'e indi. Diğer 400 denemede de zamanlama doğruydu. Her iki sürümde her haritada beş cevherden 32'şer kazı toplam 832 puan verdi.
+- Mobil Chromium'da elmas → kömür → elmas dönüşünün son hareketi yalnız parmak kalkarken geldi. Yeniden basıştan 16 ms sonraki elmas ilerlemesi 363 ms'den 16 ms'ye düştü. Chromium CPU ve WebGL, WebKit, hareket, kazma, doku, su, aydınlatma, ses, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti. Standart ve geniş seride 22 ölçüm aynı kaldı. 6.000 başlangıçta ortak hedef yoktu. Tekrarlanan seriyi bir kez sayınca 1.040/1.040 bot puan aldı.
+- **Durum** V2 tamamlandı. Fiziksel telefon, pil ve hücresel ağ ölçülmedi. Sırada tek karede başka madene bakıp geri döndükten sonra aynı kare bitmeden kazma bırakıldığında son basılı sürenin doğru işlenmesini kontrol et. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.
