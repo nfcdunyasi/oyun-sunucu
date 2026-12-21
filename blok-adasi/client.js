@@ -373,6 +373,7 @@ function baGen(seed, map) {
 
 const W = BA_W, D = BA_D, H = BA_H, SEA = BA_SEA, TAU = Math.PI * 2;
 const CH = 8, NCX = W / CH, NCZ = D / CH;
+const hitChunk = h => h ? Math.floor(h.z / CH) * NCX + Math.floor(h.x / CH) : -1;
 const REACH = 6.3;
 const fuseBright = progress => Math.sin(progress * progress * 60) > 0;
 const HARD = { 1: 0.5, 2: 0.45, 3: 0.9, 4: 0.4, 5: 0.75, 6: 0.15, 7: 1.15, 8: 1.5, 11: 0.05, 12: 0.05, 13: 0.05, 14: 0.6, 15: 1.0, 16: 0.7, 17: 0.9, 18: 1.05, 19: 1.3, 34: 0.3, 35: 0.5, 36: 0.75, 37: 0.35, 39: 2.4, 40: 1.05 };
@@ -2461,12 +2462,17 @@ class Game {
       if (ax !== cx || az !== cz || (dx === 0 && dz === 0)) this.dirty.add(az * NCX + ax);
     }
   }
-  flushMesh(max = 3) {
-    if (!this.X || !this.wb) return;
-    let n = 0;
+  flushMesh(max = 3, previousHit) {
+    if (!this.X || !this.wb || !this.dirty.size) return;
     const until=performance.now()+(this.prepared?4:10);
-    for (const k of this.dirty) {
-      if (n>=max || (n && performance.now()>until)) break;
+    // Uzak kazılar birikse de önce kaldırılan hedefi, sonra açılan yüzü yenile.
+    // Kalan bölgeler aynı süre sınırı içinde sırayla işlenir.
+    const prior = this.prepared ? hitChunk(previousHit) : -1;
+    const current = this.prepared ? hitChunk(this.hit) : -1;
+    const queue = this.dirty.values();
+    for (let n = 0; n < max && this.dirty.size; n++) {
+      if (n && performance.now()>until) break;
+      const k = this.dirty.has(prior) ? prior : this.dirty.has(current) ? current : queue.next().value;
       this.dirty.delete(k);
       const cx = k % NCX, cz = Math.floor(k / NCX);
       this.shadowDirty=true;
@@ -2474,7 +2480,6 @@ class Game {
       const old = this.chunks[k];
       if (old) ['op', 'wa', 'pl'].forEach((q) => voxFree(this.X, old[q]));
       this.chunks[k] = { x:(cx+.5)*CH,z:(cz+.5)*CH, op: voxBuf(this.X, m.op), wa: voxBuf(this.X, m.wa), pl: voxBuf(this.X, m.pl) };
-      n += 1;
     }
   }
   setLocal(i, t) {
@@ -2522,6 +2527,7 @@ class Game {
       return;
     }
     const n = es.length / 2;
+    const effects = n > 0 && n <= 130 && !this.offline && !this.evFirstEdits && !globalThis.document?.hidden;
     // Dinamitte aynı pakette onlarca blok değişebilir. Her işlem için en yakını duyulsun.
     let broken=0, breakVol=0, placed=0, placeVol=0;
     for (let k = this.applied - e0; k < n; k++) {
@@ -2532,7 +2538,7 @@ class Game {
       if (old !== t) {
         this.reconcileBlock(i,t);
         // başkasının kazdığı/koyduğu blok: parçacık + ses (uzaklığa göre)
-        if (!pd && !this.offline && !this.evFirstEdits && n<=130) {
+        if (!pd && effects) {
           const x = i % W, z = Math.floor(i / W) % D, y = Math.floor(i / (W * D));
           const dist = this.me ? Math.hypot(x + 0.5 - this.me.x, y + 0.5 - this.me.y, z + 0.5 - this.me.z) : 99;
           const vol = clamp(1 - dist / 22, 0, 1) * 0.7;
@@ -4189,13 +4195,14 @@ class Game {
       if (this.playing()) this.advancePlayer(dt);
       this.stepCam(dt);
       this.stepLight(dt);
+      const previousHit = this.hit;
       this.stepTarget(dt);
       // Son darbeyi ve geri alınan kazıları pusulaya bu karede yansıt.
       this.stepCompass(dt);
       this.stepParts(dt);
       this.ambient(dt);
       this.stepRemote(dt);
-      this.flushMesh(this.prepared ? 3 : 6);
+      this.flushMesh(this.prepared ? 3 : 6, previousHit);
       if (!this.prepared && this.dirty.size) {
         this.progress = Math.floor(100 * (1 - this.dirty.size / (NCX * NCZ)));
         this.showProgress();

@@ -281,6 +281,31 @@ async function run(){
         const frame=t=>{g.loop(t);cancelAnimationFrame(g.raf)};
         return {g,el,view,players,frame,digs};
       }
+      // Five distant edits precede removal of the diamond under the reticle.
+      // Check actual WebGL geometry on the first frame, even with no next hit.
+      const redraw=live.X && [7,0].map(next=>{
+        const gem=front-128,behind=gem+64;
+        const {g,frame}=setup(behind);
+        Object.assign(g,{X:live.X,chunks:[],dirty:new Set([0]),parts:[],evFirstEdits:false,
+          sites:new Set(next?[gem,behind]:[gem]),digging:false,digI:-1,digT:0});
+        delete g.flushMesh;
+        delete g.burst;
+        g.cam.ez=g.me.z=2.5;
+        g.wb[gem]=8;g.wb[behind]=next;
+        const far=[3,4,5,6,7].map(k=>18*4096+4*64+8*k+4);
+        for(const i of far)g.wb[i]=3;
+        frame(1016);
+        const before=[g.hit?.b,g.signalTarget?.type,g.chunks[0].op.n];
+        try{
+          Object.defineProperty(document,'hidden',{configurable:true,value:true});
+          g.applyEdits({e0:0,en:6,es:[...far,gem].flatMap(i=>[i,0])});
+        }finally{delete document.hidden}
+        frame(1032);
+        const after=[g.hit?.b||0,g.signalTarget?.type||0,g.chunks[0].op?.n||0];
+        const pending=[...g.dirty];
+        g.remeshAll();
+        return {before,after,pending,particles:g.parts.length};
+      });
       const races=[0,1].map(winner=>{
         const diamond=front,iron=front+3;
         const {g,el,view,players,frame}=setup(iron);
@@ -403,8 +428,18 @@ async function run(){
       returning.frame(1016);
       standing.push(panel.posB.textContent,panel.lb.querySelector('.gap')?.textContent,
         [...panel.lb.querySelectorAll('span')].map(e=>e.textContent));
-      return {races,board,standing,rollback:{exposed,restored,clean},chains,interrupted,resumed,paused};
+      return {redraw,races,board,standing,rollback:{exposed,restored,clean},chains,interrupted,resumed,paused};
     });
+    if(renderer){
+      for(const [i,r] of feedback.redraw.entries()){
+        assert.deepEqual(r.before,i?[8,8,36]:[8,8,60]);
+        assert.deepEqual(r.after,i?[0,0,0]:[7,7,36]);
+        assert(r.pending.length>=3 && r.pending.length<=5);
+        assert.deepEqual(r.pending,[3,4,5,6,7].slice(-r.pending.length));
+        assert.equal(r.particles,0);
+      }
+      console.log('PASS first visible frame matches the rival edit and preserves the mesh budget');
+    }
     assert.deepEqual(feedback.board,[['A','B'],['B','A'],'A']);
     assert.deepEqual(feedback.standing,['P0','4','Fark · 56',['P5','P4','P3','P2']]);
     assert.deepEqual(feedback.rollback,{exposed:true,restored:true,clean:true});
