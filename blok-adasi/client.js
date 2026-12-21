@@ -1782,6 +1782,14 @@ class Game {
     if (action==='sync') payload.from=this.applied;
     send.call(this.ctx, action, payload);
   }
+  syncOnReturn() {
+    const v=this.view;
+    if (!v) return;
+    // Dönüşteki istek, süresi bitmiş turun ilk sonuç isteği sayılır.
+    const now=this.ctx.serverNow();
+    this.resultSync=v.phase==='play' && now>=v.endsAt ? {sent:1,at:now+1500} : null;
+    this.signal('sync');
+  }
   showProgress() {
     const meter = this.el.panel.querySelector('progress');
     if (meter) meter.value = this.progress;
@@ -2316,7 +2324,7 @@ class Game {
         if (document.hidden) this.signal('unload');
       }
       // Arka plandayken ev sahibi yeni bir ada açmış olabilir.
-      if (!document.hidden && this.view) this.signal('sync');
+      if (!document.hidden) this.syncOnReturn();
     };
     document.addEventListener('visibilitychange', this.visibility);
     // 180° dönüşte boyutlar değişmez. Adres çubuğu ise yalnızca yüksekliği değiştirebilir.
@@ -2332,7 +2340,7 @@ class Game {
     if (orientation?.addEventListener) orientation.addEventListener('change', this.onResize);
     else window.addEventListener('orientationchange', this.onResize);
     this.onOffline=()=>{this.offline=true; this.onBlur();};
-    this.onOnline=()=>{this.ackAt=0; if(this.view) this.signal('sync');};
+    this.onOnline=()=>{this.ackAt=0; this.syncOnReturn();};
     window.addEventListener('offline', this.onOffline);
     window.addEventListener('online', this.onOnline);
     // Oda bağlantısı tek başına koparsa tarayıcı offline olayı göndermiyor.
@@ -2441,7 +2449,7 @@ class Game {
     if (v.phase === 'play') this.page = '';
     this.warned = false;
     this.lastS = null;
-    this.resultSyncAt = null;
+    this.resultSync = null;
     this.restartSyncAt = null;
     this.waitingSyncAt = null;
     this.hint('', 0);
@@ -4083,12 +4091,13 @@ class Game {
     // Kazı bildirimi önce de sonra da gelse süre uyarısı sayaçta dört saniye görünür.
     this.el.tm.classList.toggle('ba-last30', s > 26 && s <= 30);
     if (s !== null) {
-      // Sekme süre dolmadan hemen önce dönmüşse son paket hâlâ kaybolabilir.
-      // Sayaç sıfırda kalırsa yalnız bir kez sonuçları iste.
-      if (s === 0 && !this.offline) {
-        this.resultSyncAt ??= now + 1500;
-        if (now >= this.resultSyncAt) {
-          this.resultSyncAt = Infinity;
+      // Ağ dönse bile ilk yeni paket gelene kadar this.offline açık kalır.
+      // Sonuç ve ilk yanıt kaybolursa bir kez daha iste.
+      if (s === 0 && navigator.onLine !== false) {
+        const sync = this.resultSync ??= {sent:0,at:now+1500};
+        if (sync.sent < 2 && now >= sync.at) {
+          sync.sent++;
+          sync.at=now+1500;
           this.signal('sync');
         }
       }

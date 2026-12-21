@@ -900,6 +900,15 @@ Bölge kuyruğu ve süre denetimi korundu. WebGL, sırası gelmeyen bölgedeki h
 - `mobile.test.cjs` eski sürümde kaybolan ödülü yakaladı. Yeni sürümde Chromium CPU ve WebGL, WebKit, kazma, darbe, hareket, doku, su, ışık, ses, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti. Standart ve geniş serilerde çıktılar birebir aynıydı. 6.000 başlangıçta ortak ilk hedef yoktu. Tekrarlar hariç 1.040/1.040 bot puan aldı. Standart seride harita toplamları 3152, 3342, 2769, 3010 ve 2561 puan, ilk puan medyanları 10,08–13,30 saniyeydi.
 - **Durum** V2'nin 13 aşaması tamamlandı. Fiziksel telefonda ses, titreşim, FPS, pil ve hücresel ağ doğrulanmadı. Sırada tur sonuna yakın bağlantı geri geldiğinde süre, kazı puanı ve sonuç ekranının tutarlılığını kontrol et. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Bağlantı döndüğünde kaybolan tur sonucu
+
+`82e9acf` sürümünde son kazı sunucuda puan aldı. Tur sonu mesajı ve ilk eşitleme yanıtı kaybolunca açık sekme başka sonuç istemedi. Ağa dönen istemci de ilk güncel paketi beklediği için yeniden deneyemedi. İkisinde de sayaç sıfırda kaldı. Artık istemci tur bittiğinde 1,5 saniye bekliyor, ağa veya sekmeye dönüşte ise hemen sonuç istiyor. Yanıt gelmezse 1,5 saniye sonra bir kez daha deniyor. Puanları sunucudan alıyor. Süre, kazı ve puanlama kuralları değişmedi.
+
+- Denetimli saatte beş haritada 20'şer aynı tohumla (194814 + k × 17891231) son milisaniyede kömür, demir, altın, zümrüt veya elmas kazıldı. Harita başına 104 puan korundu. Sunucunun ürettiği paketler mobil Chromium ve WebKit'te tekrarlandı. İki ardışık kayıpta hem açık sekmede hem bağlantı dönüşünde tarayıcı ve senaryo başına doğru kişisel sonuç ve tablo satırı 0/100 → 100/100 oldu. Kayıpsız ve tek kayıplı deneyler 100/100 kaldı. Yanıt geldikten sonra ek istek yoktu. Tüm yanıtlar engellendiğinde istemci iki istekten sonra durdu.
+- Yerel mobil Chromium'da üçer dakikalık iki turda son 1,5 saniyede bir elmas kazıldı. Ağ olayları tarayıcıda taklit edildi, ilk sonuç ve dönüşteki ilk yanıt WebSocket üzerinden düşürüldü. Eski sürüm 7,36 saniye sonra hâlâ sıfır puanla bekliyordu. Yeni sürümde yanıt 1,80 saniyede geldi. Dönüşten 2,29 saniye sonra sonuç özetinde ve kişisel satırda 12 puan göründü. Bunlar tekil ölçümlerdir.
+- `mobile.test.cjs` eski sürümde eksik ikinci isteği yakaladı. Yeni sürümde Chromium CPU ve WebGL, WebKit, kazma, darbe, hareket, doku, su, ışık, ses, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti. Standart ve geniş serilerin çıktıları aynı kaldı. 6.000 başlangıçta ortak ilk hedef yoktu. Tekrarlar hariç 1.040/1.040 bot puan aldı. Standart seride harita toplamları 3152, 3342, 2769, 3010 ve 2561 puan, ilk puan medyanları 10,08–13,30 saniyeydi.
+- **Durum** V2'nin 13 aşaması tamamlandı. Fiziksel cihaz, hücresel ağ, pil ve cihaz FPS'i doğrulanmadı. Sırada sonuç bekleyen misafirin yeni adaya geçişinde sürenin ve puanın sıfırlandığını kontrol et. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

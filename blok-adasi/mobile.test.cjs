@@ -622,19 +622,24 @@ async function run(){
       now=g.view.endsAt-9990;
       g.ui();g.ui();
       const playing=g.playing(),requests=[];
-      g.ctx.sendQuiet=(action,p)=>requests.push([action,p.seed===g.seed]);
-      now=g.view.endsAt;
-      g.ui();
-      now+=1499;
-      g.ui();
-      const early=requests.length;
-      now++;
-      g.ui();
-      now+=3000;
-      g.ui();
-      return {same,clean,playing,warned,ticks,early,requests};
+      g.ctx.sendQuiet=(action,p)=>requests.push([action,p.seed===g.seed,now-g.view.endsAt]);
+      // The final view and the first reply both go missing. No polling after the retry.
+      for(const ms of [0,1499,1500,2999,3000,6000,12000]){
+        now=g.view.endsAt+ms;
+        g.ui();
+      }
+      // A reconnect sends immediately. The game still awaits its first fresh packet.
+      g.offline=true;
+      g.syncOnReturn();
+      for(const ms of [12001,13499,13500,16000,30000]){
+        now=g.view.endsAt+ms;
+        g.ui();
+      }
+      return {same,clean,playing,warned,ticks,requests,waiting:g.offline && !g.playing()};
     });
-    assert.deepEqual(rejoin,{same:true,clean:true,playing:true,warned:true,ticks:1,early:0,requests:[['sync',true]]});
+    assert.deepEqual(rejoin,{same:true,clean:true,playing:true,warned:true,ticks:1,waiting:true,
+      requests:[['sync',true,1500],['sync',true,3000],['sync',true,12000],['sync',true,13500]]});
+    console.log('PASS bounded result retries at the deadline and on reconnect');
     console.log('PASS same-round settings and clean direct rejoin across rounds');
     // Press 1 ms before the next 50 ms frame. Replay on a copy so no real dig is sent.
     const held=await page.evaluate(()=>{
@@ -1401,7 +1406,7 @@ async function run(){
     await page.locator('[data-ba="go"]').waitFor();
     assert(await page.evaluate(()=>{
       const g=window.__BA._dbg().G;
-      return g.view.players[g.view.me].s===0 && g.resultSyncAt==null && !document.querySelector('.ba-results');
+      return g.view.players[g.view.me].s===0 && g.resultSync==null && !document.querySelector('.ba-results');
     }));
     console.log('PASS restart despite missing ready and load confirmation');
     await tap('[aria-label="Lobiye dön"]');
