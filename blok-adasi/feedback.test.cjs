@@ -456,6 +456,48 @@ for(const hz of [30,60,120])for(const cave of [false,true])for(const release of 
   }
 }
 console.log('PASS third-person return swipes across open and obstructed sight lines');
+// The view button and the mining finger can both be released between frames.
+// Both views see the diamond at four blocks. Up close the shoulder sees coal.
+const bindView=Function(section("    this.el.view.addEventListener(", "    const canPress="));
+for(const hz of [30,60,120])for(const fp of [false,true])for(const close of [false,true]){
+  for(const mode of ['resume','held','release']){
+    const {g,dt,event,frame,sent}=swipeFixture(8,0,hz,false);
+    let click;
+    g.el.view={addEventListener(type,fn){if(type==='click')click=fn},setAttribute(){}};
+    bindView.call(g);
+    const gem=18*4096+9*64+5,coal=gem-1;
+    g.wb.fill(0);
+    g.wb[gem]=8;g.wb[coal]=17;
+    g.me={x:close?5.12:5.5,y:17,z:close?7.5:5.5,ground:true};
+    g.opts.fov=70;
+    g.cam={yaw:0,pitch:0,fp,dist:5.2};
+    g.stepCam(0);
+    frame(0);
+    assert.equal(g.digI,close&&!fp?coal:gem);
+    g.digT=.8;
+    if(mode==='resume'){g.endDig(event(0));g.beginDig(event(.05))}
+    click(event(.25));
+    const target=close&&fp?coal:gem;
+    const duration=g.digDuration(g.wb[target])*1000;
+    const label=`${hz} Hz fp=${fp} close=${close} ${mode}`;
+    let progress=close?0:.8;
+    let start=close ? .25 : 0;
+    if(!close&&mode==='resume'){progress-=.05*dt*.003;start=.05}
+    if(mode!=='held'){
+      g.endDig(event(.8));
+      assert.equal(g.digI,target,label);
+      progress=Math.max(0,progress+(.8-start)*dt/duration-.1*dt*.003);
+      g.beginDig(event(.9));
+      start=.9;
+    }
+    g.stepCam(1/hz);
+    frame(1);
+    assert.equal(g.digI,target,label);
+    assert(Math.abs(g.digT-progress-(1-start)*dt/duration)<1e-9,label);
+    assert.deepEqual(sent,[]);
+  }
+}
+console.log('PASS mining across view changes, including release before the next frame');
 // Leave a partially mined face and return. Drawing a frame on the other
 // ore must not change the first strike or the frame that breaks the block.
 for(const mode of ['paused','resumeAway','held','waiting','same'])

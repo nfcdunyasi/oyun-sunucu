@@ -950,6 +950,14 @@ async function run(){
     assert.deepEqual(input.slots,[[true,0],[true,0],[true,1],[true,0]]);
     console.log('touch release, competing fingers, cancellation and wheel',input.dx,input.dy);
 
+    const firstPerson=()=>page.evaluate(()=>window.__BA._dbg().G.cam.fp);
+    if(renderer){
+      const start=await firstPerson();
+      await tap('.ba-view');
+      assert.equal(await firstPerson(),!start,'one tap must switch the view exactly once');
+      await page.keyboard.press('v');
+      assert.equal(await firstPerson(),start,'keyboard view shortcut');
+    }
     // Device-like multi-touch through Chromium's test driver.
     if(!safari){
       const cdp=await page.context().newCDPSession(page);
@@ -959,6 +967,22 @@ async function run(){
         return {id:3,x:b.x+b.width/2,y:b.y+b.height/2};
       };
       const a={x:95,y:281,id:1}, b={x:570,y:185,id:2}, dig=await center('[data-b="dig"]');
+      if(renderer){
+        // Chromium omits click when a second finger joins before release.
+        const view={...await center('.ba-view'),id:1};
+        const start=await firstPerson();
+        for(const [first,second,expected] of [[dig,view,!start],[view,dig,start]]){
+          await touch('touchStart',[first]);
+          await touch('touchStart',[first,second]);
+          await touch('touchEnd',[]);
+          assert.equal(await firstPerson(),expected,'view and dig together');
+          assert(!await page.evaluate(()=>window.__BA._dbg().G.digging));
+        }
+        await touch('touchStart',[view]);
+        await touch('touchMove',[{...view,x:view.x-110}]);
+        await touch('touchEnd',[]);
+        assert.equal(await firstPerson(),start,'dragging off cancels the view change');
+      }
       // A second contact in the walking zone must not steal the camera.
       const extra={x:140,y:270,id:4};
       const yaw=()=>page.evaluate(()=>window.__BA._dbg().G.cam.yaw);

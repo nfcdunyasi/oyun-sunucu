@@ -662,7 +662,7 @@ html.ba-active,html.ba-active body{overscroll-behavior:none;overflow:hidden!impo
 #ky.ba .ba-cpu{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;image-rendering:pixelated}
 #ky.ba .ba-cv{background:transparent!important}
 #ky.ba button{touch-action:manipulation}
-#ky.ba .ba-btns button,#ky.ba .ba-bar button{touch-action:none}
+#ky.ba .ba-btns button,#ky.ba .ba-bar button,#ky.ba .ba-view{touch-action:none}
 #ky.ba .panel .card{touch-action:pan-y}
 #ky.ba .ba-net{position:absolute;top:28%;left:50%;transform:translateX(-50%);background:#672a23;color:white;padding:8px 14px;border-radius:12px;font-weight:800;z-index:22;pointer-events:none;visibility:visible!important}
 #ky.ba .ba-net:empty{display:none}
@@ -2114,11 +2114,13 @@ class Game {
       clearTimeout(armT);
       armT = setTimeout(() => { if (this.dead) return; delete b.dataset.act; b.classList.remove('arm'); b.textContent = '✕'; }, 2600);
     });
-    this.el.view.addEventListener('click', () => { if (!this.playing() || this.cpu) return; this.cam.fp = !this.cam.fp; this.el.view.setAttribute('aria-pressed',String(this.cam.fp)); });
+    // Çoklu dokunmada tarayıcı click göndermeyebilir. Klavye için click'i koru.
+    this.el.view.addEventListener('click',e=>{if (!e.detail) this.toggleView(e);});
     const canPress=e=>!document.hidden && this.playing() && (!e.timeStamp || e.timeStamp>=this.resumedAt);
     // Her parmak yalnızca başladığı düğmeyi yönetir. Sürükleyip bırakarak iptal et.
-    this.el.btns.querySelectorAll('[data-b]').forEach(b=>{
-      const k=b.dataset.b;
+    const actionButtons=[...this.el.btns.querySelectorAll('[data-b]'),this.el.view];
+    actionButtons.forEach(b=>{
+      const k=b===this.el.view ? 'view' : b.dataset.b;
       const owns=e=>b.dataset.pointer===String(e.pointerId);
       const inside=e=>{
         const r=b.getBoundingClientRect();
@@ -2135,11 +2137,13 @@ class Game {
         if (k==='dig') this.endDig(e);
         if (k==='put') { this.placing=false;this.preview=null; }
         if (e.type==='pointerup' && inside(e) && this.playing()) {
+          if (k==='view') this.toggleView(e);
           if (k==='put') this.tryPut();
           if (k==='tnt') this.tryTnt();
         }
       };
       b.addEventListener('pointerdown',e=>{
+        if (k==='view' && e.button!==0) return;
         e.preventDefault();
         if (b.dataset.pointer || !canPress(e)) return;
         b.dataset.pointer=String(e.pointerId);
@@ -2283,7 +2287,7 @@ class Game {
       this.joy = this.look = null;
       lookTouches.clear();
       this.el.joy.style.display = 'none';
-      for (const b of this.el.btns.children) { b.classList.remove('on'); delete b.dataset.pointer; }
+      for (const b of actionButtons) { b.classList.remove('on'); delete b.dataset.pointer; }
       // Menüde ve arka planda normal konum bildirimleri durur. Rakip de
       // son yürüyüş, kazma veya yerleştirme hareketinin bittiğini görsün.
       if (this.me) {
@@ -3192,6 +3196,14 @@ class Game {
 
   /* ---------- kamera + hedef ---------- */
   camDir() { const c = this.cam; return [Math.sin(c.yaw) * Math.cos(c.pitch), Math.sin(c.pitch), Math.cos(c.yaw) * Math.cos(c.pitch)]; }
+  toggleView(e) {
+    if (!this.playing() || this.cpu) return;
+    if (this.digging || this.mouseDig || this.digPausedAt!=null) this.noteDigTurn(e);
+    this.cam.fp = !this.cam.fp;
+    // Kazma parmağı sonraki kareden önce kalkarsa yeni konumdan nişan al.
+    this.stepCam(0);
+    this.el.view.setAttribute('aria-pressed',String(this.cam.fp));
+  }
   // Dokunma hareketleri arasında da çizimle aynı omuz düzeltmesini kullan.
   aimDir(d, c=this.cam) {
     if (c.fp || !c.aimSide) return d;
