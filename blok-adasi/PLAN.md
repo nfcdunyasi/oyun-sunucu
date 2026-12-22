@@ -984,6 +984,16 @@ Bölge kuyruğu ve süre denetimi korundu. WebGL, sırası gelmeyen bölgedeki h
 - Standart ve geniş kazma çıktıları birebir aynı. 6.000 başlangıçta ortak ilk hedef yoktu. Tekrarlar hariç 1.040/1.040 bot puan aldı. Standart toplamlar 3152, 3342, 2769, 3010 ve 2561 puan, ilk puan medyanları 10,08–13,30 saniyeydi. Mobil Chromium WebGL, WebKit, hareket, geri bildirim, doku, su, ışık, ses, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti. Chromium CPU testi eşzamanlı testlerde lobi açılırken iki kez zaman aşımına uğradı, aynı kodla ayrı yerel sunucuda geçti.
 - **Durum** V2'nin 13 aşaması tamamlandı. Fiziksel telefon, hücresel ağ, cihaz FPS'i, pil tüketimi ve gerçek titreşim doğrulanmadı. Sıradaki kontrolde iki oyuncu aynı boşluğa blok ve dinamit koymayı denediğinde reddedilen tahminin geri alınmasını ve envanteri denetle. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Aynı hücreye yerleştirilen blok ve dinamit
+
+İki oyuncu aynı boşluğu seçtiğinde istemci dünyayı ve stoku düzeltiyordu ama “Uzaklaş!” mesajı ilk tahminde kalıyordu. İstemci artık son düzenleme sayfasını ve fitili birlikte kontrol ediyor. Oyuncu dinamit koyduğunda hemen uyarı veriyor. Yerine blok konursa uyarıyı kaldırıyor. Beklenen bloğun yerine rakibin dinamiti konursa uyarıyı kalan fitil süresiyle ve 1,5 saniyeyle sınırlıyor. Sunucu ve puanlama değişmedi.
+
+- `ce1c4b2` ile aynı beş haritada 20'şer tohum (194814 + k × 17891231), iki oyuncu sırası ve 20 ms arayla iki komut sırası denendi. Sunucu benzetiminde 400/400 yarışta ilk geçerli işlem kazanıp yalnız kendi stokunu harcadı. 200 patlamanın 194'ünde puan çıktı. İki oyuncu için ödül ve puanlar patlama alanından hesaplanan değerlerle eşleşti. Dinamiti aynı oyuncunun yerleştirdiği 100 denemede harita toplamları 646, 695, 577, 372 ve 294 puandı.
+- Aynı paketleri 844×390 mobil Chromium CPU ve WebKit'te oynattık. Her tarayıcıda yanlış uyarılar 200 → 0, eksik uyarılar 200 → 0 oldu. Dünya, fitil ve görünen stok her iki sürümde de 800/800 doğruydu. Tekrar paketleri sayacı uzatmadı. Yerel iki oyunculu odada ilk denemede ikinci hedefe nişan alma zaman aşımına uğradı. Açık yüzeylerde (harita 0, tohum 668361080) mobil Chromium'da iki düğmeyle de doğrulandı. Reddedilen oyuncuda 24 blok ve 2 dinamit kaldı.
+- `feedback.test.cjs` eski sürümde eksik uyarıyı yakaladı. İki eşzamanlı tahmin, daha yeni mesaj, bölünmüş paket, geçmiş veya aynı pakette sönen fitil ve tekrarlı teslim kontrolleri geçti. Standart ve geniş kazma çıktıları eski sürümle birebir aynı. 6.000 başlangıçta ortak ilk hedef yoktu. Tekrarlar hariç 1.040/1.040 bot puan aldı. Standart toplamlar 3152, 3342, 2769, 3010 ve 2561 puan, ilk puan medyanları 10,08–13,30 saniyeydi.
+- Mobil Chromium CPU ve WebGL, WebKit, hareket, doku, su, ışık, ses, kısa performans ve 12 oyunculu 15 yeniden bağlantı testleri geçti. Fiziksel cihazda FPS, pil, titreşim ve hücresel ağ doğrulanmadı.
+- **Durum** V2'nin 13 aşaması tamamlandı. Sıradaki kontrolde yerleştirme ve patlama arasında bağlantı koptuğunda geri gelen fitil, uyarı ve stoku karşılaştır. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

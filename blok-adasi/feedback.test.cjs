@@ -9,7 +9,8 @@ const Miner=Function('pcol','esc','navigator','vibrate','clamp','performance','d
   section('// ==GEN==','/* ============================ stil')+
   section('const PW =','const icons =')+
   'return class Miner {static crackStage=crackStage;static hardness=HARD;'+section('  onEvents(','  onPhase(prev, v)')+
-  section('  syncing() {','  /* ---------- sunucudan gelen görünüm')+
+  section('  syncing() {','  newWorld(v) {')+
+  section('  hint(t, ms)','  // maden toplandı:')+
   section('  sparkle(x, y, z, t)','  explode(')+section('  setLocal(i, t)','  syncPlayers(v)')+
   section('  blk(x, y, z) {','\n')+section('  camDir() {','  burst(x, y, z, t, n, nrm)')+
   section('  tryTnt() {','  detect() {')+section('  sendPosition() {','  loop(now) {')+
@@ -716,6 +717,73 @@ for(const action of ['put','tnt']){
 }
 console.log('PASS TNT and block placement at player boundaries, disconnect and movement');
 
+// Both clients target the same cell before either receives the winning edit.
+function contested(action){
+  const {g}=fixture(),i=18*4096+7*64+5;
+  const view={seed:4,map:0,phase:'play',me:0,tnt:2,players:[{},{}],ev:[],en:0};
+  Object.assign(g,{view,seed:4,map:0,me:{x:5.5,y:18,z:9.5},cam:{yaw:0},R:[],X:null,
+    hit:{x:5,y:17,z:7,n:[0,1,0],b:3},inv:{20:2},slotT:()=>20,renderBar(){},
+    el:{ex:{style:{}},wrap:el,hint:{}},applied:0,evSeen:0,fuses:[],time:0,
+    syncPlayers(){},panel(){},onBlur(){},digging:false,evFirstEdits:true});
+  if(action==='put')g.tryPut();else g.tryTnt();
+  const receive=patch=>g.update(null,{...g.ctx,view:{...view,e0:0,en:1,es:[i,21],inv:{20:2},...patch}});
+  return {g,i,receive,warning:()=>!!g.el.hint.textContent?.includes('Uzaklaş')};
+}
+for(const action of ['put','tnt'])for(const lit of [true,false]){
+  const {g,i,receive,warning}=contested(action);
+  assert.equal(warning(),action==='tnt');
+  const block=action==='put'?20:21;
+  const packet=lit ? {ev:[[1,'f',action==='tnt'?0:1,i,now-50]],es:[i,33],tnt:action==='tnt'?1:2}
+                   : {es:[i,block],inv:{20:action==='put'?1:2}};
+  receive(packet);
+  assert.equal(g.wb[i],lit?33:block);
+  assert.equal(g.pend.size,0);
+  assert.equal(g.inv[20],!lit && action==='put'?1:2);
+  assert.equal(g.view.tnt,lit && action==='tnt'?1:2);
+  assert.equal(warning(),lit,action+' vs '+(lit?'TNT':'block'));
+  const timer=g.hintT;
+  receive(packet);
+  assert.equal(g.hintT,timer,'replay cannot restart a warning');
+  clearTimeout(g.hintT);
+}
+{
+  const {g,i,receive,warning}=contested('put'),ev=[[1,'f',1,i,now-1500]];
+  receive({en:2,es:[i,0],ev});
+  assert(!warning(),'wait for the final edit page');
+  receive({en:2,e0:1,es:[i,33],ev});
+  assert(warning());
+  assert.equal(g.tntHintUntil,now+200,'only the remaining fuse time');
+  g.hint('Demir kazma',1000);
+  receive({e0:2,en:3,es:[i,0]});
+  assert.equal(g.el.hint.textContent,'Demir kazma');
+  clearTimeout(g.hintT);
+}
+{
+  const {i,receive,warning}=contested('put');
+  receive({es:[i,33],ev:[[1,'f',1,i,now-1700]]});
+  assert(!warning(),'expired fuse');
+}
+{
+  const {g,i,receive,warning}=contested('put');
+  g.explode=()=>false;
+  receive({en:2,es:[i,33,i,0],ev:[[1,'f',1,i,now-300],[2,'x',1,i,now]]});
+  assert(!warning(),'already exploded in the same packet');
+  receive({en:3,e0:2,es:[i+1,33],ev:[[3,'f',1,i+1,now]]});
+  assert(!warning(),'uncontested remote charge');
+}
+{
+  const {g,i,receive,warning}=contested('tnt');
+  now+=700;
+  g.hit.x++;
+  g.tryTnt();
+  assert.equal(g.pend.size,2);
+  receive({es:[i+1,21]});
+  assert(warning(),'first charge still pending');
+  assert.equal(g.tntHintUntil,now+800);
+  receive({e0:1,en:2,es:[i,21]});
+  assert(!warning());
+}
+console.log('PASS contested TNT and block warnings, pagination, expiry, overlapping charges and replay');
 // Dig a diamond, then place a block before either command is acknowledged.
 for(const edits of [[],[0],[0,20]]){
   const {g,sent}=fixture();
