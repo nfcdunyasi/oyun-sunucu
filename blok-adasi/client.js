@@ -2740,8 +2740,8 @@ class Game {
       const f=this.finds;
       if (t===14) {
         foundChest=true;
-        // Tek bir eksik sandık bile varsa grup için yalnızca güncel stok bilinir.
-        f.tntAdded=added==null || f.tntAdded==null ? null : f.tntAdded+added;
+        // Eksik veya ertelenmiş sandık varsa zincir boyunca güncel stoku göster.
+        f.tntAdded=defer || added==null || f.tntAdded==null ? null : f.tntAdded+added;
       }
       f.points+=PTS[t]*count;
       f.counts[t]=(f.counts[t]||0)+count;
@@ -2820,10 +2820,10 @@ class Game {
     }
     this.evFirst = false;
   }
-  findHint({upgrade,counts,pending,tntAdded},tnt,playUpgrade) {
+  findHint({upgrade,counts,tntAdded},tnt,playUpgrade) {
     let note='';
     if (counts?.[14] && tnt!=null) {
-      note=pending || tntAdded==null ? `${tnt} dinamitin var` :
+      note=tntAdded==null ? `${tnt} dinamitin var` :
         tntAdded ? `${tntAdded} dinamit eklendi` : 'Dinamit çantası dolu';
     }
     if (upgrade) {
@@ -2839,7 +2839,8 @@ class Game {
     const top=types[0], style=top===8?'gem':top===19?'emer':'';
     if (pending) {
       const group=this.finds;
-      this.finds=null;
+      // Dönüş iki patlama arasına denk gelebilir. İlk onayın 450 ms süresini koru.
+      group.pending=false;
       reward=top;
       this.pulse(top===8 ? [20,40,30] : 18);
       this.findHint(group,this.view.tnt,reward!==14);

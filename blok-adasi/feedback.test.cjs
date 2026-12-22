@@ -827,12 +827,14 @@ for(const mode of ['gain','full','gap','pending']){
 console.log('PASS combined tool and dynamite hint, single chest sound and replay');
 
 // Two blasts 220 ms apart belong to the same score popup. Keep both hints
-// in either order, but play the upgrade chime only on the actual upgrade.
-for(const chestFirst of [false,true]){
+// in either order, even if settings close halfway through the chain.
+for(const resume of [false,true])for(const chestFirst of [false,true]){
   const {g,sounds}=fixture(),hints=[],labels=[];
   Object.assign(g,{evSeen:0,hint:(text,ms)=>hints.push([text,ms]),pop:text=>labels.push(text),
     feed(){},pulse(){},sparkle(){}});
   const packet={me:0,players:[{},{}],ev:[],tnt:6};
+  g.view=packet;
+  g.page=resume?'settings':'';
   const receive=(...events)=>{
     for(const e of events)packet.ev.push([packet.ev.length+1,...e]);
     g.onEvents(packet);
@@ -841,24 +843,31 @@ for(const chestFirst of [false,true]){
   const chest=()=>{packet.tnt=8;receive(['o',0,14,540,2])};
   const upgrade=()=>receive(['o',0,18,541],['t',0,1]);
   (chestFirst?chest:upgrade)();
-  now+=220;
+  now+=100;
+  if(resume){
+    assert.deepEqual([hints,labels,sounds],[[],[],[]]);
+    g.page='';
+    g.showFinds();
+  }
+  now+=120;
   (chestFirst?upgrade:chest)();
   assert.equal(hints.length,2);
-  assert.match(hints[1][0],/Demir kazma.*2 dinamit eklendi/);
+  const stock=resume && chestFirst;
+  assert.match(hints[1][0],stock?/Demir kazma.*8 dinamitin var/:/Demir kazma.*2 dinamit eklendi/);
   assert.equal(hints[1][1],3600);
   assert.equal(parseInt(labels.at(-1),10),7);
   assert.deepEqual(sounds,chestFirst?['chest','chest','gold']:['chest','gold','chest']);
   now+=220;
   packet.tnt=9;
   receive(['o',1,14,542,2],['o',0,14,543,1]);
-  assert.match(hints.at(-1)[0],/Demir kazma.*3 dinamit eklendi/);
+  assert.match(hints.at(-1)[0],stock?/Demir kazma.*9 dinamitin var/:/Demir kazma.*3 dinamit eklendi/);
   assert.equal(parseInt(labels.at(-1),10),12);
   now+=11; // 451 ms after the first award, outside the popup group.
   receive(['o',0,14,544,0]);
   assert.deepEqual(hints.at(-1),['🧨 Dinamit çantası dolu',2600]);
   assert.equal(parseInt(labels.at(-1),10),5);
 }
-console.log('PASS split blast hints, grouped chest gains and fresh awards after 450 ms');
+console.log('PASS split blast hints across settings, grouped chest gains and fresh awards after 450 ms');
 
 // A later complete packet cannot restore a missing gain in the same chain.
 {

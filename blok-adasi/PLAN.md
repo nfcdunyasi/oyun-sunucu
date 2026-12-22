@@ -945,6 +945,15 @@ Bölge kuyruğu ve süre denetimi korundu. WebGL, sırası gelmeyen bölgedeki h
 - Standart ve geniş kazma testlerinin çıktıları değişmedi. 6.000 başlangıçta ortak ilk hedef yoktu. Tekrarlar hariç 1.040/1.040 bot puan aldı. Standart seride toplamlar 3152, 3342, 2769, 3010 ve 2561 puan, ilk puan medyanları 10,08–13,30 saniyeydi.
 - **Durum** V2'nin 13 aşaması tamamlandı. Fiziksel telefon, gerçek ses ve titreşim, hücresel ağ, cihaz FPS'i ve pil tüketimi doğrulanmadı. Sıradaki kontrolde ayarlar açıkken bağlantı kesilip zincirleme patlamanın ödülleri birden fazla pakette geldiğinde bildirim ve dinamit stokunu karşılaştır. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — İki patlama arasında ayarlardan dönüş
+
+`e5f9687` sürümünde kopan bağlantı ayarlar açıkken geri geldiğinde ilk patlama ödülü bekliyordu. Ayarları ikinci patlamadan önce kapatmak ilk bildirimi gösterip grubu siliyordu. Örneğin 21 puanlık zincirin sonunda ekranda yalnızca +16 kalıyor, dinamit bilgisi kayboluyordu. İstemci artık ilk onaydan itibaren aynı 450 ms içinde gelen ödülleri birleştiriyor. Ertelenen sandık için güncel dinamit stokunu koruyor. Sunucu, envanter, puanlama ve kazı kuralları değişmedi.
+
+- Beş haritada 20'şer tohumla (194814 + k × 17891231) iki oyunculu sunucu benzetiminde sandık ve kazma yükseltmesi iki sırada da kazanıldı. İlk patlama sırasında bağlantı kesikti. Yeniden katılım paketinden 100 ms sonra ayarlar kapatıldı, ikinci patlama 220 ms'de geldi. Aynı paketleri mobil Chromium CPU ve WebKit'te tekrarladık. Her tarayıcıda doğru toplamla birlikte iki bilgiyi de gösteren zincir sayısı 0/200 → 200/200 oldu. Ayarlar ilk paketten önce veya ikinci paketten sonra kapatıldığında iki sürümde de 400/400 doğruydu. Puan, stok, pusula ve patlayan bloklar 600/600 doğru kaldı. Tekrarlanan paket yeni bildirim üretmedi. Her sıra için harita kazançları 400, 463, 474, 490 ve 368 puandı.
+- Yerel odada beş haritada da ikinci oyuncunun soketi kapatıldı ve ilk patlama sonrası yeniden bağlandı. Gerçek patlamalar 219–222 ms aralıklıydı. Oyuncuların skor tabloları eşleşti. Kazançlar 7, 7, 48, 48 ve 17 puandı. Bu paketleri iki tarayıcıda yeniden oynatınca doğru özet her birinde 0/5 → 5/5 oldu.
+- `feedback.test.cjs` eski sürümde hatayı yakaladı. İki sıra, değişen stok, ses ve 451 ms'de ayrı ödül kontrolleri geçti. Mobil Chromium CPU ve WebGL, WebKit, hareket, doku, su, ışık, ses, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti. Standart ve geniş kazma çıktıları değişmedi. 6.000 başlangıçta ortak ilk hedef yoktu. Tekrarlar hariç 1.040/1.040 bot puan aldı. Standart toplamlar 3152, 3342, 2769, 3010 ve 2561 puan, ilk puan medyanları 10,08–13,30 saniyeydi.
+- **Durum** V2'nin 13 aşaması tamamlandı. Fiziksel telefon, hücresel ağ, gerçek ses ve titreşim, cihaz FPS'i ve pil tüketimi doğrulanmadı. Sıradaki kontrolde zincirin ilk ödülü ekranda görünürken ayarlar açılıp ikinci ödül beklemeye geçerse puan ve stok özetini sına. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.
