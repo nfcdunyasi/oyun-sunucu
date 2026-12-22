@@ -2719,7 +2719,7 @@ class Game {
     return heading;
   }
   onEvents(v, receivedAt = this.ctx.serverNow(), syncing = false) {
-    let reward=0, remoteGem=false, upgrade=0, blastAt;
+    let reward=0, remoteGem=false, upgrade=0, blastAt, blastPulse=false;
     const previous=this.finds;
     // Onay, blok güncellemesinden önce veya ayarlar açıkken gelebilir.
     // Puanı hemen işle, bildirimi ilk oynanabilir kareye sakla.
@@ -2764,7 +2764,9 @@ class Game {
     // Yalnız son 30 olayın öncesindeki yeni patlamaları, sırayı ilerletmeden işle.
     if (eventGap && v.impacts) {
       for (const [seq,i,time] of v.impacts) {
-        if (seq>this.evSeen && seq<v.ev[0][0] && receivedAt-time<BLAST_WINDOW_MS) this.explode(i,true);
+        if (seq>this.evSeen && seq<v.ev[0][0] && receivedAt-time<BLAST_WINDOW_MS) {
+          blastPulse=this.explode(i,true) || blastPulse;
+        }
       }
     }
     for (const e of v.ev) {
@@ -2778,9 +2780,7 @@ class Game {
         if (e[2] === v.me) {
           if (!gap) record(t,1,e[5]);
           if (defer) continue;
-          this.pulse(t === 8 ? [20, 40, 30] : 18);
           this.sparkle(x, y, z, t);
-          if (t === 8 && !this.reduced) this.flash = 0.25;
         } else if (who) {
           if (PTS[t] >= 4) this.feed(`<b style="color:${pcol(who.c)}">${esc(who.n)}<\/b> ${L[0]} ${L[1].toLowerCase()} buldu (+${PTS[t]})`);
           if (t === 8) remoteGem=true;
@@ -2795,7 +2795,7 @@ class Game {
         if (e[1] === 'x') {
           if (e[2]===v.me) blastAt=e[4];
           this.fuses = this.fuses.filter(f => f.i !== i);
-          if (age < BLAST_WINDOW_MS) this.explode(i);
+          if (age < BLAST_WINDOW_MS) blastPulse=this.explode(i) || blastPulse;
           continue;
         }
         // Zincirleme patlama 1,7 saniyelik fitil süresinden önce de gerçekleşebilir.
@@ -2817,6 +2817,13 @@ class Game {
     }
     if (upgrade && (reward || this.finds?.pending)) this.finds.upgrade=upgrade;
     if (!defer) {
+      // Her titreşim öncekini keser. Paketteki kişisel elmas, kaydı geçmişten
+      // düşse bile yakın patlamadan ve diğer buluntulardan öncelikli.
+      if (reward===8) {
+        if (!this.reduced) this.flash=Math.max(this.flash || 0,.25);
+        this.pulse([20,40,30]);
+      } else if (blastPulse) this.pulse([30,30,60]);
+      else if (reward) this.pulse(18);
       // Önceki paketin ipucunu koru, sesini tekrar çalma.
       if (upgrade || foundChest) this.findHint(reward ? this.finds : {upgrade},v.tnt,upgrade && reward!==14);
       if (reward) this.showFinds(reward);
@@ -2930,7 +2937,11 @@ class Game {
       this.parts.push({ x: x + 0.5, y: y + 0.5, z: z + 0.5, vx: Math.cos(a) * Math.cos(e) * sp, vy: Math.sin(e) * sp + 3, vz: Math.sin(a) * Math.cos(e) * sp, t: k % 5 === 0 ? 33 : k % 3 === 0 ? 2 : 3, life: 0.8 + Math.random() * 0.8, s: 0.08 + Math.random() * 0.12, r: Math.random() * 6 });
     }
     this.booms.push({ x: x + 0.5, y: y + 0.5, z: z + 0.5, t: this.time });
-    if (vol > 0.25) { this.shake = Math.max(this.shake || 0, vol * 0.55); this.flash = Math.max(this.flash || 0, vol * 0.4); this.pulse([30, 30, 60]); }
+    if (vol > 0.25) {
+      this.shake = Math.max(this.shake || 0, vol * 0.55);
+      this.flash = Math.max(this.flash || 0, vol * 0.4);
+      return true;
+    }
   }
   tryTnt() {
     const v = this.view, h = this.hit, p = this.me;

@@ -764,7 +764,7 @@ function checkBlastRewards(map,k,replace){
         me:{x:x+1,y,z,ground:true,vx:0,vy:0,vz:0,ph:0,placeT:0},
         view:{phase:'play'},cam:{yaw:0,fp:true},keys:new Set(),stepT:0,
         blk:(x,h,z)=>h<y?3:0,parts:[],booms:[],burst(){},
-        feed(){},pulse(){},sparkle(){},snd:{play(){}},
+        feed(){},pulses:[],pulse(p){this.pulses.push(p)},sparkle(){},snd:{play(){}},
         pop(text){this.labels.push(parseInt(text,10))},
         hint(text){if(text.includes('kazma'))this.upgrades.push(text)}
       });
@@ -812,6 +812,7 @@ function checkBlastRewards(map,k,replace){
       r.onEvents(v);
       r.onEvents(v);
       r.onEvents(r.initial);
+      assert.deepEqual(r.pulses,[v.got[0] ? [20,40,30] : [30,30,60]]);
       const {x,y,z}=positions[n];
       const hz=[30,60,120][n%3];
       for(let frame=0;frame<hz/2;frame++)r.advancePlayer(1/hz);
@@ -827,7 +828,7 @@ function checkBlastRewards(map,k,replace){
       const received=(evFirst=false)=>{
         const hits=[];
         Object.assign(new Rewards(),{evFirst,evSeen:clients[0].initial.ev.at(-1)[0],
-          ctx:{serverNow:()=>now},fuses:[],explode:i=>hits.push(i)}).onEvents(packet);
+          ctx:{serverNow:()=>now},fuses:[],explode(i){hits.push(i)}}).onEvents(packet);
         return hits;
       };
       now=retry.impacts[0][2]+449;
@@ -900,6 +901,8 @@ function checkEditRecovery(){
       r.me={x:32.5,y:10,z:30.5,vx:0,vy:0,vz:0};
       r.evFirst=false;
       r.evSeen=1;
+      const pulses=[];
+      r.pulse=p=>pulses.push(p);
       r.snd.play=name=>{if(name==='boom')clock++};
       const first=[2,'x',0,center-offset,now-age];
       const last=[gap?33:3,'x',1,center+offset,now-age];
@@ -910,6 +913,7 @@ function checkEditRecovery(){
       assert.equal(r.me.vy>0,age<450);
       receive();
       assert.equal(r.booms.length,age<450?2:0);
+      assert.deepEqual(pulses,age<450?[[30,30,60]]:[]);
       assert.equal(r.me.vx,0);
     }
     // A dropped event packet can leave only a block replay. Keep one fuse

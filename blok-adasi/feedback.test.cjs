@@ -727,10 +727,10 @@ console.log('PASS rival replacement, confirmed dig, reopened and flooded passage
 
 // Keep both kinds of sounds, selecting the nearest change independently of packet order.
 for(const reverse of [false,true]){
-  const {g}=fixture(),audio=[],labels=[],bursts=[];
+  const {g}=fixture(),audio=[],labels=[],bursts=[],vibrations=[];
   Object.assign(g,{
     me:{x:5.5,y:18.5,z:7.5},applied:0,evSeen:0,reduced:true,
-    pop:text=>labels.push(text),burst:x=>bursts.push(x),pulse(){},
+    pop:text=>labels.push(text),burst:x=>bursts.push(x),pulse:p=>vibrations.push(p),
     snd:{play:(name,material)=>audio.push([name,material])}
   });
   const i=(18*64+7)*64+5;
@@ -746,6 +746,8 @@ for(const reverse of [false,true]){
   }
   assert.deepEqual(bursts.sort((a,b)=>a-b),[6,8,10,12]);
   assert.deepEqual(audio,[['break','ore'],['place','wood'],['gem','stone']]);
+  assert.deepEqual(vibrations,[[20,40,30]]);
+  assert(!g.flash);
   assert.deepEqual(labels,['+17  💎×1 🪙×1 ⚫×1']);
 }
 console.log('PASS nearest break and placement, highest reward, no repeats on replay');
@@ -942,19 +944,22 @@ for(const mode of ['dig','rival','late','stale','reversed']){
 // A late join starts with existing ore counts. Only the difference since the
 // last fresh packet belongs in the popup, including a partially retained blast.
 {
-  const {g,sounds}=fixture(),labels=[],sparks=[],hints=[];
+  const {g,sounds}=fixture(),labels=[],sparks=[],hints=[],vibrations=[];
   Object.assign(g,{evFirst:true,evSeen:0,pop:t=>labels.push(t),sparkle:(x,y,z,t)=>sparks.push(t),
-    hint:t=>hints.push(t),pulse(){}});
+    hint:t=>hints.push(t),flash:0,pulse:p=>vibrations.push(p)});
   const receive=(ev,got,tool)=>g.onEvents({ev,got,tool,me:0,players:[{},{}]});
   const joined=[3,2,1,5,4,0],after=[4,3,2,6,5,1];
   receive([[41,'o',0,8,4201]],joined,2);
   assert.deepEqual([labels,sounds,sparks],[[],[],[]]);
+  assert.deepEqual([vibrations,g.flash],[[],0]);
   receive([[76,'o',0,17,4202]],after,2);
   receive([[76,'o',0,17,4202]],after,2);
   receive([[41,'o',0,8,4201]],joined,2);
   receive([[110,'o',1,17,4203]],after,2);
   assert.deepEqual(labels,['+31  💎×1 🟢×1 🎁×1 🪙×1 🟠×1 ⚫×1']);
   assert.deepEqual(sparks,[17]);
+  assert.deepEqual(vibrations,[[20,40,30]]);
+  assert.equal(g.flash,.25);
   assert.deepEqual(sounds,['gem']);
   assert.equal(hints.length,0);
 }
@@ -965,13 +970,14 @@ console.log('PASS late-join baseline, retained ore, stale replay and rival-only 
 for(const mode of ['hidden','settings']){
   const {g,sounds}=fixture(),labels=[],hints=[],vibrations=[];
   Object.assign(g,{evSeen:0,pop:t=>labels.push(t),hint:t=>hints.push(t),feed(){},
+    fuses:[],explode(){return true},
     pulse:p=>vibrations.push(p),sparkle(){assert(!document.hidden)}});
   const receive=(ev,got,tool=0)=>g.onEvents({ev,got,tool,me:0,players:[{},{}]});
   receive([[1,'o',0,17,111]],[0,0,0,0,1,0]);
   document.hidden=mode==='hidden';
   g.page=mode==='settings'?'settings':'';
   try {
-    receive([[2,'o',0,8,222]],[1,0,0,0,1,0]);
+    receive([[2,'o',0,8,222],[3,'x',0,223,now]],[1,0,0,0,1,0]);
     now+=2000;
     for(let i=0;i<2;i++)receive([[36,'o',1,8,333]],[1,0,0,1,1,0],1);
     assert.deepEqual([labels.map(parseFloat),sounds,vibrations,hints],[[1],['gold'],[18],[]]);
