@@ -1634,6 +1634,7 @@ const ENV = [
 ];
 ENV.forEach((e) => { e.cloudT = new Float32Array(e.cloud); e.day = Object.assign({}, DAY, { sunC: e.sunC }); });
 const PW = 0.3, PH = 1.78, EYE = 1.6;
+const roundPosition = n => Math.round(n * 100) / 100;
 const MOVE_HZ = 120;
 const STICK_RADIUS = 46;
 
@@ -2944,19 +2945,14 @@ class Game {
     }
   }
   tryTnt() {
-    const v = this.view, h = this.hit, p = this.me;
-    if (!v || v.phase !== 'play' || !p) return;
-    if (!(v.tnt > 0)) { this.snd.play('deny'); this.hint('Dinamitin yok — sandıklardan çıkar 🎁', 2000); return; }
-    if (!h) { this.snd.play('deny'); this.hint('Dinamiti koymak için bir bloğa bak', 1800); return; }
+    if (!this.playing()) return;
+    if (!(this.view.tnt > 0)) { this.snd.play('deny'); this.hint('Dinamitin yok — sandıklardan çıkar 🎁', 2000); return; }
     if (performance.now() - (this.tntAt || 0) < 600) return;
-    const pl = isPlant(h.b), tx = pl ? h.x : h.x + h.n[0], ty = pl ? h.y : h.y + h.n[1], tz = pl ? h.z : h.z + h.n[2];
-    if (tx < 0 || tz < 0 || tx >= W || tz >= D || ty < 1 || ty >= H - 1) return;
-    const cur = this.blk(tx, ty, tz);
-    if (!(cur === 0 || isPlant(cur)) || !this.reachOk(tx, ty, tz)) { this.snd.play('deny'); return; }
-    const inside = (q) => Math.abs(q.x - (tx + 0.5)) < 0.5 + PW - 0.02 && Math.abs(q.z - (tz + 0.5)) < 0.5 + PW - 0.02 && q.y < ty + 1 - 0.02 && q.y + PH > ty;
-    if (inside(p)) { this.snd.play('deny'); this.hint('Çok yakınsın — bir adım geri çekil, sonra koy 🧨', 1800); return; }
-    for (let k = 0; k < this.R.length; k++) { if (k === v.me) continue; const r = this.R[k]; if (r && inside(r)) { this.snd.play('deny'); return; } }
+    const place=this.placement(this.hit,'tnt');
+    if (!place) return;
+    const {tx,ty,tz}=place;
     this.tntAt = performance.now();
+    this.sendPosition();
     const i = I(tx, ty, tz);
     this.predictBlock(i, 33);
     this.snd.play('place', 'wood', 1);
@@ -3569,25 +3565,45 @@ class Game {
       return h;
     }
   }
-  placement(h) {
-    if (!h || !this.me || !this.playing()) return null;
+  placement(h, action) {
+    if (!this.playing()) return null;
+    const deny=message=>{
+      // Önizleme sessiz kalır. Yalnızca düğme bırakılınca nedenini göster.
+      if (action) {
+        this.snd.play('deny');
+        this.hint(message || 'Boş bir yüzeye nişan al.',1600);
+      }
+      return null;
+    };
+    if (!h) return deny(action==='tnt' ? 'Dinamiti koymak için bir bloğa bak' : '');
     const [dx,dy,dz]=isPlant(h.b)?[0,0,0]:h.n;
     const tx=h.x+dx, ty=h.y+dy, tz=h.z+dz;
-    if (tx<0 || tz<0 || tx>=W || tz>=D || ty<1 || ty>=H-1 || !this.reachOk(tx,ty,tz)) return null;
+    if (tx<0 || tz<0 || tx>=W || tz>=D || ty<1 || ty>=H-1 || !this.reachOk(tx,ty,tz)) return deny();
     const cur=this.blk(tx,ty,tz);
-    if (cur!==0 && cur!==10 && !isPlant(cur)) return null;
-    const inside=q=>Math.abs(q.x-tx-.5)<.8 && Math.abs(q.z-tz-.5)<.8 && q.y<ty+.98 && q.y+PH>ty;
-    if (inside(this.me) || this.R.some((r,i)=>i!==this.view.me && inside(r))) return null;
+    if (cur===10 && action==='tnt') return deny('Dinamiti suyun dışına koy.');
+    if (cur!==0 && cur!==10 && !isPlant(cur)) return deny();
+    const inside=(x,y,z,height)=>Math.abs(x-(tx+.5))<.8 && Math.abs(z-(tz+.5))<.8 && y<ty+.98 && y+height>ty;
+    const p=this.me;
+    if (inside(p.x,p.y,p.z,PH) || inside(roundPosition(p.x),roundPosition(p.y),roundPosition(p.z),1.75))
+      return deny('Çok yakınsın. Bir adım geri çekil.');
+    // Sunucu ayrılan oyuncunun yerini de korur. Çizimdeki ara konum gecikebilir.
+    for (let i=0;i<this.R.length;i++) {
+      const r=this.R[i];
+      if (i===this.view.me || !r) continue;
+      if (inside(r.tx,r.ty,r.tz,1.75))
+        return deny(r.on ? 'Burada bir oyuncu var.' : 'Oyuncunun dönüş yeri. Yanına koy.');
+    }
     return {tx,ty,tz,cur};
   }
   tryPut() {
     if (!this.playing() || performance.now()-(this.putAt||0)<170) return;
     const t=this.slotT(this.sel), p=this.me;
     if (!this.inv[t]) { this.snd.play('deny'); this.hint('Önce bu bloktan topla.',1500); return; }
-    const place=this.placement(this.hit);
-    if (!place) { this.snd.play('deny'); this.hint('Boş bir yüzeye nişan al.',1300); return; }
+    const place=this.placement(this.hit,'put');
+    if (!place) return;
     const {tx,ty,tz}=place;
     this.putAt = performance.now();
+    this.sendPosition();
     const i = I(tx, ty, tz);
     this.predictBlock(i, t);
     this.inv = Object.assign({}, this.inv, { [t]: this.inv[t] - 1 });
@@ -4365,8 +4381,7 @@ class Game {
 
   sendPosition() {
     const p=this.me, last=this.lastPos, now=performance.now();
-    const r2=x=>Math.round(x*100)/100;
-    const x=r2(p.x), y=r2(p.y), z=r2(p.z), r=r2(p.face ?? this.cam.yaw), f=p.f|0;
+    const x=roundPosition(p.x), y=roundPosition(p.y), z=roundPosition(p.z), r=roundPosition(p.face ?? this.cam.yaw), f=p.f|0;
     if (last && last.seed===this.seed && last.x===x && last.y===y && last.z===z &&
         last.r===r && last.f===f && now-this.posAt<=1500) return;
     const pl={seed:this.seed,x,y,z,r,f};

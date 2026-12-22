@@ -11,8 +11,8 @@ const Miner=Function('pcol','esc','navigator','vibrate','clamp','performance','d
   'return class Miner {static crackStage=crackStage;static hardness=HARD;'+section('  onEvents(','  onPhase(prev, v)')+
   section('  syncing() {','  /* ---------- sunucudan gelen görünüm')+
   section('  sparkle(x, y, z, t)','  explode(')+section('  setLocal(i, t)','  syncPlayers(v)')+
-  section('  blk(x, y, z) {','\n')+section('  camDir() {','  placement(h)')+
-  section('  tryPut()','  burst(x, y, z, t, n, nrm)')+
+  section('  blk(x, y, z) {','\n')+section('  camDir() {','  burst(x, y, z, t, n, nrm)')+
+  section('  tryTnt() {','  detect() {')+section('  sendPosition() {','  loop(now) {')+
   section('  burst(x, y, z, t, n, nrm)','  ambient(dt)')+'}')(String,String,device,device.vibrate,
     (x,a,b)=>Math.min(b,Math.max(a,x)),{now:()=>now},(a,b,k,t)=>a+(b-a)*(1-Math.exp(-k*t)),document);
 const el={style:{setProperty(){}},classList:{toggle(){}}};
@@ -668,13 +668,61 @@ for (const [b,expected] of [[2,'dirt'],[3,'stone'],[14,'wood'],...[7,8,17,18,19]
 }
 console.log('PASS mining materials including all five ores');
 
+// Use the last server position even while the avatar is gliding between cells.
+// A disconnected player can still return to the reserved cell.
+for(const action of ['put','tnt']){
+  for(const [drawZ,lastZ,on,allowed] of [[6.5,6.5,1,true],[7.5,6.5,0,true],[6.5,7.5,0,false],[6.5,7.5,1,false],[8.29,8.29,1,false]]){
+    const {g,sent,sounds}=fixture(),hints=[];
+    Object.assign(g,{view:{phase:'play',me:0,tnt:2},seed:4,me:{x:5.5,y:18,z:9.5},cam:{yaw:0},
+      R:[{}, {x:5.5,y:18,z:drawZ,tx:5.5,ty:18,tz:lastZ,on}],
+      hit:{x:5,y:17,z:7,n:[0,1,0],b:3},inv:{20:2},slotT:()=>20,renderBar(){},hint:t=>hints.push(t)});
+    const place=()=>action==='put'?g.tryPut():g.tryTnt();
+    assert.equal(!!g.placement(g.hit),allowed);
+    assert.deepEqual([sent,sounds,hints],[[],[],[]],'preview is silent');
+    place();
+    assert.deepEqual(sent,allowed?['pos',action]:[]);
+    assert.deepEqual(sounds,[allowed?'place':'deny']);
+    assert.equal(g.pend.size,Number(allowed));
+    assert.equal(g.inv[20],allowed && action==='put'?1:2);
+    if(!allowed)assert.match(hints[0],/oyuncu/i);
+    if(allowed){
+      g.sendPosition();
+      assert.deepEqual(sent,['pos',action],'no duplicate position after placement');
+    }
+  }
+  const {g,sent}=fixture();
+  Object.assign(g,{view:{phase:'play',me:0,tnt:2},me:{x:5.5,y:18,z:8.29},R:[],
+    hit:{x:5,y:17,z:7,n:[0,1,0],b:3},inv:{20:1},slotT:()=>20,hint(){}});
+  if(action==='put')g.tryPut();else g.tryTnt();
+  assert.deepEqual(sent,[]);
+  assert.equal(g.pend.size,0);
+}
+// A step back can happen before the next periodic update. Send it first,
+// but never predict a charge under water or spend a block on a failed try.
+{
+  const {g}=fixture(),order=[];
+  Object.assign(g,{view:{phase:'play',me:0,tnt:2},seed:4,me:{x:5.5,y:18,z:8.55},cam:{yaw:0},
+    R:[],hit:{x:5,y:17,z:7,n:[0,1,0],b:3},blk:()=>10,hint(){},
+    lastPos:{x:5.5,y:18,z:8.05,r:0,f:0,seed:4},posAt:now-90});
+  g.ctx.sendQuiet=(a,p)=>order.push([a,p.z]);
+  g.ctx.send=(a,p)=>order.push([a,p.i]);
+  assert.equal(g.placement(g.hit).cur,10);
+  g.tryTnt();
+  assert.deepEqual(order,[]);
+  assert.equal(g.pend.size,0);
+  g.blk=()=>0;
+  g.tryTnt();
+  assert.deepEqual(order,[['pos',8.55],['tnt',(18*64+7)*64+5]]);
+}
+console.log('PASS TNT and block placement at player boundaries, disconnect and movement');
+
 // Dig a diamond, then place a block before either command is acknowledged.
 for(const edits of [[],[0],[0,20]]){
   const {g,sent}=fixture();
   const i=(18*64+7)*64+5;
   Object.assign(g,{
     sites:new Set([i]),applied:0,evFirstEdits:true,
-    me:{},inv:{20:2},slotT:()=>20,putAt:-1000,renderBar(){},
+    me:{x:5.5,y:19,z:7.5},cam:{yaw:0},inv:{20:2},slotT:()=>20,putAt:-1000,renderBar(){},
     ray:()=>({x:5,y:18,z:7,b:8,n:[1,0,0]}),
     placement:()=>({tx:5,ty:18,tz:7,cur:g.wb[i]})
   });
@@ -682,7 +730,7 @@ for(const edits of [[],[0],[0,20]]){
   for(let k=0;k<40 && !sent.length;k++)g.stepTarget(.05);
   assert.equal(g.wb[i],0);
   g.tryPut();
-  assert.deepEqual(sent,['dig','put']);
+  assert.deepEqual(sent,['dig','pos','put']);
   assert.equal(g.wb[i],20);
   for(const pending of g.pend.values())pending.t-=3600;
   g.applyEdits({e0:0,es:edits.flatMap(t=>[i,t])});
