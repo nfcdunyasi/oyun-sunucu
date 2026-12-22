@@ -641,6 +641,41 @@ async function run(){
       requests:[['sync',true,1500],['sync',true,3000],['sync',true,12000],['sync',true,13500]]});
     console.log('PASS bounded result retries at the deadline and on reconnect');
     console.log('PASS same-round settings and clean direct rejoin across rounds');
+    // The world can already be prepared when play starts, before the next HUD refresh.
+    const startHud=await page.evaluate(()=>{
+      const live=window.__BA._dbg().G;
+      const {startAt}=live.view;
+      return [3,5,8].flatMap(dur=>[-24,0,3100].map(offset=>{
+        const el=Object.fromEntries(Object.entries(live.el).map(([k,n])=>[k,n.cloneNode(true)]));
+        const view={...live.view,dur,endsAt:startAt+dur*60000};
+        let now=startAt+offset;
+        const g=Object.assign(Object.create(live),{
+          el,net:live.net.cloneNode(),cam:{...live.cam},R:[],pend:new Map(),X:null,emo:null,
+          view:{...view,phase:'ready'},hintT:null,lbKey:null,
+          onBlur(){},renderBar(){},snd:{play(){},music(){}}
+        });
+        el.tm.textContent='⏱ 0:00';
+        el.tm.classList.add('warn');
+        el.posB.textContent='12';
+        el.got.textContent='💎1';
+        g.update(null,{...live.ctx,view,serverNow:()=>now});
+        const first=[el.tm.textContent,el.tm.classList.contains('warn'),el.posB.textContent,
+          el.got.textContent,el.lb.querySelector('.me b')?.textContent];
+        g.ui();
+        const refresh=el.tm.textContent;
+        now=startAt+4100;
+        g.ui();
+        clearTimeout(g.hintT);
+        return {dur,offset,first,refresh,later:el.tm.textContent};
+      }));
+    });
+    for(const r of startHud){
+      const label='⏱ '+(r.offset>0?(r.dur-1)+':57':r.dur+':00');
+      assert.deepEqual(r.first,[label,false,'0','','0']);
+      assert.equal(r.refresh,label);
+      assert.equal(r.later,'⏱ '+(r.dur-1)+':56');
+    }
+    console.log('PASS first play packet refreshes the prepared HUD with bounded remaining time');
     // Press 1 ms before the next 50 ms frame. Replay on a copy so no real dig is sent.
     const held=await page.evaluate(()=>{
       const live=window.__BA._dbg().G,el=document.createElement('div');

@@ -2436,8 +2436,8 @@ class Game {
       }
     }
     if (!prev || prev.phase !== v.phase) this.onPhase(prev, v);
-    // Hazırlık ekranını kaçıran oyuncuya ilk karede yeni turun puanını ve süresini göster.
-    if (changedWorld && v.phase === 'play') this.ui();
+    // Ada önceden yüklense de doğrudan oyuna dönülse de ilk karede yeni turu göster.
+    if (v.phase === 'play' && (changedWorld || prev?.phase !== 'play')) this.ui();
     this.panel();
     this.renderBar();
   }
@@ -4076,6 +4076,8 @@ class Game {
     }
   }
   ui() {
+    this.scoreDirty = false;
+    this.uiT = 0;
     const v = this.view;
     if (!v) return;
     const now = this.ctx.serverNow();
@@ -4087,7 +4089,9 @@ class Game {
     if (v.phase==='play' && performance.now()-this.lastPacket>5500 && !this.offline) this.onOffline();
     const status=this.offline?'Bağlantı bekleniyor…':this.syncing()?'Ada güncelleniyor…':'';
     if (this.net.textContent!==status) this.net.textContent=status;
-    const s = v.phase === 'play' ? Math.max(0, Math.ceil((v.endsAt - now) / 1000)) : null;
+    // Saat tahmini başlangıcın birkaç ms gerisindeyse sayaç fazladan bir saniye göstermesin.
+    const clock = Math.max(now, v.startAt ?? now);
+    const s = v.phase === 'play' ? Math.max(0, Math.ceil((v.endsAt - clock) / 1000)) : null;
     // Kazı bildirimi önce de sonra da gelse süre uyarısı sayaçta dört saniye görünür.
     this.el.tm.classList.toggle('ba-last30', s > 26 && s <= 30);
     if (s !== null) {
@@ -4335,7 +4339,7 @@ class Game {
       this.vh = this.el.wrap.clientHeight;
       this.uiT += dt;
       // Puan ve sıralama, buluntu bildirimiyle aynı karede görünsün.
-      if (this.scoreDirty || this.uiT > 0.12) { this.scoreDirty=false; this.uiT = 0; this.ui(); }
+      if (this.scoreDirty || this.uiT > 0.12) this.ui();
       if (this.finds?.pending && this.playing()) this.showFinds();
       const muted=sfx.isMuted() || !this.snd.fx;
       if (muted!==this.effectsMuted) {
