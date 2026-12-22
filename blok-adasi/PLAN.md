@@ -918,6 +918,15 @@ Bölge kuyruğu ve süre denetimi korundu. WebGL, sırası gelmeyen bölgedeki h
 - `mobile.test.cjs` eski sürümde kalan puanı ve sayacı yakaladı. Düzeltilen sürümde Chromium CPU ve WebGL, WebKit, kazma, darbe, hareket, doku, su, ışık, ses, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti. Standart ve geniş serilerin çıktıları önceki sürümle birebir aynıydı. 6.000 başlangıçta ortak ilk hedef yoktu. Tekrarlar hariç 1.040/1.040 bot puan aldı. Standart seride harita toplamları 3152, 3342, 2769, 3010 ve 2561 puan, ilk puan medyanları 10,08–13,30 saniyeydi.
 - **Durum** V2'nin 13 aşaması tamamlandı. Fiziksel telefon, hücresel ağ, pil ve cihaz FPS'i doğrulanmadı. Sırada tur değişirken basılı kalan kazma düğmesinin yeni adada istemsiz kazıya yol açıp açmadığını kontrol et. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Süre dolduğunda basılı kalan kontroller
+
+`01e1d01` sürümünde basılı kazma yeni adada kendiliğinden kazı başlatmadı. Ancak sonuç paketi geciktiğinde sayaç `0:00` gösterirken kazma düğmesi ve yürüyüş kolu basılı kaldı. Eski kaydırma kamerayı çevirmeye devam etti. Artık sayaç sıfıra indiğinde istemci basılı kontrolleri bir kez bırakıyor ve pusulayı gizliyor. Yarım saniyeyi geçen gecikmelerde “Sonuçlar bekleniyor…” yazıyor. Sonuç veya hazırlık ekranı açıldığı anda yazı kalkıyor. Sunucu, sonuç isteği sayısı, kazı süresi ve puanlama değişmedi.
+
+- Beş haritada 20'şer tohumla (194814 + k × 17891231, yeni ada için +11) ve 3, 5, 8 dakikalık turlarla sunucu paketleri mobil Chromium ve WebKit'te tekrarlandı. Sonuç gelmeden hazırlığa veya doğrudan oyuna geçilen denemelerde sayaç sıfırlandıktan sonra basılı kalan kontroller ve devam eden kamera hareketi tarayıcı başına 200/200 → 0/200 oldu. Zamanında gelen sonuçlarda sorun iki sürümde de 0/100 kaldı. Üç senaryoda da yeni adada istemsiz kazı yoktu, yeni basış 300/300 çalıştı. Son milisaniyede beş maden türünden kazanılan harita başına 104 puan korundu.
+- Yerel odada Chromium'un dokunma sürücüsüyle üç parmak basılı tutuldu. Oda sahibi turu bitirdi, istemci sayacı sıfıra getirildi ve ilk iki sonuç paketi atlandı. 124 piksellik kaydırma eski CPU denemesinde kamerayı 0,692 radyan çevirdi. Düzeltmeden sonra CPU ve WebGL'de dönüş sıfırdı. İkisinde de sonuç satırında 12 puan, yeni adada sıfır puan ve etkin pusula görüldü.
+- `mobile.test.cjs` önceki sürümde hatayı yakaladı. Yeni sürümde mobil Chromium CPU ve WebGL, WebKit, kazma, darbe, hareket, doku, su, ışık, ses, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti. Standart ve geniş kazı serileri birebir aynı kaldı. 6.000 başlangıçta ortak ilk hedef yoktu. Tekrarlar hariç 1.040/1.040 bot puan aldı. Standart seride harita toplamları 3152, 3342, 2769, 3010 ve 2561 puan, ilk puan medyanları 10,08–13,30 saniyeydi.
+- **Durum** V2'nin 13 aşaması tamamlandı. Fiziksel telefon, hücresel ağ, pil ve cihaz FPS'i doğrulanmadı. Sırada ayarlar açıkken tur bittiğinde geciken sonuçların ve yeni ada ekranının erişilebilirliğini kontrol et. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

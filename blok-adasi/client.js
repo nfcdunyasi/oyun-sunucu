@@ -2436,8 +2436,9 @@ class Game {
       }
     }
     if (!prev || prev.phase !== v.phase) this.onPhase(prev, v);
-    // Ada önceden yüklense de doğrudan oyuna dönülse de ilk karede yeni turu göster.
-    if (v.phase === 'play' && (changedWorld || prev?.phase !== 'play')) this.ui();
+    // İlk karede yeni turu göster. Sonuç veya hazırlık ekranı açılırken bekleme yazısını kaldır.
+    const enteringPlay = v.phase === 'play' && (changedWorld || prev?.phase !== 'play');
+    if (enteringPlay || (this.waitingResult && v.phase !== 'play')) this.ui();
     this.panel();
     this.renderBar();
   }
@@ -2967,7 +2968,7 @@ class Game {
   stepCompass(dt) {
     // Eksik dünyada eski oku gösterme. Geçerli hedef tercihini dönüşe kadar koru.
     const det=this.el.det;
-    if (this.offline || this.syncing()) {
+    if (this.offline || this.waitingResult || this.syncing()) {
       if (!det.hidden) det.hidden=true;
       return;
     }
@@ -4087,11 +4088,16 @@ class Game {
       this.signal('sync');
     }
     if (v.phase==='play' && performance.now()-this.lastPacket>5500 && !this.offline) this.onOffline();
-    const status=this.offline?'Bağlantı bekleniyor…':this.syncing()?'Ada güncelleniyor…':'';
-    if (this.net.textContent!==status) this.net.textContent=status;
     // Saat tahmini başlangıcın birkaç ms gerisindeyse sayaç fazladan bir saniye göstermesin.
     const clock = Math.max(now, v.startAt ?? now);
     const s = v.phase === 'play' ? Math.max(0, Math.ceil((v.endsAt - clock) / 1000)) : null;
+    // Sonuç paketi gecikse de basılı kontrolleri sayaç sıfıra indiğinde bir kez bırak.
+    if (s === 0 && !this.waitingResult) this.onBlur();
+    this.waitingResult = s === 0;
+    const status = this.offline ? 'Bağlantı bekleniyor…'
+      : this.waitingResult && now - v.endsAt >= 500 ? 'Sonuçlar bekleniyor…'
+      : this.syncing() ? 'Ada güncelleniyor…' : '';
+    if (this.net.textContent !== status) this.net.textContent = status;
     // Kazı bildirimi önce de sonra da gelse süre uyarısı sayaçta dört saniye görünür.
     this.el.tm.classList.toggle('ba-last30', s > 26 && s <= 30);
     if (s !== null) {

@@ -635,12 +635,50 @@ async function run(){
         now=g.view.endsAt+ms;
         g.ui();
       }
-      return {same,clean,playing,warned,ticks,requests,waiting:g.offline && !g.playing()};
+      const waiting=g.offline && !g.playing();
+      g.update(null,{...g.ctx,view:{phase:'final',results:[]}});
+      return {same,clean,playing,warned,ticks,requests,waiting,finalStatus:g.net.textContent};
     });
-    assert.deepEqual(rejoin,{same:true,clean:true,playing:true,warned:true,ticks:1,waiting:true,
+    assert.deepEqual(rejoin,{same:true,clean:true,playing:true,warned:true,ticks:1,waiting:true,finalStatus:'',
       requests:[['sync',true,1500],['sync',true,3000],['sync',true,12000],['sync',true,13500]]});
     console.log('PASS bounded result retries at the deadline and on reconnect');
     console.log('PASS same-round settings and clean direct rejoin across rounds');
+    // The timer reaches zero while the final packet is missing and three fingers are down.
+    const deadline=await page.evaluate(()=>{
+      const g=window.__BA._dbg().G,ctx=g.ctx,cv=g.el.cv,dig=g.el.btns.querySelector('[data-b="dig"]');
+      const send=(type,pointerId,clientX,clientY,target=cv)=>target.dispatchEvent(
+        new PointerEvent(type,{pointerType:'touch',pointerId,clientX,clientY}));
+      const yaw=g.cam.yaw,score=g.el.posB.textContent,{lastS,resultSync}=g;
+      let now=g.view.endsAt-1;
+      g.ctx={...ctx,serverNow:()=>now,sendQuiet(){}};
+      try {
+        send('pointerdown',71,570,185);
+        send('pointerdown',72,95,281);
+        send('pointerdown',73,0,0,dig);
+        g.ui();
+        const held=!!(g.look && g.joy && g.digging);
+        now++;
+        g.ui();
+        g.stepCompass(0);
+        const atZero=[g.el.tm.textContent,g.net.textContent,g.el.det.hidden];
+        send('pointermove',71,690,185);
+        now+=800;
+        g.ui();
+        const released=!g.look && !g.joy && !g.digging && !g.el.btns.querySelector('[data-pointer]') &&
+          g.el.joy.style.display==='none' && g.cam.yaw===yaw && g.el.posB.textContent===score;
+        return {held,atZero,released,status:g.net.textContent};
+      } finally {
+        g.cam.yaw=yaw;
+        g.onBlur();
+        g.lastS=lastS;
+        g.resultSync=resultSync;
+        g.ctx=ctx;
+        g.ui();
+        g.stepCompass(0);
+      }
+    });
+    assert.deepEqual(deadline,{held:true,atZero:['⏱ 0:00','',true],released:true,status:'Sonuçlar bekleniyor…'});
+    console.log('PASS held controls stop at zero while waiting for results');
     // The world can already be prepared when play starts, before the next HUD refresh.
     const startHud=await page.evaluate(()=>{
       const live=window.__BA._dbg().G;
