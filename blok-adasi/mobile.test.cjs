@@ -395,12 +395,12 @@ async function run(){
         }
         return null;
       });
-      // The score can arrive while hidden, or after returning but before
+      // The score can arrive behind settings, while hidden, or before
       // the lost edit or the last page of a reconnect has reached the client.
-      const deferredRewards=['hidden','gap','pages'].map(mode=>{
+      const deferredRewards=['hidden','settings','gap','pages'].map(mode=>{
         const {g,el,view,players,frame}=setup(front+3),effects=[];
         Object.assign(g,{digging:false,digI:-1,digT:0,flash:0,rewardSnapshot:null,
-          offline:mode!=='hidden',onBlur(){},ambientAt:Infinity,
+          offline:mode==='gap'||mode==='pages',onBlur(){},ambientAt:Infinity,
           pulse:p=>effects.push(p),sparkle:()=>effects.push('spark')});
         g.snd.play=t=>{if(t==='gem')effects.push(t)};
         g.wb[front]=8;
@@ -411,11 +411,18 @@ async function run(){
         if(mode==='hidden'){
           Object.defineProperty(document,'hidden',{value:true,configurable:true});
           try {send();send()} finally {delete document.hidden}
+        }else if(mode==='settings'){
+          g.page='settings';
+          send();send();frame(1150);
         }else{
           const incomplete=mode==='gap'?{...packet,e0:2,es:[]}:{...packet,es:[front+3,0]};
           send(incomplete);send(incomplete);frame(1150);
         }
         const waiting=[g.wb[front],g.syncing(),!!pop(),effects.length,g.flash];
+        if(mode==='settings'){
+          waiting.push(el.posB.textContent);
+          g.page='';
+        }
         if(mode==='gap')send();
         if(mode==='pages')send({...packet,e0:1,es:[front,0]});
         frame(1200);
@@ -568,8 +575,10 @@ async function run(){
     }
     console.log('PASS countdown preserves active and deferred mining rewards');
     for(const r of feedback.deferredRewards){
-      const syncing=r.mode!=='hidden';
-      assert.deepEqual(r.waiting,[syncing?8:0,syncing,false,0,0],r.mode);
+      const syncing=r.mode==='gap'||r.mode==='pages';
+      const expected=[syncing?8:0,syncing,false,0,0];
+      if(r.mode==='settings')expected.push('12');
+      assert.deepEqual(r.waiting,expected,r.mode);
       assert.deepEqual(r.first,[true,0,'12','+12 💎 Elmas!'],r.mode);
       assert.deepEqual(r.effects,[[20,40,30],'gem'],r.mode);
       assert(!r.replay,r.mode);

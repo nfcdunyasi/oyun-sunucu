@@ -2720,8 +2720,9 @@ class Game {
   }
   onEvents(v, receivedAt = this.ctx.serverNow(), syncing = false) {
     let reward=0, remoteGem=false, upgrade=0;
-    // Puan, kazılan bloğun güncellemesinden önce gelebilir. İlk oynanabilir kareyi bekle.
-    const defer=syncing || this.finds?.pending || (typeof document!=='undefined' && document.hidden);
+    // Onay, blok güncellemesinden önce veya ayarlar açıkken gelebilir.
+    // Puanı hemen işle, bildirimi ilk oynanabilir kareye sakla.
+    const defer=syncing || this.page==='settings' || this.finds?.pending || (typeof document!=='undefined' && document.hidden);
     const prev=this.rewardSnapshot;
     const eventGap=!this.evFirst && v.ev[0]?.[0]>this.evSeen+1;
     const gap=eventGap && v.got && prev && prev.me===v.me;

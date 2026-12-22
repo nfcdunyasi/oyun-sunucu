@@ -936,6 +936,15 @@ Bölge kuyruğu ve süre denetimi korundu. WebGL, sırası gelmeyen bölgedeki h
 - Yerel odada iki tarayıcıda da 320×480 ekranda ayarlar kaydırıldı. Tur bitirilip istemci sayacı sıfıra getirildi ve ilk iki sonuç paketi atlandı. Sonuçta 12 puan görüldü. “Yeni ada” ve “Oyna” ile yeni tur başladı. `mobile.test.cjs` eski sürümde hatayı yakaladı. Yeni sürümde Chromium CPU ve WebGL, WebKit, kazma, darbe, hareket, doku, su, ışık, ses, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti. Önceki sürümle birebir aynı standart ve geniş serilerde 6.000 başlangıçta ortak ilk hedef yoktu. Tekrarlar hariç 1.040/1.040 bot puan aldı. Standart seride harita toplamları 3152, 3342, 2769, 3010 ve 2561 puan, ilk puan medyanları 10,08–13,30 saniyeydi.
 - **Durum** V2'nin 13 aşaması tamamlandı. Fiziksel telefon, hücresel ağ, cihaz FPS'i ve pil tüketimi doğrulanmadı. Sırada ayarları kapatırken bekleyen bir maden kazısının onayı gelirse puan, bildirim ve pusulanın tutarlılığını kontrol et. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Ayarlarda onaylanan kazı
+
+`ce70686` sürümünde ayarlar açıkken onaylanan kazının bildirimi panelin altında başlıyor ve 1,5 saniye sonra kayboluyordu. İstemci artık puanı ve blok değişikliklerini hemen işliyor. Biriken buluntuların özetini, sesini ve etkinse titreşimi oyuna dönülen ilk kareye saklıyor. Sunucu, puanlama ve pusula kuralları değişmedi.
+
+- Beş haritada 20'şer tohumla (194814 + k × 17891231) ilk pusula hedefinin kazı paketleri mobil Chromium CPU ve WebKit'te tekrarlandı. Bildirimin süresinin dolması taklit edildiğinde her tarayıcıda dönüşte görünen doğru bildirim sayısı 0/100 → 100/100 oldu. Kapatmanın hemen ardından gelen onaylarda iki sürümde de 100/100 bildirim görüldü. Puan ve yeni hedef her iki durumda da doğruydu. Harita başına 23, 63, 48, 47 ve 44 puan kazanıldı. Yeni sürümde tekrarlanan paket ikinci bildirim üretmedi ve ayarlardayken tur biterse 100/100 denemede bekleyen bildirim temizlendi.
+- Yerel odada 844×390 ekranla gerçek elmas onayı ayarlar açılana kadar bekletildi. Chromium CPU, WebGL ve WebKit'te 1,82 saniye sonra ayarlar kapatıldığında artık “+12 💎 Elmas!” görüldü. Ses ve titreşim birer kez çağrıldı. Eski sürümde hatayı yakalayan `feedback.test.cjs` ve `mobile.test.cjs` ile kazma, hareket, doku, su, ışık, ses, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti.
+- Standart ve geniş kazma testlerinin çıktıları değişmedi. 6.000 başlangıçta ortak ilk hedef yoktu. Tekrarlar hariç 1.040/1.040 bot puan aldı. Standart seride toplamlar 3152, 3342, 2769, 3010 ve 2561 puan, ilk puan medyanları 10,08–13,30 saniyeydi.
+- **Durum** V2'nin 13 aşaması tamamlandı. Fiziksel telefon, gerçek ses ve titreşim, hücresel ağ, cihaz FPS'i ve pil tüketimi doğrulanmadı. Sıradaki kontrolde ayarlar açıkken bağlantı kesilip zincirleme patlamanın ödülleri birden fazla pakette geldiğinde bildirim ve dinamit stokunu karşılaştır. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.
