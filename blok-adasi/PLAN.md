@@ -994,6 +994,17 @@ Bölge kuyruğu ve süre denetimi korundu. WebGL, sırası gelmeyen bölgedeki h
 - Mobil Chromium CPU ve WebGL, WebKit, hareket, doku, su, ışık, ses, kısa performans ve 12 oyunculu 15 yeniden bağlantı testleri geçti. Fiziksel cihazda FPS, pil, titreşim ve hücresel ağ doğrulanmadı.
 - **Durum** V2'nin 13 aşaması tamamlandı. Sıradaki kontrolde yerleştirme ve patlama arasında bağlantı koptuğunda geri gelen fitil, uyarı ve stoku karşılaştır. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
 
+### V2 sonrası kontrol — Geciken dinamit onayında bağlantının geri gelmesi
+
+`2873124` sürümünde “Uzaklaş!” uyarısı dokunuştan 1,5 saniye sonra bitiyordu. Komut geç kabul edildiğinde, bağlantı geri geldiği anda fitil hâlâ yanarken uyarı kaybolabiliyordu. İstemci dokununca hemen uyarıyor ve ilk onayda bitişi sunucunun bildirdiği ateşlemeden 1,5 saniye sonrasına ayarlıyor. Çizimin durması ve paket tekrarı süreyi uzatmıyor. Daha yeni bir mesaj korunuyor. Sunucu, patlama ve puan kuralları değişmedi.
+
+- Beş haritada 20'şer tohumla (194814 + k × 17891231), iki oyuncu sırayla dinamit yerleştirdi. Yerleştiren oyuncu ayrılıp ateşlemeden 1 saniye sonra geri döndü. 200 denemede stoklar ve puanlar patlama alanıyla eşleşti. 194 patlama puan verdi. Her oyuncu için harita toplamları 646, 695, 577, 372 ve 294 puandı.
+- Aynı paketleri 844×390 mobil Chromium CPU ve WebKit'te eski ve yeni istemciyle oynattık. 700 ms komut gecikmesinde dönüşte uyarıyı görenler her tarayıcıda 0/200 → 200/200 oldu. Gecikmesiz kontrolde 200/200 korundu. Her iki koşulda da fitil, dünya ve görünen stok doğruydu. Patlama sonrası eski uyarı kalmadı. Önceki 400 yerleştirme yarışının 800 görünümü de her tarayıcıda geçti. Bu ek test WebKit'te ilk denemede lobi açılırken zaman aşımına uğradı, aynı kodla ayrı yerel sunucuda geçti.
+- Yerel odada mobil dinamit düğmesine dokunduk. Komutu 1.100 ms bekletip sunucu kabul ettiğinde ilk onayı iletmeden soketi kapattık. Yeniden bağlanınca eski Chromium istemcisinde fitil 1.153 ms yaşındayken uyarı yoktu. Yeni sürümde Chromium 1.263 ms ve WebKit 1.275 ms yaşındaki fitili uyarıyla gösterdi. Patlamadan sonra uyarı silindi, sunucuda ve ekranda 1 dinamit kaldı. Bu üç odanın tohumları farklıydı.
+- `feedback.test.cjs` eski istemcide eksik uyarıyı yakaladı. Olay geçmişi kısalınca gelen fitil listesi, ayrı sayfalar arasında duran çizim, süresi dolan uyarı, paket tekrarı ve yeni mesaj kontrolleri geçti. Standart ve geniş kazma çıktıları birebir aynıydı. 6.000 başlangıçta ortak ilk hedef yoktu. Tekrarlar hariç 1.040/1.040 bot puan aldı. Standart toplamlar 3152, 3342, 2769, 3010 ve 2561 puan, ilk puan medyanları 10,08–13,30 saniyeydi.
+- Mobil Chromium CPU ve WebGL, WebKit, hareket, doku, su, ışık, ses, kısa performans ve 12 oyuncuyla 15 yeniden bağlantı testleri geçti. Fiziksel telefon, gerçek hücresel ağ, cihaz FPS'i, pil ve titreşim doğrulanmadı.
+- **Durum** V2'nin 13 aşaması tamamlandı. Sıradaki kontrolde zincirleme patlamayla fitil kısaldığında ve oyuncu iki patlama arasında döndüğünde uyarıyı ve kişisel puanı karşılaştır. Yalnızca doğrulanmış eksikleri ve regresyonları izle. Yayınlama yapma.
+
 ## V1 arşivi
 
 İlk dokuz aşama tamamlandı.

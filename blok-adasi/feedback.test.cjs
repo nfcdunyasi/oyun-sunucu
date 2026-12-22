@@ -784,6 +784,50 @@ for(const action of ['put','tnt'])for(const lit of [true,false]){
   assert(!warning());
 }
 console.log('PASS contested TNT and block warnings, pagination, expiry, overlapping charges and replay');
+// A slow placement can reach the server just before the socket drops. The
+// local warning ends while offline, although the fuse is only one second old.
+for(const history of ['event','snapshot','paged','expired']){
+  const {g,i,receive,warning}=contested('tnt');
+  g.offline=true;
+  now+=1700;
+  clearTimeout(g.hintT);
+  g.el.hint.textContent='';
+  const start=now-1000;
+  const ev=history==='event'?[[1,'f',0,i,start]]:[[32,'x',1,i+10,now-900]];
+  const packet={ev,es:[i,33],tnt:1};
+  if(history!=='event')packet.lit=[[i,start]];
+  if(history==='paged' || history==='expired'){
+    receive({...packet,es:[]});
+    assert(!warning(),'still waiting for the TNT edit');
+    delete packet.lit;
+    // No animation frames while the next page is in flight.
+    now+=history==='paged'?200:550;
+  }
+  receive(packet);
+  assert.equal(g.view.tnt,1);
+  assert.equal(g.fuses.length,1);
+  if(history==='expired'){
+    assert(!warning(),'do not replay the warning after its original deadline');
+    continue;
+  }
+  assert(warning(),'lost warning on reconnect via '+history);
+  assert.equal(g.tntHintUntil,start+1500,'keep the original 1500 ms from ignition');
+  const timer=g.hintT;
+  now+=100;
+  receive(packet);
+  assert.equal(g.hintT,timer,'duplicate confirmation must not extend the warning');
+  clearTimeout(g.hintT);
+}
+{
+  const {g,i,receive}=contested('tnt');
+  g.offline=true;
+  now+=650;
+  g.hint('Demir kazma',1000);
+  receive({es:[i,33],ev:[[1,'f',0,i,now-100]],tnt:1});
+  assert.equal(g.el.hint.textContent,'Demir kazma','confirmation must preserve newer hints');
+  clearTimeout(g.hintT);
+}
+console.log('PASS delayed TNT confirmation after disconnect, retained and truncated history');
 // Dig a diamond, then place a block before either command is acknowledged.
 for(const edits of [[],[0],[0,20]]){
   const {g,sent}=fixture();

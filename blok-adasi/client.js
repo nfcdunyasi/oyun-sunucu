@@ -2584,7 +2584,9 @@ class Game {
       if (pd) {
         this.pend.delete(i);
         // Kazı ve rakibin yerleştirmesi ayrı sayfalarda gelebilir.
-        if (old!==t && old!==33 && isSolid(old)) (this.tntWarnings ??= new Map()).set(i,null);
+        if (old===33 || (old!==t && isSolid(old))) {
+          (this.tntWarnings ??= new Map()).set(i,{own:old===33});
+        }
       }
       if (old !== t) {
         this.reconcileBlock(i,t);
@@ -2611,26 +2613,28 @@ class Game {
     // Geç katılımda geçmiş değişiklikler birden fazla sayfaya sığabilir.
     this.evFirstEdits = this.evFirstEdits && this.applied < v.en;
   }
-  syncTntHint() {
+  syncTntHint(announce=false) {
     const now=performance.now(), previous=this.tntHintUntil || 0;
     let until=0;
-    for (const [i,end] of this.tntWarnings) {
-      let deadline=end;
-      // Beklenen bloğun yerini dinamit aldıysa yalnız kalan fitil süresince uyar.
-      if (end===null && this.wb[i]===33) {
+    for (const [i,warning] of this.tntWarnings) {
+      if (warning.until==null && this.wb[i]===33) {
         const fuse=this.fuses.find(f=>f.i===i);
-        if (fuse) deadline=now+Math.min(1500,1700-(this.time-fuse.t)*1000);
+        if (fuse) {
+          // Komut gecikebilir. Kendi uyarımızı bir kez gerçek ateşleme anına bağla.
+          // Rakip blok yerine dinamit koyduysa kalan fitil süresince uyar.
+          warning.until=warning.own ? fuse.startedAt+1500 : Math.min(now+1500,fuse.startedAt+1700);
+          if (!warning.own && warning.until>now) announce=true;
+        }
       }
-      if (this.wb[i]!==33 || !(deadline>now) || this.view.phase!=='play') {
+      if (this.wb[i]!==33 || !(warning.until>now) || this.view.phase!=='play') {
         this.tntWarnings.delete(i);
         continue;
       }
-      if (end===null) this.tntWarnings.set(i,deadline);
-      until=Math.max(until,deadline);
+      until=Math.max(until,warning.until);
     }
     if (until===previous) return;
     // Bir tahmin reddedildiğinde diğer dinamiti veya daha yeni bir mesajı silme.
-    if (until>previous || this.hintT===this.tntHintTimer) {
+    if ((announce && until>previous) || this.hintT===this.tntHintTimer) {
       this.hint(until?'Uzaklaş! 🧨':'',until ? until-now : 0);
       this.tntHintTimer=this.hintT;
     }
@@ -2918,10 +2922,14 @@ class Game {
     this.snd.play(reward === 8 || reward === 19 ? 'gem' : reward === 14 ? 'chest' : 'gold', 'stone', reward === 17 ? 0.45 : reward === 18 ? 0.7 : 1);
   }
   addFuse(i, age) {
-    const current=this.fuses.find(f=>f.i===i);
-    if (current) { current.t=this.time-age/1000; return current; }
-    const fuse = { i, x:i%W, y:Math.floor(i/(W*D)), z:Math.floor(i/W)%D, t:this.time-age/1000 };
-    this.fuses.push(fuse);
+    let fuse=this.fuses.find(f=>f.i===i);
+    if (!fuse) {
+      fuse={i,x:i%W,y:Math.floor(i/(W*D)),z:Math.floor(i/W)%D};
+      this.fuses.push(fuse);
+    }
+    fuse.t=this.time-age/1000;
+    // Çizim saati sekme gizliyken veya sayfalar beklenirken yavaşlayabilir.
+    fuse.startedAt=performance.now()-age;
     return fuse;
   }
   onPhase(prev, v) {
@@ -2989,8 +2997,8 @@ class Game {
     this.predictBlock(i, 33);
     this.snd.play('place', 'wood', 1);
     this.pulse(12);
-    (this.tntWarnings ??= new Map()).set(i,this.tntAt+1500);
-    this.syncTntHint();
+    (this.tntWarnings ??= new Map()).set(i,{until:this.tntAt+1500});
+    this.syncTntHint(true);
     try { this.ctx.send('tnt', { i, seed:this.seed }); } catch { /* yok */ }
   }
   detect() {
