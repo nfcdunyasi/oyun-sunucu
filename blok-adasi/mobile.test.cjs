@@ -920,6 +920,39 @@ async function run(){
       await page.waitForFunction(()=>document.querySelector('.ba-scroll').scrollTop>5);
       assert.equal(await page.evaluate(()=>scrollY),0);
     }
+    // A late result must not cover a slider or leave "Tur devam ediyor" in the sheet.
+    for(const [width,height] of [[320,480],[480,270],[844,390]]){
+      await page.setViewportSize({width,height});
+      await page.waitForFunction(w=>document.querySelector('#ky').clientWidth===w,width);
+      const state=await page.evaluate(()=>{
+        const g=window.__BA._dbg().G,{ctx,resultSync,offline}=g;
+        const panel=g.el.panel,scroll=panel.querySelector('.ba-scroll'),input=scroll.querySelector('input');
+        scroll.scrollTop=scroll.scrollHeight;
+        const top=scroll.scrollTop;
+        let now=g.view.endsAt;
+        g.ctx={...ctx,serverNow:()=>now,sendQuiet(){}};
+        try {
+          g.ui();
+          const stale=panel.textContent.includes('Tur devam ediyor.');
+          now+=800;
+          g.ui();
+          const label=panel.querySelector('.sheet-head [role="status"]');
+          const box=label?.getBoundingClientRect(),close=panel.querySelector('[aria-label="Kapat"]').getBoundingClientRect();
+          const fits=!!box && box.width>0 && box.top>=0 && box.right<=close.left &&
+            box.bottom<=scroll.getBoundingClientRect().top && !g.net.offsetWidth;
+          const waiting=label?.textContent;
+          g.offline=true;
+          g.ui();
+          return {stale,fits,waiting,disconnected:label?.textContent,stable:input.isConnected && scroll.scrollTop===top};
+        } finally {
+          Object.assign(g,{ctx,resultSync,offline});
+          g.ui();
+        }
+      });
+      assert.deepEqual(state,{stale:false,fits:true,waiting:'Sonuçlar bekleniyor…',
+        disconnected:'Bağlantı bekleniyor…',stable:true},'settings at '+width);
+    }
+    console.log('PASS delayed results and disconnect stay above the scrolled settings');
     await close();
     const safeArea=safari ? null : await page.context().newCDPSession(page);
     for(const [width,height,left=0,right=0,bottom=0] of [

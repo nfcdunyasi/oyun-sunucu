@@ -565,6 +565,7 @@ const STYLE = `
 #ky.ba .veil{position:absolute;inset:0;display:grid;place-items:center;background:#031526a6;padding:var(--t) var(--r) var(--bt) var(--l);grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr)}
 #ky.ba .sheet{width:min(620px,100%);max-height:100%;display:flex;flex-direction:column;background:#102b40;border-radius:22px;box-shadow:0 6px 0 #061421,0 20px 60px #00111d66;border:1.5px solid #ffffff45;overflow:hidden}
 #ky.ba .sheet-head{justify-content:space-between;padding:12px 18px;background:#183b52;font-size:21px;font-weight:900}
+#ky.ba .ba-round-status{color:var(--mint);font-size:13px;font-weight:700;line-height:1.2;text-align:center;overflow-wrap:anywhere}
 #ky.ba .ba-scroll{min-height:0;overflow:auto;touch-action:pan-y;overscroll-behavior:contain;padding:16px 18px 22px;scrollbar-width:thin}
 #ky.ba .maps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 #ky.ba .maps button{flex-direction:column;justify-content:flex-start;padding:5px 5px 10px;font-size:15px}
@@ -4076,6 +4077,14 @@ class Game {
       }
     }
   }
+  updateStatus(now) {
+    const el = this.settingsStatus || this.net;
+    const status = this.offline ? 'Bağlantı bekleniyor…'
+      : this.waitingResult && (this.settingsStatus || now - this.view.endsAt >= 500) ? 'Sonuçlar bekleniyor…'
+      : this.syncing() ? 'Ada güncelleniyor…'
+      : this.settingsStatus ? 'Tur devam ediyor.' : '';
+    if (el.textContent !== status) el.textContent = status;
+  }
   ui() {
     this.scoreDirty = false;
     this.uiT = 0;
@@ -4094,10 +4103,7 @@ class Game {
     // Sonuç paketi gecikse de basılı kontrolleri sayaç sıfıra indiğinde bir kez bırak.
     if (s === 0 && !this.waitingResult) this.onBlur();
     this.waitingResult = s === 0;
-    const status = this.offline ? 'Bağlantı bekleniyor…'
-      : this.waitingResult && now - v.endsAt >= 500 ? 'Sonuçlar bekleniyor…'
-      : this.syncing() ? 'Ada güncelleniyor…' : '';
-    if (this.net.textContent !== status) this.net.textContent = status;
+    this.updateStatus(now);
     // Kazı bildirimi önce de sonra da gelse süre uyarısı sayaçta dört saniye görünür.
     this.el.tm.classList.toggle('ba-last30', s > 26 && s <= 30);
     if (s !== null) {
@@ -4201,7 +4207,7 @@ class Game {
         content=`<div class="maps">${cards.join('')}</div><p><strong>${BA_MAPS[v.map][1]}</strong> · ${desc}</p>`;
       }
       if (this.page==='duration') content=`<div class="mode">${v.durs.map(n=>`<button data-dur="${n}" data-page="" aria-pressed="${n===v.dur}">${n} dk</button>`).join('')}</div><p>Süre dolduğunda en çok maden puanını toplayan kazanır.</p>`;
-      if (this.page==='settings') content=(v.phase==='play'?'<p>Tur devam ediyor.</p>':'')+
+      if (this.page==='settings') content=
         (this.cpu?'<p>WebGL kullanılamıyor. Düşük çözünürlüklü uyumluluk modu açık.</p>':`<div class="mode">${presets.map((name,i)=>`<button data-quality="${i}" aria-pressed="${i===opt.quality}">${name}</button>`).join('')}</div>`)+
         Object.entries(prefs).filter(([k])=>k!=='quality' && (k!=='haptics' || typeof navigator.vibrate==='function') && !(this.cpu && k==='range')).map(([k,[label,min,max,,unit]])=>`<label class="setting"><span>${label} <output>${opt[k]}${unit}</output></span><input type="range" aria-label="${label}" data-opt="${k}" min="${min}" max="${max}" value="${opt[k]}"></label>`).join('')+
         '<p>Ses düzeyleri, masanın müzik ve efekt düğmeleri açıkken geçerlidir.</p>';
@@ -4214,7 +4220,8 @@ class Game {
         <p><strong>Puanlar</strong> · Kömür 1 · Demir 2 · Altın 4 · Sandık 5 · Zümrüt 7 · Elmas 12. Puanlar eşitse önce elmas sayısı, sonra kazılan blok sayısı sıralamayı belirler.</p>
         <p><strong>Kazma</strong> · 3 demir veya 2 elmas topladığında otomatik güçlenir.</p>
         <p>Klavyede WASD, boşluk ve 1–6. Fareyle sürükle, sol tuşla kaz, sağ tuşla blok koy. G ile dinamit, V ile kamera.</p>`;
-      return `<div class="veil"><section class="sheet" role="dialog" aria-label="${title}"><div class="sheet-head">${title}<button class="icon" data-page="" aria-label="Kapat">${icon('close')}</button></div><div class="ba-scroll">${content}</div></section></div>`;
+      const status=this.page==='settings' && v.phase==='play' ? '<span class="ba-round-status" role="status"></span>' : '';
+      return `<div class="veil"><section class="sheet" role="dialog" aria-label="${title}"><div class="sheet-head">${title}${status}<button class="icon" data-page="" aria-label="Kapat">${icon('close')}</button></div><div class="ba-scroll">${content}</div></section></div>`;
     }
     const loading=!this.prepared || !v.loaded;
     const choice=this.menuRequest, duration=choice?.action==='dur';
@@ -4296,6 +4303,12 @@ class Game {
       this.panelKey = key;
       const p = this.el.panel;
       p.innerHTML = html;
+      // Durum değişince ayarları yeniden kurma. Kaydırma ve sürüklenen düğme yerinde kalsın.
+      if (this.settingsStatus || this.page === 'settings') {
+        this.settingsStatus = p.querySelector('.ba-round-status');
+        if (this.settingsStatus) this.net.textContent = '';
+        this.updateStatus(ctx.serverNow());
+      }
       p.classList.toggle('on', !!html);
       p.classList.toggle('island',!!html);
       this.el.wrap.classList.toggle('menu',!!html);
