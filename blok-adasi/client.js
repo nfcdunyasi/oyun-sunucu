@@ -2719,7 +2719,8 @@ class Game {
     return heading;
   }
   onEvents(v, receivedAt = this.ctx.serverNow(), syncing = false) {
-    let reward=0, remoteGem=false, upgrade=0;
+    let reward=0, remoteGem=false, upgrade=0, blastAt;
+    const previous=this.finds;
     // Onay, blok güncellemesinden önce veya ayarlar açıkken gelebilir.
     // Puanı hemen işle, bildirimi ilk oynanabilir kareye sakla.
     const defer=syncing || this.page==='settings' || this.finds?.pending || (typeof document!=='undefined' && document.hidden);
@@ -2733,7 +2734,7 @@ class Game {
       // Zincir patlamaları 220 ms arayla ayrı paketlerde de gelebilir.
       if (!reward && !this.finds?.pending) {
         const now=performance.now();
-        if (defer || !this.finds || now-this.finds.start>450) {
+        if (defer || !this.finds || now-this.finds.start>BLAST_WINDOW_MS) {
           this.finds={start:now,points:0,counts:{},total:0,pending:defer,upgrade:0,tntAdded:0};
         }
       }
@@ -2792,6 +2793,7 @@ class Game {
         // Olay geçmişi bağlantı dönünce tekrar gelir. Sönmüş dinamit oyuncuyu savurmasın.
         const i = e[3], age = e[4] == null ? 0 : Math.max(0, receivedAt - e[4]);
         if (e[1] === 'x') {
+          if (e[2]===v.me) blastAt=e[4];
           this.fuses = this.fuses.filter(f => f.i !== i);
           if (age < BLAST_WINDOW_MS) this.explode(i);
           continue;
@@ -2801,6 +2803,17 @@ class Game {
         const {x,y,z} = this.addFuse(i, age);
         this.snd.play('fuse', 'stone', this.volAt(x, y, z));
       }
+    }
+    if (reward) {
+      const group=this.finds;
+      // Ayarlar iki patlama arasında açıldıysa ilk özeti sakla. Önceki kazıyı
+      // veya geç ulaşan eski bir patlamayı yeni ödüle katma.
+      if (defer && group!==previous && previous?.blastAt!=null &&
+          group.start-previous.start<=BLAST_WINDOW_MS &&
+          blastAt>previous.blastAt && blastAt-previous.blastAt<=BLAST_WINDOW_MS) {
+        group.previousBlast=previous;
+      }
+      group.blastAt=blastAt;
     }
     if (upgrade && (reward || this.finds?.pending)) this.finds.upgrade=upgrade;
     if (!defer) {
@@ -2834,17 +2847,27 @@ class Game {
     } else if (note) this.hint('🧨 '+note,2600);
   }
   showFinds(reward) {
-    const {points,counts,total,pending}=this.finds;
-    const types=[8,19,14,7,18,17].filter(t=>counts[t]);
-    const top=types[0], style=top===8?'gem':top===19?'emer':'';
-    if (pending) {
-      const group=this.finds;
-      // Dönüş iki patlama arasına denk gelebilir. İlk onayın 450 ms süresini koru.
+    const group=this.finds, order=[8,19,14,7,18,17];
+    if (group.pending) {
       group.pending=false;
-      reward=top;
-      this.pulse(top===8 ? [20,40,30] : 18);
-      this.findHint(group,this.view.tnt,reward!==14);
+      // Ses ve titreşim yalnızca henüz gösterilmeyen ödüllere ait.
+      reward=order.find(t=>group.counts[t]);
+      const {upgrade,previousBlast:prev}=group;
+      if (prev) {
+        group.previousBlast=null;
+        group.start=prev.start;
+        group.points+=prev.points;
+        group.total+=prev.total;
+        group.upgrade ||= prev.upgrade;
+        if (prev.counts[14]) group.tntAdded=null;
+        for (const t of order) if (prev.counts[t]) group.counts[t]=(group.counts[t]||0)+prev.counts[t];
+      }
+      this.pulse(reward===8 ? [20,40,30] : 18);
+      this.findHint(group,this.view.tnt,upgrade && reward!==14);
     }
+    const {points,counts,total}=group;
+    const types=order.filter(t=>counts[t]);
+    const top=types[0], style=top===8?'gem':top===19?'emer':'';
     if (total>1) {
       const items=types.map(t=>ORE_LBL[t][0]+'×'+counts[t]).join(' ');
       this.pop('+'+points+'  '+items,(style+' batch').trim());

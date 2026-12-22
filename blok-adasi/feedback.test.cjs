@@ -869,6 +869,61 @@ for(const resume of [false,true])for(const chestFirst of [false,true]){
 }
 console.log('PASS split blast hints across settings, grouped chest gains and fresh awards after 450 ms');
 
+// The first explosion was already shown when settings opened. On return
+// include it in the label, but only play the deferred reward and upgrade.
+for(const first of ['chest','upgrade','diamond']){
+  const {g,sounds}=fixture(),labels=[],hints=[],pulses=[];
+  Object.assign(g,{evSeen:0,fuses:[],explode(){},pop:t=>labels.push(t),hint:t=>hints.push(t),
+    pulse:p=>pulses.push(p),sparkle(){}});
+  const packet=g.view={me:0,players:[{}],ev:[],tnt:0};
+  const blast=(i,type)=>{
+    const add=(...e)=>packet.ev.push([packet.ev.length+1,...e]);
+    if(type===14)packet.tnt+=2;
+    add('o',0,type,i+64,type===14?2:undefined);
+    if(type===18)add('t',0,1);
+    add('x',0,i,now);
+    g.onEvents(packet);
+    g.onEvents(packet);
+  };
+  blast(530,first==='chest'?14:first==='upgrade'?18:8);
+  g.page='settings';
+  now+=220;
+  blast(531,first==='chest'?18:first==='upgrade'?14:17);
+  assert.equal(labels.length,1);
+  assert.equal(pulses.length,1);
+  now+=1800;
+  g.page='';
+  g.showFinds();
+  g.onEvents(packet);
+  assert.equal(labels.length,2);
+  assert.equal(labels[1],first==='diamond'?'+13  💎×1 ⚫×1':'+7  🎁×1 🟠×1');
+  if(first!=='diamond')assert.match(hints.at(-1),/Demir kazma.*2 dinamitin var/);
+  assert.deepEqual(sounds,first==='diamond'?['gem','gold']:
+    first==='chest'?['chest','chest','gold']:['chest','gold','chest']);
+  assert.deepEqual(pulses,first==='diamond'?[[20,40,30],18]:[18,18]);
+  blast(532,17);
+  assert.equal(parseInt(labels.at(-1),10),1);
+}
+console.log('PASS settings open between blasts, only new rewards trigger sound and vibration');
+
+// A replayed explosion in the packet history, an opponent's blast and
+// unrelated late packets must not carry a visible award into the next label.
+for(const mode of ['dig','rival','late','stale','reversed']){
+  const {g}=fixture(),labels=[];
+  Object.assign(g,{evSeen:0,fuses:[],explode(){},pulse(){},sparkle(){},pop:t=>labels.push(t)});
+  const at=now, ev=[[1,'o',0,8,594],[2,'x',0,530,at]];
+  const packet=g.view={me:0,players:[{},{}],ev};
+  g.onEvents(packet);
+  g.page='settings';
+  now+=mode==='late'?451:220;
+  ev.push([3,'o',0,17,595]);
+  if(mode!=='dig')ev.push([4,'x',mode==='rival'?1:0,531,at+(mode==='stale'?451:mode==='reversed'?-1:220)]);
+  g.onEvents(packet);
+  g.page='';
+  g.showFinds();
+  assert.deepEqual(labels.map(parseFloat),[12,1],mode);
+}
+
 // A later complete packet cannot restore a missing gain in the same chain.
 {
   const {g}=fixture(),hints=[];
