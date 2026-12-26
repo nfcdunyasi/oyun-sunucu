@@ -2,7 +2,7 @@
 
 // Bir sunucu sürecindeki bütün Blok Adası odaları aynı cepheyi paylaşır.
 // Eşit aralıklı silindirik izdüşüm. 180°B–180°D, 85°K–75°G.
-const width=2592,depth=1152;
+const {FrontierField,FIELD_W:width,FIELD_D:depth}=require('./client.js');
 const sites=[
   ['Anadolu',33,39],['Avrupa',8,49],['Kuzey',20,65],['İberya',-5,39],
   ['Atlas',-6,26],['Nil',30,24],['Kongo',21,-3],['Güney Afrika',25,-27],
@@ -18,11 +18,57 @@ const round=x=>Math.round(x*100)/100;
 const radius=3.25, captureMs=3000;
 const DEMO=['fried-chiko','chicken-rice-crush'];
 
+// Yalnız basılan ve gövdenin önündeki sütunları örnekle. Önbellek
+// oyuncu sayısından ve dünyanın yüzölçümünden bağımsız boyutta kalır.
+function groundAt(regions) {
+  const field=new FrontierField(regions),cache=new Map();
+  return (x,z)=>{
+    const key=z*width+x;
+    if(cache.has(key))return cache.get(key);
+    const c=field.sample(x,z);
+    const y=c.tree?Infinity:c.y;
+    if(cache.size>=4096)cache.delete(cache.keys().next().value);
+    cache.set(key,y);
+    return y;
+  };
+}
+
+const body=.2;
+function advanceAxis(ground,along,across,delta,isX) {
+  if(!delta)return along;
+  const next=Math.min((isX?width:depth)-body,Math.max(body,along+delta));
+  const sign=Math.sign(delta),edge=Math.floor(next+sign*(body-1e-8));
+  const current=Math.floor(along),middle=Math.floor(across);
+  if(edge===current)return next;
+  const y=isX?ground(current,middle):ground(middle,current);
+  const last=Math.floor(across+body-1e-8);
+  for(let i=Math.floor(across-body+1e-8);i<=last;i++) {
+    const h=isX?ground(edge,i):ground(i,edge);
+    // Yürüyüşte en fazla tek basamak. Daha derin bir boşluğa
+    // istemeden düşme. Yandaki boşluk kıyı boyunca ilerlemeyi kesmez.
+    if(h>y+1 || (i===middle && h<y-1)) {
+      const limit=sign>0?edge-body:edge+1+body;
+      return sign>0?Math.max(along,limit):Math.min(along,limit);
+    }
+  }
+  return next;
+}
+
+function walk(ground,a,dx,dz) {
+  // Geciken sunucu adımında da köşeleri atlama. Serbest eksende kay.
+  const steps=Math.ceil(Math.max(Math.abs(dx),Math.abs(dz))/body);
+  for(let i=0;i<steps;i++) {
+    a.x=advanceAxis(ground,a.x,a.z,dx/steps,true);
+    a.z=advanceAxis(ground,a.z,a.x,dz/steps,false);
+  }
+}
+
 function createWorld(clock=Date.now) {
   const regions=sites.map(([name,lon,lat])=>({
     name,x:Math.floor((lon+180)*width/360)+.5,z:Math.floor((85-lat)*depth/160)+.5,
     owner:'',claim:'',progress:0
   }));
+  const ground=groundAt(regions);
   const actors=new Set();
   let serial=0,last=0,timer=null,nextSend=0;
   function spawn(a,now) {
@@ -133,8 +179,7 @@ function createWorld(clock=Date.now) {
         a.dz=d>1.5 && enemy?Math.cos(a.yaw):0;
       } else if(now-a.inputAt>420) { a.dx=a.dz=0; a.attack=false; }
       const speed=(a.bot?2.35:5.4)*dt/1000;
-      a.x=Math.min(width-.2,Math.max(.2,a.x+a.dx*speed));
-      a.z=Math.min(depth-.2,Math.max(.2,a.z+a.dz*speed));
+      walk(ground,a,a.dx*speed,a.dz*speed);
       if(!a.bot && a.hp<100 && now-a.hit>4500)a.hp=Math.min(100,a.hp+dt*.009);
     }
     for(const a of actors)if(!a.back)swing(a,now);
