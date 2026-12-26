@@ -3,7 +3,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 const {createWorld}=require('./conquest.cjs');
-const {FrontierField,PACE,TILE}=require('./client.js');
+const {FrontierField,PACE,TILE,rivers}=require('./client.js');
 let now=0;
 const world=createWorld(()=>now);
 const player=world.join('direkt',0,0,()=>{});
@@ -156,13 +156,63 @@ function travel() {
   console.log('PASS walk 5.4, run 8.1, swim 4.5, diagonal, seam, timeout, obstacles and shore return');
 }
 
+function crossRiver() {
+  Object.assign(player,{x:1533.5,z:331.5,air:false,vy:0,jump:false,jumpHeld:false});
+  walk(0,0,1);
+  for(const dx of [1,-1]) {
+    const modes=[];
+    for(let i=0;i<116;i++) {
+      walk(dx,0,1);
+      if(modes.at(-1)!==player.pace)modes.push(player.pace);
+      if(player.pace===PACE.swim)assert(field.sample(Math.floor(player.x),331).river);
+    }
+    assert.deepEqual(modes,[PACE.walk,PACE.swim,PACE.walk]);
+    assert(dx>0?player.x>1561:Math.abs(player.x-1533.5)<.5);
+  }
+  console.log('PASS Kızılırmak both ways without jumping');
+}
+
+function checkRivers() {
+  assert.equal(rivers.length,8);
+  for(const path of rivers) {
+    let inland=0;
+    for(let i=1;i<path.length;i++) {
+      const [x,z]=path[i-1],[u,v]=path[i],steps=Math.ceil(Math.hypot(x-u,z-v)*4);
+      for(let j=0;j<=steps;j++) {
+        const c=field.sample(Math.floor(x+(u-x)*j/steps),Math.floor(z+(v-z)*j/steps));
+        assert(c.water,'dry channel at '+c.x+','+c.z);
+        if(c.river)inland++;
+      }
+    }
+    const [x,z]=path.at(-1);
+    assert(inland && !field.land(Math.floor(x),Math.floor(z)));
+  }
+}
+
 function reach() {
   // Dört yönde, iki taraflı yürünebilen tek blokluk basamaklardan bir yol bul.
-  const heights=new Uint8Array(width*depth);
+  const heights=new Uint8Array(width*depth),trees=new Uint8Array(width*depth/(TILE*TILE));
+  let silhouette=0,peak=0,high=0,rock=0,river=0;
   for(let z=0;z<depth;z++)for(let x=0;x<width;x++) {
     const c=field.sample(x,z);
     if(!c.tree)heights[z*width+x]=Math.floor(c.y);
+    else trees[Math.floor(z/TILE)*(width/TILE)+Math.floor(x/TILE)]++;
+    if(field.land(x,z))silhouette=(Math.imul(silhouette,31)+z*width+x)>>>0;
+    peak=Math.max(peak,c.y);
+    if(c.y>22)high++;
+    if(c.type===40 && c.y<15)rock++;
+    if(c.river) {
+      river++;
+      for(const [u,v] of [[x-1,z],[x+1,z],[x,z-1],[x,z+1]]) {
+        const bank=field.sample(u,v);
+        assert(bank.y<=13 && !bank.tree,'steep bank at '+u+','+v);
+      }
+    }
   }
+  assert.equal(silhouette,3444637121,'coastline changed since 815f0ad');
+  const dense=trees.filter(n=>n>=7).length;
+  assert(peak>=30 && high>20000 && rock>9000 && river>6000 && dense>243);
+  console.log('PASS original coastline, continuous rivers and low banks',{peak,high,rock,river,dense});
   const parent=new Int32Array(heights.length);
   const queue=new Uint32Array(heights.length);
   const key=(x,z)=>Math.floor(z)*width+Math.floor(x);
@@ -217,4 +267,4 @@ function reach() {
   }
   console.log('PASS',sites.length,'flags,',end,'connected cells,',travelled,'server steps of one block');
 }
-try {obstacles();gravity();travel();reach();} finally {world.leave(player);world.leave(other);}
+try {obstacles();gravity();travel();crossRiver();checkRivers();reach();} finally {world.leave(player);world.leave(other);}

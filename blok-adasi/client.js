@@ -2243,6 +2243,48 @@ function frontierField() {
     return z>524 && z<726?4:0;
   }
   const fieldKey=(x,z)=>Math.floor(z/TILE)*FIELD_W+Math.floor(x/TILE);
+  // Yaklaşık boylam/enlem çizgileri. Dağlar için etki yarıçapı ve
+  // yükselti, nehirler için yarı genişlik blok cinsinden verilir.
+  const features=new Map(),rivers=[];
+  function trace(points,radius,peak=0) {
+    const path=points.map(([lon,lat])=>[(lon+180)*FIELD_W/360,(85-lat)*FIELD_D/160]);
+    if(!peak)rivers.push(path);
+    const reach=peak?radius:radius+22;
+    for(let i=1;i<path.length;i++) {
+      const [x,z]=path[i-1],[u,v]=path[i],dx=u-x,dz=v-z;
+      const seg={x,z,dx,dz,inv:1/(dx*dx+dz*dz),radius,peak};
+      // Uzun çizgilerde bile her parça yalnızca yakın kesitleri tarar.
+      const x0=Math.floor((Math.min(x,u)-reach)/TILE),x1=Math.floor((Math.max(x,u)+reach)/TILE);
+      const z0=Math.floor((Math.min(z,v)-reach)/TILE),z1=Math.floor((Math.max(z,v)+reach)/TILE);
+      for(let j=z0;j<=z1;j++)for(let k=x0;k<=x1;k++) {
+        if(distance(seg,(k+.5)*TILE,(j+.5)*TILE)>reach+TILE*.71)continue;
+        const key=fieldKey(k*TILE,j*TILE);
+        if(!features.has(key))features.set(key,[]);
+        features.get(key).push(seg);
+      }
+    }
+  }
+  function distance(s,x,z) {
+    const a=x-s.x,b=z-s.z,t=clamp((a*s.dx+b*s.dz)*s.inv,0,1);
+    const dx=a-s.dx*t,dz=b-s.dz*t;
+    return Math.sqrt(dx*dx+dz*dz);
+  }
+  trace([[29,37.3],[32,36.9],[34.5,37.6],[36,37.8],[39,38]],14,9); // Toroslar
+  trace([[6.6,44.5],[7.2,46],[11,47],[14.6,47.3]],17,11); // Alpler
+  trace([[39,43.7],[43,43],[46,42],[48.5,41]],13,10); // Kafkaslar
+  trace([[73,35],[77,32],[81,30],[86,28],[90,28],[95,29]],29,15); // Himalayalar
+  trace([[-78,4],[-78,-4],[-75,-11],[-70,-18],[-70,-24],[-69,-33],[-72,-42],[-72,-51]],21,13); // Andlar
+  trace([[-134,60],[-121,54],[-115,50],[-113,45],[-108,43],[-106,38],[-106,35]],23,11); // Kayalık Dağlar
+  trace([[39,14],[38,10],[36,6],[36,1],[37,-3]],17,9); // Doğu Afrika
+  trace([[146,-17],[149,-24],[152,-30],[149,-36],[146,-37]],14,7); // Büyük Set Dağları
+  trace([[38.4,39.8],[36.8,39.6],[35.6,38.8],[35,39.7],[35.4,40.5],[35.9,42]],1.65); // Kızılırmak
+  trace([[33,0],[31.6,5],[30.5,9],[32.5,15.6],[33.9,18],[30.6,19],[32,22],[32.9,24],[32,26],[30.8,29],[31.2,31.7]],2.2); // Nil
+  trace([[-74,-4.5],[-72,-3.5],[-69,-4.2],[-65,-3.5],[-60,-3],[-56,-2],[-52,-1.6],[-48.8,0]],3.4); // Amazon
+  trace([[-94,47],[-93,44.8],[-90,42],[-91.5,40],[-89.5,37],[-90,35],[-91.5,32],[-90,29],[-89,28.8]],2.3); // Mississippi
+  trace([[11.7,49],[14,48.3],[17,48],[19,47],[19,45],[21,44.5],[25,43.7],[28,44.2],[29.8,45.2]],1.9); // Tuna
+  trace([[96,33],[99,28],[101,26.6],[104,28.7],[107,29.5],[111,30.7],[114,30.5],[117,29.8],[120,32],[122,31.5]],2.4); // Yangtze
+  trace([[79,30],[78,28],[82,25.5],[86,25.5],[89,24],[90,22],[90,21]],2.2); // Ganj
+  trace([[25,-11],[26,-6],[25,0],[23,2],[19,2],[17,-1],[15,-4],[12,-6]],2.5); // Kongo
   class FrontierField {
     constructor(sites) {
       this.sites=sites;
@@ -2261,7 +2303,7 @@ function frontierField() {
       return (i&1)!==0;
     }
     sample(x,z) {
-      const fort=this.forts.get(fieldKey(x,z));
+      const key=fieldKey(x,z),fort=this.forts.get(key);
       const dx=fort?Math.abs(x+.5-fort.x):Infinity,dz=fort?Math.abs(z+.5-fort.z):Infinity;
       const d=fort?Math.sqrt(dx*dx+dz*dz):Infinity;
       const n=fieldHash(x,z),climate=fieldClimate(x,z);
@@ -2278,34 +2320,66 @@ function frontierField() {
         return {x,z,n,y:SEA+.85,floor:SEA+1-deep,type:4,water:true,c:deep<3?'#22aeae':'#127bad'};
       }
       const broad=hill(x,z,29),fine=hill(x,z,8);
+      let relief=0,bank=Infinity;
+      const nearby=features.get(key);
+      if(nearby) {
+        for(const seg of nearby) {
+          const r=distance(seg,x+.5,z+.5);
+          if(seg.peak)relief=Math.max(relief,seg.peak*(1-r/seg.radius));
+          else bank=Math.min(bank,r-seg.radius);
+        }
+        // Dalgalı kıyı şeridi. Sancak çevresindeki düz alanı kuru tut.
+        bank=Math.max(bank+(fine-.5)*1.25,12-d);
+        if(bank<0) {
+          const shallow=bank>-.85;
+          return {x,z,n,y:SEA+.85,floor:SEA-(shallow?0:1),type:4,
+            water:true,river:true,c:shallow?'#45c5c4':'#1687af'};
+        }
+      }
       const ridge=Math.max(0,broad-.5)*18;
-      const h=Math.min(13+coast,14+ridge+fine*3);
-      const coastTop=coast<=2 ? 13+(coast===2?1:0):h;
+      const base=Math.min(13+coast,14+ridge+fine*3);
+      const mountain=relief*(.55+.55*fine)*clamp((coast-2)/6,0,1);
+      // Kıyıya kavuştuğu yerde de ilk kara basamağı sudan yürüyerek çıkılabilir.
+      const coastTop=Math.min(coast<=2?12+coast:base+mountain,13+Math.floor(bank*.8));
       const blend=clamp((d-6)/8,0,1);
       // Kıyı örneklemesinin kapalı bıraktığı beş çukurda kaya basamağı.
       // terrain.test.cjs her hücreden sancağa dönüş yolunu denetler.
       const ledge=(z===49 && x===683) || (z===53 && x===687) ||
         (z===128 && (x===1535 || x===1536)) || (z===175 && x===1473) ||
         (z===704 && x===747);
-      const y=ledge?20:Math.round(lerp(GROUND,coastTop,blend));
+      const y=Math.round(ledge?20+mountain:lerp(GROUND,coastTop,blend));
       const beach=y<15 && coast<=4;
-      const snow=climate===2 || y>=22;
-      let type=snow?34:beach?4:climate===1?(n%4===0?36:4):y>=20?3:1;
+      const snow=climate===2 || y>=22+Math.min(3,Math.round(relief*.5));
+      const rock=beach && broad>.6;
+      let type=snow?34:rock?40:beach?4:bank<1.8?(fine<.45?4:3):
+        climate===1?(n%4===0?36:4):y>=20?3:1;
       const ring=d>=2.8 && d<=3.45;
       if(d<2.8)type=n%4===0?36:3;
       else if(ring)type=8;
       else if(d<11 && Math.min(dx,dz)<(n%5?1.1:.8) && d<8+n%4)type=36;
-      const tree=d>7 && y>=15 && type!==3 && type!==36 && (n%100<(climate===4?4:2));
+      let tree=false;
+      if(d>7 && y>=15 && y<23 && type!==3 && type!==36) {
+        const grove=hill(x+101,z-59,19);
+        const sparse=climate===4?4:2;
+        const density=climate===1 || d<14?sparse:grove>.64?sparse+6:grove<.4?0:sparse;
+        tree=n%100<density;
+        // Yeni ağaçlar sık korularda da komşu gövdelerin geçidini kapatmasın.
+        if(tree && n%100>=sparse) {
+          for(let j=-2;j<=2 && tree;j++)for(let i=-2;i<=2;i++) {
+            if((i || j) && fieldHash(x+i,z+j)%100<n%100){tree=false;break;}
+          }
+        }
+      }
       const plant=!tree && d>4 && type===1 && n%6===0?(n%7===0?11:n%7===1?12:13):0;
-      const c=ring?'#ffce58':type===36?'#d5b875':type===3?'#939aa5':type===4?'#eac77d':
+      const c=ring?'#ffce58':type===40?'#586070':type===36?'#d5b875':type===3?'#939aa5':type===4?'#eac77d':
         type===34?'#e1edff':['#79b957','#73b34a','#8dbf5b','#70ad49'][n%4];
       return {x,z,n,y,floor:y,c,type,tree,climate,plant,water:false};
     }
   }
-  return {FrontierField,FIELD_W,FIELD_D,TILE,STRIDE,GROUND,fieldKey,fieldClimate,PACE};
+  return {FrontierField,FIELD_W,FIELD_D,TILE,STRIDE,GROUND,fieldKey,fieldClimate,PACE,rivers};
 }
 
-const {FrontierField,FIELD_W,FIELD_D,TILE,STRIDE,GROUND,fieldKey,fieldClimate,PACE}=frontierField();
+const {FrontierField,FIELD_W,FIELD_D,TILE,STRIDE,GROUND,fieldKey,fieldClimate,PACE,rivers}=frontierField();
 const CHART_SCALE=FIELD_W/216;
 const realms={
   'fried-chiko':['Fried Chiko','#ff5447'],'chicken-rice-crush':['Chicken Rice Crush','#16cfef'],
@@ -2368,6 +2442,12 @@ class FrontierTerrain extends FrontierField {
       if(area<0)continue;
       ctx.fillStyle=tints[area]||palette[fieldClimate(x*6,z*6)];
       ctx.fillRect(x,z,1,1);
+    }
+    ctx.strokeStyle='#117798';ctx.lineWidth=.9;ctx.lineJoin='round';
+    for(const path of rivers) {
+      ctx.beginPath();
+      for(const [x,z] of path)ctx.lineTo(x/6,z/6);
+      ctx.stroke();
     }
     ctx.fillStyle='#e2fdff10';
     for(let i=0;i<432;i+=36)ctx.fillRect(i,0,1,192);

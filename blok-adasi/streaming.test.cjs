@@ -54,13 +54,23 @@ assert.deepEqual([player.x,player.z],[FIELD_W-.2,FIELD_D-.2]);
 world.leave(player);
 console.log('PASS',FIELD_W,FIELD_D,'bounds, shoreline endpoints',endpoints,'and',sites.length,'flat spawn areas');
 
-let created=0;
-const live=new Set();
+let created=0,bound,bytes=0,peakBytes=0;
+const live=new Map();
 const gl={
-  createBuffer(){live.add(++created);return created;},
-  bindBuffer(){},
-  bufferData(target,arr){assert(arr.length%42===0 && arr.every(Number.isFinite));},
-  deleteBuffer(id){assert(live.delete(id),'double free');}
+  createBuffer(){live.set(++created,0);return created;},
+  bindBuffer(target,id){bound=id;},
+  bufferData(target,arr){
+    assert(arr.length%42===0 && arr.every(Number.isFinite));
+    assert(live.has(bound));
+    bytes+=arr.byteLength-live.get(bound);
+    peakBytes=Math.max(peakBytes,bytes);
+    live.set(bound,arr.byteLength);
+  },
+  deleteBuffer(id){
+    assert(live.has(id),'double free');
+    bytes-=live.get(id);
+    live.delete(id);
+  }
 };
 const front=Object.assign(Object.create(Front.prototype),{
   g:{X:{gl},level:3,opts:{range:60}},terrain,me:{x:sites[0].x,z:sites[0].z+4.3},
@@ -87,18 +97,25 @@ for(let j=0;j<STRIDE;j++) {
 const before=created;
 drain();
 assert.equal(created,before);
-let peak=count;
-for(let step=1;step<=40;step++) {
+let peak=count,peakBuffers=live.size;
+function visit(step) {
   front.me.x=start.x+TILE*step;
   drain();
   peak=Math.max(peak,tiles.size);
+  peakBuffers=Math.max(peakBuffers,live.size);
   for(let dz=-2;dz<=2;dz++)for(let dx=-2;dx<=2;dx++)
     assert(tiles.has(fieldKey(front.me.x+TILE*dx,front.me.z+TILE*dz)));
 }
-assert(!tiles.has(key) && !live.has(old.op.b));
+function roundTrip() {
+  for(let step=1;step<=40;step++)visit(step);
+  assert(!tiles.has(key) && !live.has(old.op.b));
+  for(let step=39;step>=0;step--)visit(step);
+  return {tiles:tiles.size,buffers:live.size,bytes};
+}
+const settled=roundTrip();
+assert.deepEqual(roundTrip(),settled);
 assert(peak<150);
-front.me=start;
-drain();
+console.log('PASS two 960-block round trips',settled,'peak buffers',peakBuffers,'peak bytes',peakBytes);
 assert.notEqual(tiles.get(key),old);
 assert.deepEqual(fieldMesh(tiles.get(key)),original);
 front.g.level=1;
@@ -118,7 +135,8 @@ for(const t of tiles.values())assert(t.x>=0 && t.x<96 && t.z>FIELD_D-96 && t.z+T
 front.destroy();
 assert.equal(tiles.size,0);
 assert.equal(live.size,0);
-console.log('PASS streamed',40*TILE,'blocks, first frame',initial,'settled',count,'peak',peak,'low',low,
+assert.equal(bytes,0);
+console.log('PASS streamed',160*TILE,'blocks, first frame',initial,'settled',count,'peak',peak,'low',low,
   'seams, deterministic reload and freed buffers',created);
 
 // İki ekran oranı, 32 yön, üç eğim. Kameradan gövdeye kadar çizilen

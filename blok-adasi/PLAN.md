@@ -4,7 +4,17 @@
 
 ### Dünya Fethi · 12 aşamalı geliştirme planı
 
-**Durum — İlk iki aşama tamamlandı, 3. aşama açık.** Başlangıç sürümü `0136ab3`. V2 tamamlandı. Geçmiş kayıtları koru. Her çalışmada ilk açık aşamadan devam et. Bu bölümde durumu ve sıradaki işi güncelle. Her aşamada oyuncunun gördüğü farkı, önceki ve yeni ölçümü, testleri ve kalan sınırları kaydet. Bir aşama birden çok çalışmaya yayılabilir.
+**Durum — İlk üç aşama tamamlandı, 4. aşama açık.** Başlangıç sürümü `0136ab3`. V2 tamamlandı. Geçmiş kayıtları koru. Her çalışmada ilk açık aşamadan devam et. Bu bölümde durumu ve sıradaki işi güncelle. Her aşamada oyuncunun gördüğü farkı, önceki ve yeni ölçümü, testleri ve kalan sınırları kaydet. Bir aşama birden çok çalışmaya yayılabilir.
+
+**3. aşama tamamlandı · dağlar, akarsular, kıyılar ve ormanlar.**
+
+- `815f0ad` ile aynı 2.592 × 1.152 dünyada kıta maskesinin 870.877 kara hücresi ve konum sağlama toplamı (3444637121) değişmedi. Sekiz dağ sırası ve sekiz akarsu yaklaşık enlem ve boylam çizgileriyle tanımlandı. Sunucu ve tarayıcı aynı parça dizininden yalnız yakındaki çizgilere bakıyor. Dünya haritasında akarsular, küçük haritada da sığ ve derin su görünüyor.
+- En yüksek nokta 22'den 34 bloğa çıktı. 22 bloğu aşan 21.373 hücre, 9.648 alçak kayalık kıyı hücresi ve karada 6.553 su hücresi oluştu. Önceden bu üç sayı sıfırdı. En az yedi ağaçlı 12 × 12 parça sayısı 243'ten 309'a çıktı, açıklıklarla toplam gövde sayısı 15.749'dan 13.170'e indi. En dik komşu farkı 9'dan 13 bloğa çıktı. Bazı yamaçlar dolaşmayı gerektiriyor.
+- `terrain.test.cjs` sekiz nehrin merkezini en çok çeyrek blok aralıklarla denize kadar kontrol etti. İlk denemedeki 29 dik nehir kenarı giderildi. Anadolu sancağından doğuya Kızılırmak iki yönde zıplamadan geçildi. Andlar'da bir basamağın yüksekliği dağa uyarlandı. Ters taramada ağaçsız 2.972.814 hücrenin tamamından dönüş yolu bulundu. Sunucuda 28 sancak arasında Anadolu üzerinden gidiş dönüş 41.004 → 41.104 blok, takılma yok.
+- `streaming.test.cjs` iki sürümde de 480 blok doğuya ve geri, iki kez. Her durakta yükleme bitince 5 × 5 komşu parçalar tamdı. Her iki dönüşte de 112 parça kaldı. Benzetilen WebGL tamponları önceki sürümde 249 ve 5.728.968 bayt, şimdi 254 ve 6.128.808 bayt (+%7). İkinci turda artış olmadı, çıkışta tümü bırakıldı. 1.344 kamera görüşü geçti. Bu test gerçek GPU belleğini, JavaScript yığınını veya telefonun kare hızını ölçmüyor.
+- `front.test.cjs` 844 × 390 ve 390 × 844 Chromium WebGL, Chromium 2B ve WebKit emülasyonunda geçti. İki işletmenin istemcileri kara, deniz, nehir ve dağ rotalarında 144 örnekte eşleşti. Sancak, çatışma, yeniden doğuş ve madene dönüş çalıştı. Ek Chromium 2B dokunma denemesinde çubukla x=1533,5'ten 1561,39'a ve 1534,2'ye gidildi, iki yönde de YÜZ göründü. Chromium WebGL'de Kızılırmak ve Himalaya sabit kamera konumlarında incelendi. Fiziksel telefon ve WebKit çoklu dokunma doğrulanmadı.
+- `conquest` (12 oyuncu, 600 ortak durum), `movement`, `feedback`, `water`, `texture`, `lobby` ve standart + genişletilmiş `mining` geçti. Beş haritada 1.040/1.040 bot puan aldı. İki sürümün maden testi çıktısı aynı, harita başına 80 botun toplamları 3152, 3342, 2769, 3010 ve 2561.
+- **Sıradaki iş · 4. aşama** — Sancak çevresindeki geçişleri ve doğuş görüşünü ölç. Kaleler, surlar, köyler ve işletme merkezleri için ortak çarpışma ve çizim kullan. Tüm sancaklara birden fazla giriş, engelsiz doğuş ve kamera görüşünü doğrula.
 
 **2. aşama tamamlandı · kamera ve mobil kontroller.**
 
@@ -13,7 +23,7 @@
 - Hareket ve kılıç basılıyken 850 ms gizlenen sekme önceden oyuncuyu cepheden çıkarıyordu. Artık tarayıcı bir sonraki kareyi beklemeden durma komutu gönderiyor. Bağlantı açık kalırsa oyuncu aynı kimlikle, tuşlar serbest dönüyor. İptal edilmiş dokunuşlar sıradaki karede saldırı veya zıplama başlatmıyor.
 - `front.test.cjs` iki işletme ve 844×390 ile 390×844 ekranlarda geçti. Chromium WebGL ve 2B'de dört dokunuşla hareket, kamera, kılıç, zıplama ve iptal, WebKit'te klavye ve sürükleme denendi. Her iki motorda ekran boyutu ve yönü değişimi, odak kaybı, sekme gizleme ve dönüş, sancak, çatışma, yüzme ve madene dönüş geçti. Test ortak oda düğmesini Socket.IO bağlantısından sonra kodla etkinleştiriyor. Odak ve görünürlük olayları benzetildi. WebKit'te çoklu dokunma, fiziksel telefon, gerçek arka plan askısı ve mobil GPU hızı doğrulanmadı.
 - `terrain`, `conquest` (12 oyuncu ve 600 ortak durum), `feedback`, `movement`, `texture`, `water` ve `lobby` geçti. 28 sancak rotası 41.004 blok boyunca doğrulandı. Beş haritada standart ve genişletilmiş `mining` çıktısı önceki sürümle birebir aynı. 1.040/1.040 bot puan aldı.
-- **Sıradaki iş · 3. aşama** — Kıta siluetlerini ve sancak rotalarını koruyarak dağ, akarsu, kıyı ve orman çeşitliliğini ölç. Seçilen kara ve su rotalarında iki istemcinin aynı araziyi gördüğünü ve uzun gidiş dönüşte parça belleğinin dengelendiğini doğrula.
+- **Önceki hedef · 3. aşama** — Kıta siluetlerini ve sancak rotalarını koruyarak dağ, akarsu, kıyı ve orman çeşitliliğini ölç. Seçilen kara ve su rotalarında iki istemcinin aynı araziyi gördüğünü ve uzun gidiş dönüşte parça belleğinin dengelendiğini doğrula.
 
 **1. aşama tamamlandı · koşu, yüzme ve kıyı geçişi.**
 

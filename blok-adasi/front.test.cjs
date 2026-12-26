@@ -152,6 +152,21 @@ async function run() {
     await join(b,blue);
     await a.waitForFunction(()=>window.__BA._dbg().G.front.people.size===2);
     console.log('PASS separate rooms, two businesses in one world');
+    // Sancağın çevresindeki yüklü parçalar ve uzaktaki Himalaya ile Amazon.
+    const survey=page=>page.evaluate(()=>{
+      const terrain=window.__BA._dbg().G.front.terrain,rows=[];
+      for(const [x,z,dx,dz] of [[1533,331,1,0],[1533,331,0,-1],[1915,410,1,0],[864,633,1,0]]) {
+        for(let i=0;i<36;i++) {
+          const c=terrain.cell(x+i*dx,z+i*dz);
+          rows.push([c.y,c.floor,c.type,!!c.water,!!c.river,!!c.tree]);
+        }
+      }
+      return rows;
+    });
+    const [left,right]=await Promise.all([survey(a),survey(b)]);
+    assert.deepEqual(left,right);
+    assert(left.some(row=>row[4]) && left.some(row=>row[0]>22) && left.some(row=>row[3] && !row[4]));
+    console.log('PASS two clients agree on',left.length,'land, river, sea and mountain samples');
     for(const [p,q] of [[a,b],[b,a]]) {
       const button=p.locator('[data-wf=jump]');
       const r=await button.boundingBox(),attack=await p.locator('[data-wf=attack]').boundingBox();
