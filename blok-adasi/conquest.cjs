@@ -2,7 +2,7 @@
 
 // Bir sunucu sürecindeki bütün Blok Adası odaları aynı cepheyi paylaşır.
 // Eşit aralıklı silindirik izdüşüm. 180°B–180°D, 85°K–75°G.
-const {FrontierField,FIELD_W:width,FIELD_D:depth}=require('./client.js');
+const {FrontierField,FIELD_W:width,FIELD_D:depth,PACE}=require('./client.js');
 const sites=[
   ['Anadolu',33,39],['Avrupa',8,49],['Kuzey',20,65],['İberya',-5,39],
   ['Atlas',-6,26],['Nil',30,24],['Kongo',21,-3],['Güney Afrika',25,-27],
@@ -26,10 +26,10 @@ function groundAt(regions) {
     const key=z*width+x;
     if(cache.has(key))return cache.get(key);
     const c=field.sample(x,z);
-    const y=c.tree?Infinity:c.y;
+    const tile={y:c.tree?Infinity:c.y,water:c.water};
     if(cache.size>=4096)cache.delete(cache.keys().next().value);
-    cache.set(key,y);
-    return y;
+    cache.set(key,tile);
+    return tile;
   };
 }
 
@@ -38,12 +38,12 @@ function advanceAxis(ground,along,across,delta,isX,ceiling) {
   if(!delta)return along;
   const next=Math.min((isX?width:depth)-body,Math.max(body,along+delta));
   const sign=Math.sign(delta),edge=Math.floor(next+sign*(body-1e-8));
-  const current=Math.floor(along),middle=Math.floor(across);
+  const current=Math.floor(along);
   if(edge===current)return next;
   const last=Math.floor(across+body-1e-8);
   for(let i=Math.floor(across-body+1e-8);i<=last;i++) {
     const h=isX?ground(edge,i):ground(i,edge);
-    if(h>ceiling) {
+    if(h.y>ceiling) {
       const limit=sign>0?edge-body:edge+1+body;
       return sign>0?Math.max(along,limit):Math.min(along,limit);
     }
@@ -52,11 +52,21 @@ function advanceAxis(ground,along,across,delta,isX,ceiling) {
 }
 
 const gravity=26, jumpSpeed=10.8;
+const speeds={[PACE.walk]:5.4,[PACE.run]:8.1,[PACE.swim]:4.5};
+function pace(a,tile) {
+  if(tile.water)return PACE.swim;
+  return a.run && (a.dx || a.dz)?PACE.run:PACE.walk;
+}
 function move(ground,a,ms) {
   // Tek zaman adımında iki blok birden tırmanma. Havadayken yalnız
   // ayak hizasının altındaki yüzeylere geçilebilir.
   const floor=()=>ground(Math.floor(a.x),Math.floor(a.z));
-  if(!a.air)a.y=floor();
+  // Havadayken kalkıştaki hız sınırını koru. Suda zıplayarak koşulamaz.
+  if(!a.air) {
+    const tile=floor();
+    a.y=tile.y;
+    a.pace=pace(a,tile);
+  }
   if(a.jump && !a.air) {
     a.air=true;
     a.vy=jumpSpeed;
@@ -64,19 +74,20 @@ function move(ground,a,ms) {
   a.jump=false;
   if(!ms || (!a.air && !a.dx && !a.dz))return;
   const count=Math.ceil(ms*60/1000),dt=ms/1000/count;
-  const stride=(a.bot?2.35:5.4)*dt;
   for(let i=0;i<count;i++) {
+    const stride=(a.bot?2.35:speeds[a.pace])*dt;
     if(a.air) {
       a.y+=a.vy*dt-.5*gravity*dt*dt;
       a.vy-=gravity*dt;
     }
-    const ceiling=a.air?a.y:a.y+1;
+    const ceiling=a.air?Math.max(a.y,floor().y):a.y+1;
     a.x=advanceAxis(ground,a.x,a.z,a.dx*stride,true,ceiling);
     a.z=advanceAxis(ground,a.z,a.x,a.dz*stride,false,ceiling);
-    const y=floor();
-    if(!a.air && a.y-y>1)a.air=true;
-    if(!a.air || a.y<=y) {
-      a.y=y;
+    const tile=floor();
+    if(!a.air && a.y-tile.y>1)a.air=true;
+    if(!a.air || a.y<=tile.y) {
+      a.y=tile.y;
+      a.pace=pace(a,tile);
       a.vy=0;
       a.air=false;
     }
@@ -106,9 +117,9 @@ function createWorld(clock=Date.now) {
     }
     Object.assign(a,{x:home.x+Math.sin(angle)*4.3,z:home.z+Math.cos(angle)*4.3,
       yaw:angle+Math.PI,hp:100,dx:0,dz:0,attack:false,back:0,hit:0,
-      vy:0,air:false,jump:false,jumpHeld:false,
+      vy:0,air:false,jump:false,jumpHeld:false,run:false,pace:PACE.walk,
       born:now,swing:0,protectedUntil:now+(a.bot?0:1400),inputAt:now});
-    a.y=ground(Math.floor(a.x),Math.floor(a.z));
+    a.y=ground(Math.floor(a.x),Math.floor(a.z)).y;
   }
   function add(team,avatar,notify,home=null) {
     const a={team,id:++serial,avatar,notify,home,bot:!!home,kills:0};
@@ -143,6 +154,7 @@ function createWorld(clock=Date.now) {
     a.dz=p.z/norm;
     a.yaw=p.yaw%(Math.PI*2);
     a.attack=p.attack===true;
+    a.run=p.run===true;
     if(p.jump===true && !a.jumpHeld && !a.air)a.jump=true;
     a.jumpHeld=p.jump===true;
     a.inputAt=clock();
@@ -201,7 +213,7 @@ function createWorld(clock=Date.now) {
         if(enemy)a.yaw=Math.atan2(enemy.x-a.x,enemy.z-a.z);
         a.dx=d>1.5 && enemy?Math.sin(a.yaw):0;
         a.dz=d>1.5 && enemy?Math.cos(a.yaw):0;
-      } else if(now-a.inputAt>420) { a.dx=a.dz=0; a.attack=false; }
+      } else if(now-a.inputAt>420) { a.dx=a.dz=0; a.attack=a.run=false; }
       move(ground,a,dt);
       if(!a.bot && a.hp<100 && now-a.hit>4500)a.hp=Math.min(100,a.hp+dt*.009);
     }
@@ -217,7 +229,7 @@ function createWorld(clock=Date.now) {
     return {ticket:me.id,width,depth,radius,kills:me.kills,
       sites:regions.map(r=>[r.name,r.x,r.z,r.owner,r.claim,Math.round(r.progress*100/captureMs),+!!r.contested]),
       units:Array.from(actors,a=>[a.id,a.team,a.avatar,round(a.x),round(a.z),round(a.yaw),Math.ceil(a.hp),
-        Math.max(0,a.back-now),a.swing,a.hit,Number(a.bot),round(a.y),Number(a.air)])};
+        Math.max(0,a.back-now),a.swing,a.hit,Number(a.bot),round(a.y),Number(a.air),a.pace])};
   }
   return {join,leave,input,view,tick};
 }

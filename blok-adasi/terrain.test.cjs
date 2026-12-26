@@ -3,7 +3,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 const {createWorld}=require('./conquest.cjs');
-const {FrontierField}=require('./client.js');
+const {FrontierField,PACE,TILE}=require('./client.js');
 let now=0;
 const world=createWorld(()=>now);
 const player=world.join('direkt',0,0,()=>{});
@@ -105,6 +105,57 @@ function gravity() {
   console.log('PASS single jump, held input, trunk, 2-block climb, 7-block descent, shore and respawn');
 }
 
+function travel() {
+  const input=(x,z,ms,run,jump=false)=>{
+    world.input(player,{ticket:player.id,x,z,yaw:0,run,jump,speed:100,pace:PACE.run});
+    now+=ms;
+    world.tick();
+  };
+  const start=(x,z)=>{
+    Object.assign(player,{x,z,air:false,vy:0,jump:false,jumpHeld:false});
+    input(0,0,50,false);
+  };
+  for(const [x,z,dx,dz,run,jump,speed,mode] of [
+    [1533.5,335.8,0,-1,false,false,5.4,PACE.walk],
+    [1533.5,331.5,0,-1,true,false,8.1,PACE.run],
+    [1533.5,331.5,1,1,true,false,8.1,PACE.run],
+    [1533.5,331.5,999,999,'true',false,5.4,PACE.walk],
+    [480.5,600.5,0,-1,true,true,4.5,PACE.swim],
+    [480.5,600.5,1,1,false,false,4.5,PACE.swim]
+  ]) {
+    for(const ms of [50,150]) {
+      start(x,z);
+      for(let t=0;t<1000;t+=ms)input(dx,dz,Math.min(ms,1000-t),run,jump && !t);
+      assert(Math.abs(Math.hypot(player.x-x,player.z-z)-speed)<1e-6);
+      assert(!player.air);
+      assert.equal(player.pace,mode);
+      assert.equal(world.view(other).units.find(u=>u[0]===player.id)[13],mode);
+      if(mode===PACE.run)assert.notEqual(Math.floor(z/TILE),Math.floor(player.z/TILE));
+    }
+  }
+  // Koşu sırasında son komut eskirse dur. Gecikmede ağaç ve kaya aşılamaz.
+  start(1533.5,335.8);
+  input(0,-1,50,true);
+  for(let i=0;i<10;i++){now+=50;world.tick();}
+  assert.equal(player.pace,PACE.walk);
+  assert(Math.abs(player.z-(335.8-8.1*.4))<1e-6);
+  for(const [z,edge] of [[261.5,260.2],[132.5,132.2]]) {
+    start(1533.5,z);
+    for(let i=0;i<10;i++)input(0,-1,150,true,!i);
+    assert.equal(player.z,edge);
+  }
+  // Koşarak suya düş. Geri dönüşte kıyıya yürü ve iki blokluk sete zıpla.
+  start(1533.5,315.5);
+  for(let i=0;i<20;i++)input(0,-1,50,true);
+  assert(player.z<309 && player.y===12.85 && player.pace===PACE.swim);
+  for(let i=0;i<20;i++)input(0,1,50,true);
+  assert.equal(player.z,311.8);
+  assert(player.pace===PACE.run && player.y===14);
+  for(let i=0;i<20;i++)input(0,i<10?1:0,50,true,!i);
+  assert(player.z>312 && !player.air && player.y===16);
+  console.log('PASS walk 5.4, run 8.1, swim 4.5, diagonal, seam, timeout, obstacles and shore return');
+}
+
 function reach() {
   // Dört yönde, iki taraflı yürünebilen tek blokluk basamaklardan bir yol bul.
   const heights=new Uint8Array(width*depth);
@@ -152,8 +203,13 @@ function reach() {
       for(let j=1;j<path.length;j++) {
         const dx=path[j]%width-path[j-1]%width;
         const dz=Math.floor(path[j]/width)-Math.floor(path[j-1]/width);
-        // 50 ms × 5,4 blok/sn × 25/27 = çeyrek blok.
-        walk(dx*25/27,dz*25/27,4);
+        // 150 ms içinde hem karada hem suda hücre sınırını geç.
+        // Hedefteki hızla kalan yolu iki kısa adımda tamamla.
+        const x=path[j]%width+.5,z=Math.floor(path[j]/width)+.5;
+        walk(dx,dz,3);
+        const speed=heights[path[j]]===12?4.5:5.4;
+        walk((x-player.x)/(.1*speed),(z-player.z)/(.1*speed),2);
+        assert(Math.hypot(x-player.x,z-player.z)<1e-6,name+' centre / '+j);
         assert.equal(key(player.x,player.z),path[j],name+' / '+j);
         travelled++;
       }
@@ -161,4 +217,4 @@ function reach() {
   }
   console.log('PASS',sites.length,'flags,',end,'connected cells,',travelled,'server steps of one block');
 }
-try {obstacles();gravity();reach();} finally {world.leave(player);world.leave(other);}
+try {obstacles();gravity();travel();reach();} finally {world.leave(player);world.leave(other);}

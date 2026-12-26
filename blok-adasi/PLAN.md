@@ -4,7 +4,16 @@
 
 ### Dünya Fethi · 12 aşamalı geliştirme planı
 
-**Durum — 1. aşama açık.** Başlangıç sürümü `0136ab3`. V2 tamamlandı. Geçmiş kayıtları koru. Her çalışmada ilk açık aşamadan devam et. Bu bölümde durumu ve sıradaki işi güncelle. Her aşamada oyuncunun gördüğü farkı, önceki ve yeni ölçümü, testleri ve kalan sınırları kaydet. Bir aşama birden çok çalışmaya yayılabilir.
+**Durum — 1. aşama tamamlandı, 2. aşama açık.** Başlangıç sürümü `0136ab3`. V2 tamamlandı. Geçmiş kayıtları koru. Her çalışmada ilk açık aşamadan devam et. Bu bölümde durumu ve sıradaki işi güncelle. Her aşamada oyuncunun gördüğü farkı, önceki ve yeni ölçümü, testleri ve kalan sınırları kaydet. Bir aşama birden çok çalışmaya yayılabilir.
+
+**1. aşama tamamlandı · koşu, yüzme ve kıyı geçişi.**
+
+- `2c1944d` ile aynı 20 × 50 ms hareket girdisinde Anadolu'da (1533,5 / 335,8) kuzeye yürürken, koşu isterken ve açık denizde (480,5 / 600,5) yüzerken 5,4 blok gidiliyordu. Şimdi yürüyüş 5,4, koşu 8,1 ve yüzme 4,5 blok/sn. Çapraz hareket hız kazandırmıyor. Zıplarken kalkıştaki hız sınırı korunuyor. Koşu ve yüzme durumunu sunucu iki oyuncuya da bildiriyor.
+- Telefonda çubuğu 48 piksel sürükleyince koşu başlıyor, 40 pikselin altına dönünce yürüyüşe geçiliyor. Klavyede Shift ile koşuluyor. Çubuğun üzerinde sarı KOŞ veya turkuaz YÜZ görünüyor. Suda karakterin hareketi ve adım temposu değişiyor.
+- `terrain.test.cjs` 50 ve 150 ms girdilerle hızı, parça sınırını, ağacı, dik kayayı ve su içinde zıplamayı doğruladı. x=1533,5 ve z=315,5'ten kuzeye 1 sn koşunca önceki sürümde z=310,10'da havada, yeni sürümde z=307,64'te suda. Geri dönüşte kıyıya çıkıldı, iki blokluk sete zıplandı. Yeniden doğuş ve komut kesilince durma geçti. Sabit süreli eski rota testi yüzme hızı değişince Avrupa'da durdu. Yeni test her adımda hücre merkezine varışı doğruladı. 28 sancak için toplam 41.004 blok gidiş dönüş geçti. 2.970.235 hücrenin tamamından yükseklik taramasında dönüş yolu bulundu.
+- `front.test.cjs` 844×390 ve 390×844 mobil Chromium WebGL, Chromium 2B ve WebKit'te iki işletmeyle geçti. Zıplama, harita, çekişme, kılıç, yeniden doğuş, fetih, kıyıdan suya geçiş, karşı oyuncunun hız durumu ve madene dönüş doğrulandı. WebKit iki denemede ortak oda ekranında kaldı. Yalnız testin oyun dışındaki oda oluşturma adımında fare tıklaması kullanıldı. Sürüklemeler iki motorda fareyle sınandı. Ek Chromium 2B dokunma denemesinde 35/52/44/36/56 piksel ile yürüme, koşma, koşuyu koruma, yürüme, koşma ve ardından yüzme ile dokunma iptali geçti.
+- `streaming`, `conquest` (12 oyuncu, 600 durum), `lobby`, `movement`, `feedback`, `texture` ve `water` geçti. Beş haritada `mining` ve `WIDE_STARTS=1 EXTRA_SEEDS=1` çıktıları birebir aynı. 1.040/1.040 bot puan aldı. Fiziksel telefon, gerçek mobil ağ ve WebKit'te dokunarak oda kurulumu doğrulanmadı.
+- **Sıradaki iş · 2. aşama** — Duvar ve ağaç yanında kameranın karakteri kaybettiği açıları ölç. Yürürken aynı anda bakış, zıplama ve kılıç girişini, ekran dönüşü ve odak kaybı sonrası serbest bırakmayı iki yönde sına.
 
 **1. aşama · zıplama, düşüş ve iniş uygulandı.**
 
@@ -13,7 +22,7 @@
 - Derin düşüşler serbest bırakılınca beş çukurda altı hücreden geri çıkılamıyordu. Bu hücrelerdeki basamaklar düzeltildi. `terrain.test.cjs` ters yönde rota taramasında Anadolu'ya dönüşü olan hücre sayısı 2.970.229'dan 2.970.235'e çıktı. Bu bir yükseklik taraması. Ayrıca 28 sancak arasında sunucuya gerçek yürüyüş girdileriyle toplam 41.004 blokluk gidiş dönüş testi geçti. 50 ve 150 ms adımlarda havada tekrar zıplama, ağaç ve duvar engeli sınandı. Yedi blok düşüş, kıyı, yeniden doğuş ve farklı yüksekliklerde kılıç menzili geçti.
 - `front.test.cjs` Chromium WebGL, Chromium 2B ve WebKit mobil emülasyonunda 844×390 ve 390×844 ekranlarda geçti. İki işletmenin oyuncuları birbirinin kalkış ve inişini gördü. Harita, çekişme, saldırı, yeniden doğuş, fetih ve madene dönüş geçti. WebKit ilk denemede oda girişinde zaman aşımına uğradı, boş sunucuda tekrarı geçti.
 - `conquest` (12 oyuncu, 600 ortak durum), `streaming`, `feedback`, `movement`, `texture`, `water` ve `lobby` geçti. Beş haritada standart ve genişletilmiş `mining` sonuçları öncekiyle birebir aynı. 1.040/1.040 bot puan aldı.
-- **Sıradaki iş** — Koşu ve yüzme hızlarını sunucuda uygula. Kıyıya çıkışı, çapraz hızı ve parça sınırından koşarak geçişi aynı girdilerle karşılaştır. Fiziksel telefon ve gerçek mobil ağ gecikmesi ölçülmedi.
+- **Önceki hedef** — Koşu ve yüzme hızlarını sunucuda uygula. Kıyıya çıkışı, çapraz hızı ve parça sınırından koşarak geçişi aynı girdilerle karşılaştır. Fiziksel telefon ve gerçek mobil ağ gecikmesi ölçülmedi.
 
 **1. aşama · arazi çarpışması uygulandı, hareket fiziği devam ediyor.**
 
