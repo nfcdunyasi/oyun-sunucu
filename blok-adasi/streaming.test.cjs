@@ -141,6 +141,28 @@ console.log('PASS streamed',160*TILE,'blocks, first frame',initial,'settled',cou
 
 // İki ekran oranı, 32 yön, üç eğim. Kameradan gövdeye kadar çizilen
 // blokları ve gerçek ağaç modellerini bağımsız küçük adımlarla denetle.
+function spawnViews() {
+  const f=Object.assign(Object.create(Front.prototype),{g:{},terrain,time:0,pitch:.36});
+  let views=0,min=Infinity;
+  for(const s of sites)for(const aspect of [390/844,844/390])for(let i=0;i<32;i++) {
+    const a=i*Math.PI/16;
+    f.me={x:s.x+4.3*Math.sin(a),z:s.z+4.3*Math.cos(a),y:16};
+    f.yaw=a+Math.PI;
+    f.cameraY=16;
+    f.boom=null;
+    const {cx,cy,cz}=f.camera(aspect);
+    min=Math.min(min,f.distance);
+    for(const [to,y] of [[f.me,17.25],[s,19.3]])for(let j=0;j<=80;j++) {
+      const t=j/80;
+      const c=f.cell(cx+(to.x-cx)*t,cz+(to.z-cz)*t);
+      assert(c.y<cy+(y-cy)*t,s.name+' spawn sight line');
+    }
+    views++;
+  }
+  console.log('PASS',views,'spawn views of torso and banner, min horizontal distance',min.toFixed(2));
+}
+spawnViews();
+
 function cameraRoutes() {
   const f=Object.assign(Object.create(Front.prototype),{g:{},terrain,time:0});
   for(let kind=0;kind<=4;kind++) {

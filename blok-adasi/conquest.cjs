@@ -33,6 +33,24 @@ function groundAt(regions) {
   };
 }
 
+// Kılıç menzilindeki iki gövde arasında kesilen sütunları sırayla tara.
+// Çizginin bir sütuna giriş ve çıkışından alçak olanı zeminin üstünde kalmalı.
+function clearStrike(ground,a,b) {
+  const dx=b.x-a.x,dz=b.z-a.z,dy=b.y-a.y;
+  const sx=Math.sign(dx),sz=Math.sign(dz);
+  let x=Math.floor(a.x),z=Math.floor(a.z),t=0;
+  while(t<1) {
+    const tx=dx?(x+(sx>0?1:0)-a.x)/dx:Infinity;
+    const tz=dz?(z+(sz>0?1:0)-a.z)/dz:Infinity;
+    const end=Math.min(tx,tz,1);
+    if(ground(x,z).y>a.y+1.2+dy*(dy<0?end:t))return false;
+    if(tx<=tz)x+=sx;
+    if(tz<=tx)z+=sz;
+    t=end;
+  }
+  return true;
+}
+
 const body=.2;
 function advanceAxis(ground,along,across,delta,isX,ceiling) {
   if(!delta)return along;
@@ -168,7 +186,7 @@ function createWorld(clock=Date.now) {
       if(b.team===a.team || b.back || now<b.protectedUntil)continue;
       const d=Math.hypot(b.x-a.x,b.z-a.z,b.y-a.y);
       const dot=(b.x-a.x)*Math.sin(a.yaw)+(b.z-a.z)*Math.cos(a.yaw);
-      if(d<=range && (d<.8 || dot>=d*.28)){range=d;target=b;}
+      if(d<=range && (d<.8 || dot>=d*.28) && clearStrike(ground,a,b)){range=d;target=b;}
     }
     if(!target)return;
     target.hp=Math.max(0,target.hp-(a.bot?15:34));

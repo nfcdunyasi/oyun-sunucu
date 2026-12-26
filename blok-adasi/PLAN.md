@@ -4,7 +4,18 @@
 
 ### Dünya Fethi · 12 aşamalı geliştirme planı
 
-**Durum — İlk üç aşama tamamlandı, 4. aşama açık.** Başlangıç sürümü `0136ab3`. V2 tamamlandı. Geçmiş kayıtları koru. Her çalışmada ilk açık aşamadan devam et. Bu bölümde durumu ve sıradaki işi güncelle. Her aşamada oyuncunun gördüğü farkı, önceki ve yeni ölçümü, testleri ve kalan sınırları kaydet. Bir aşama birden çok çalışmaya yayılabilir.
+**Durum — İlk dört aşama tamamlandı, 5. aşama açık.** Başlangıç sürümü `0136ab3`. V2 tamamlandı. Geçmiş kayıtları koru. Her çalışmada ilk açık aşamadan devam et. Bu bölümde durumu ve sıradaki işi güncelle. Her aşamada oyuncunun gördüğü farkı, önceki ve yeni ölçümü, testleri ve kalan sınırları kaydet. Bir aşama birden çok çalışmaya yayılabilir.
+
+**4. aşama tamamlandı · kaleler, köyler ve işletme merkezleri.**
+
+- `dca370a` sürümünde sancakların çevresinde taş kaide ve dört alçak işaret vardı. 28 bölgeye dörder kule, surlar, dört açık kapı ve kuru, az eğimli arsalara toplam 104 ev eklendi. Evler dışarıdan görülen kapalı yapılar. Kale merkezinin sancağıyla sekiz kapı flaması bölgeyi alan işletmenin rengine geçiyor. 2B görünümde kapı taşları aynı rengi alıyor. Sığ kıyıda ahşap iskele kullanılıyor.
+- Önceki ve yeni sunucuda her sancaktan dört yöne, her yönde üç paralel çizgide 37 × 50 ms yürüyüş ve aynı girdilerle dönüş denendi. Zıplamadan 10 blok gidip başlangıca dönen çizgiler 298/336 → 336/336, açık orta yollar 99/112 → 112/112. Üçü birden açık yönler 89 → 112. Andlar'da orta yol sayısı 1 → 4. 112 sur yaklaşımında gövde duvardan 0,2 blok önce durdu.
+- Kuzey ve Yeni Zelanda'da ilk yapımda kule köşelerinde kalan su cepleri kapatıldı. Dört ormanlık bölgede sura bitişik ağaçlar geçişi engelliyordu. Avlu içindeki gövdeler temizlendi. `terrain.test.cjs` ters taramasında 2.972.960 ağaçsız hücrenin tamamı dönüşe açık. 28 sancağın gidiş dönüşü 41.104 → 41.052 blok. 896 doğuş noktasında ayak ve omuz alanı boş.
+- İlk duvar denemesinde kılıç iki blok ötedeki rakibe surdan 34 hasar veriyordu. Sunucu artık iki gövde arasındaki sütunları yükseklikleriyle denetliyor. Anadolu'nun güney kapısında aynı saldırı iki yandaki duvarlarda 0, açık yolda 34 hasar verdi.
+- `streaming.test.cjs` iki ekran oranında 1.792 doğuş açısında gövde ve sancağa kadar yükseklik çizgisini, ayrıca 1.344 kamera görüşünü doğruladı. İki kez 960 blok sonunda 112 parça ve 254 tampon sabit. Taklit edilen WebGL parça verisi 6.128.808 → 6.264.552 bayt (+%2,2), çıkışta 0. Yerleşimler ilk yaklaşmada oluşturuluyor. Tüm dünya ziyaret edildiğinde en fazla 5.482 yerleşim sütunu saklanıyor. Bu ölçüm toplam bellek veya telefonun kare hızı değil.
+- `front.test.cjs` 390 × 844 ve 844 × 390 mobil Chromium WebGL, Chromium 2B ve WebKit'te iki işletmeyle geçti. İki istemcide 480 örnek, kapı sahipliği, çatışma, yeniden doğuş, yüzme ve madene dönüş eşleşti. Anadolu avlusu, kuzey yaklaşımı ve köy Chromium WebGL'de sabit açılardan incelendi. 2B'de arkadaki yamacın yolu örtmesi düzeltildi. Dokunarak güney kapısından çıkış ve geri dönüş z=335,8 → 342,12 → 332,15. Fiziksel telefon, WebKit çoklu dokunma ve gerçek ağ gecikmesi doğrulanmadı.
+- `conquest` (12 oyuncu, 600 ortak durum), `feedback`, `movement`, `texture`, `water`, `lobby` ve standart + genişletilmiş `mining` geçti. Beş haritada 1.040 botun tamamı puan aldı. İki sürümün maden testi çıktıları birebir eşleşti.
+- **Sıradaki iş · 5. aşama** — Yakın dövüşte menzil, yön, saldırı aralığı ve çapraz köşede görüş hattını ölç. Savunma, isabet geri bildirimi ve yeniden doğuş korumasını iki rakibin ekranında karşılaştır.
 
 **3. aşama tamamlandı · dağlar, akarsular, kıyılar ve ormanlar.**
 
@@ -14,7 +25,7 @@
 - `streaming.test.cjs` iki sürümde de 480 blok doğuya ve geri, iki kez. Her durakta yükleme bitince 5 × 5 komşu parçalar tamdı. Her iki dönüşte de 112 parça kaldı. Benzetilen WebGL tamponları önceki sürümde 249 ve 5.728.968 bayt, şimdi 254 ve 6.128.808 bayt (+%7). İkinci turda artış olmadı, çıkışta tümü bırakıldı. 1.344 kamera görüşü geçti. Bu test gerçek GPU belleğini, JavaScript yığınını veya telefonun kare hızını ölçmüyor.
 - `front.test.cjs` 844 × 390 ve 390 × 844 Chromium WebGL, Chromium 2B ve WebKit emülasyonunda geçti. İki işletmenin istemcileri kara, deniz, nehir ve dağ rotalarında 144 örnekte eşleşti. Sancak, çatışma, yeniden doğuş ve madene dönüş çalıştı. Ek Chromium 2B dokunma denemesinde çubukla x=1533,5'ten 1561,39'a ve 1534,2'ye gidildi, iki yönde de YÜZ göründü. Chromium WebGL'de Kızılırmak ve Himalaya sabit kamera konumlarında incelendi. Fiziksel telefon ve WebKit çoklu dokunma doğrulanmadı.
 - `conquest` (12 oyuncu, 600 ortak durum), `movement`, `feedback`, `water`, `texture`, `lobby` ve standart + genişletilmiş `mining` geçti. Beş haritada 1.040/1.040 bot puan aldı. İki sürümün maden testi çıktısı aynı, harita başına 80 botun toplamları 3152, 3342, 2769, 3010 ve 2561.
-- **Sıradaki iş · 4. aşama** — Sancak çevresindeki geçişleri ve doğuş görüşünü ölç. Kaleler, surlar, köyler ve işletme merkezleri için ortak çarpışma ve çizim kullan. Tüm sancaklara birden fazla giriş, engelsiz doğuş ve kamera görüşünü doğrula.
+- **Önceki hedef · 4. aşama** — Sancak çevresindeki geçişleri ve doğuş görüşünü ölç. Kaleler, surlar, köyler ve işletme merkezleri için ortak çarpışma ve çizim kullan. Tüm sancaklara birden fazla giriş, engelsiz doğuş ve kamera görüşünü doğrula.
 
 **2. aşama tamamlandı · kamera ve mobil kontroller.**
 

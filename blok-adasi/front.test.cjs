@@ -161,12 +161,19 @@ async function run() {
           rows.push([c.y,c.floor,c.type,!!c.water,!!c.river,!!c.tree]);
         }
       }
+      for(const s of terrain.sites)for(const [dx,dz] of [[1,0],[0,1],[-1,0],[0,-1]]) {
+        for(const u of [0,3,7]) {
+          const c=terrain.cell(s.x+7*dx+u*dz,s.z+7*dz+u*dx);
+          rows.push([c.y,c.floor,c.type,c.building||'road',c.gate?.name]);
+        }
+      }
       return rows;
     });
     const [left,right]=await Promise.all([survey(a),survey(b)]);
     assert.deepEqual(left,right);
-    assert(left.some(row=>row[4]) && left.some(row=>row[0]>22) && left.some(row=>row[3] && !row[4]));
-    console.log('PASS two clients agree on',left.length,'land, river, sea and mountain samples');
+    assert(left.some(row=>row[4]===true) && left.some(row=>row[0]>22) && left.some(row=>row[3]===true && !row[4]));
+    for(const type of ['wall','road','tower'])assert.equal(left.filter(row=>row[3]===type).length,112);
+    console.log('PASS two clients agree on',left.length,'terrain and settlement samples');
     for(const [p,q] of [[a,b],[b,a]]) {
       const button=p.locator('[data-wf=jump]');
       const r=await button.boundingBox(),attack=await p.locator('[data-wf=attack]').boundingBox();
@@ -199,7 +206,11 @@ async function run() {
     await a.mouse.up();
     await a.waitForFunction(()=>window.__BA._dbg().G.front.sites[0].owner==='fried-chiko');
     await b.waitForFunction(()=>{const f=window.__BA._dbg().G.front;return f.me.hp===100 && f.sites[0].owner==='fried-chiko';});
-    console.log('PASS sword, respawn, shared capture');
+    for(const page of [a,b])assert(await page.evaluate(()=>{
+      const f=window.__BA._dbg().G.front,s=f.sites[0];
+      return f.cell(s.x+3,s.z+7).gate.owner==='fried-chiko';
+    }));
+    console.log('PASS sword, respawn, shared capture and gate allegiance');
     // Anadolu'dan kuzeye koş. Kıyıdan denize atlayınca çubuğu
     // bırakmadan yüzmeye geç. İki oyuncu aynı hareketi görmeli.
     const id=await a.evaluate(()=>window.__BA._dbg().G.front.me.id);

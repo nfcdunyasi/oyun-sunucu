@@ -2294,6 +2294,66 @@ function frontierField() {
         for(let dz=-2;dz<=2;dz++)for(let dx=-2;dx<=2;dx++)
           this.forts.set(fieldKey(s.x+dx*TILE,s.z+dz*TILE),s);
       }
+      // Sadece yerleşimlerin değişen sütunlarını sakla. Yükseklik, çarpışma,
+      // harita, kamera ve iki çizici aynı veriyi kullanır.
+      this.lots=new Map();
+      this.built=new Set();
+    }
+    settle(site) {
+      const x=Math.floor(site.x),z=Math.floor(site.z);
+      const at=(i,j)=>this.sample(x+i,z+j);
+      const put=(c,patch)=>this.lots.set(c.z*FIELD_W+c.x,{...c,...patch,
+        floor:patch.y,water:false,plant:0,tree:false});
+      // Beş blok genişliğinde dört kapı. Ortadaki üç şerit birer
+      // basamakla araziyi izler, denizle kesiştiği yerde iskele olur.
+      for(const [dx,dz] of [[1,0],[0,1],[-1,0],[0,-1]])for(let u=-1;u<=1;u++) {
+        let y=GROUND;
+        for(let t=4;t<=10;t++) {
+          const c=at(t*dx+u*dz,t*dz+u*dx);
+          y=clamp(Math.round(c.y),y-1,y+1);
+          put(c,{y,type:c.water?16:36,c:c.water?'#ae784a':'#e3c590'});
+        }
+      }
+      const dry=fieldClimate(x,z)===1;
+      for(let j=-8;j<=8;j++)for(let i=-8;i<=8;i++) {
+        const a=Math.max(Math.abs(i),Math.abs(j)),b=Math.min(Math.abs(i),Math.abs(j));
+        // Kıyıdaki kulelerin iç köşesinde tek hücrelik su çukuru bırakma.
+        if(a===6 && b===6 && at(i,j).water) {
+          put(at(i,j),{y:GROUND,type:3,c:'#939aa5'});
+          continue;
+        }
+        const tower=b>=6 && a>6;
+        if(!tower && !(a===7 && b>=3))continue;
+        const c=at(i,j);
+        const merlon=tower?a!==7 && b!==7:b!==4;
+        const outer=tower?c:at(i+(Math.abs(i)===7?Math.sign(i):0),j+(Math.abs(j)===7?Math.sign(j):0));
+        const base=Math.max(GROUND,c.y,outer.y),y=base+(tower?6:3)+Number(merlon);
+        put(c,{building:tower?'tower':'wall',base,y,gate:b===3?site:null,
+          type:dry?36:merlon?3:40,trim:dry?15:40,c:dry?'#c2774c':'#555d70'});
+      }
+      // Her çeyrekte önce kapıya yakın kuru, az eğimli bir arsa ara.
+      // Su üstüne veya dik yamaca ev koyma.
+      for(const dx of [-1,1])for(const dz of [-1,1]) {
+        plots: for(const offset of [6,9])for(const alongX of [true,false]) {
+          const cells=[];
+          let base=-Infinity,low=Infinity;
+          for(let u=-2;u<=2;u++)for(let v=-1;v<=1;v++) {
+            const i=offset+u,j=13+v;
+            const c=at(dx*(alongX?i:j),dz*(alongX?j:i));
+            cells.push({c,u,v});
+            base=Math.max(base,c.y);low=Math.min(low,c.y);
+          }
+          if(low<14 || base-low>2)continue;
+          const roof=fieldClimate(x,z)===2?34:cells[7].c.n%3?15:40;
+          for(const {c,u,v} of cells) {
+            const chimney=u===1 && v===1;
+            put(c,{building:'house',base,y:base+5-Math.abs(v)+Number(chimney)*2,
+              type:chimney?3:roof,trim:Math.abs(u)===2?5:u===0?16:36,
+              c:roof===15?'#c36046':'#545672'});
+          }
+          break plots;
+        }
+      }
     }
     land(x,z) {
       const row=this.rows[z];
@@ -2304,6 +2364,15 @@ function frontierField() {
     }
     sample(x,z) {
       const key=fieldKey(x,z),fort=this.forts.get(key);
+      if(fort) {
+        // İlk yaklaşmada üret. settle içindeki doğal zemin okumaları tekrar kurmasın.
+        if(!this.built.has(fort)) {
+          this.built.add(fort);
+          this.settle(fort);
+        }
+        const lot=this.lots.get(z*FIELD_W+x);
+        if(lot)return lot;
+      }
       const dx=fort?Math.abs(x+.5-fort.x):Infinity,dz=fort?Math.abs(z+.5-fort.z):Infinity;
       const d=fort?Math.sqrt(dx*dx+dz*dz):Infinity;
       const n=fieldHash(x,z),climate=fieldClimate(x,z);
@@ -2370,6 +2439,8 @@ function frontierField() {
           }
         }
       }
+      // Kapıya bakarken yolun üzerinde ağaç tacı kalmasın.
+      if(tree && (Math.max(dx,dz)<=6 || (d<=15 && Math.min(dx,dz)<=3)))tree=false;
       const plant=!tree && d>4 && type===1 && n%6===0?(n%7===0?11:n%7===1?12:13):0;
       const c=ring?'#ffce58':type===40?'#586070':type===36?'#d5b875':type===3?'#939aa5':type===4?'#eac77d':
         type===34?'#e1edff':['#79b957','#73b34a','#8dbf5b','#70ad49'][n%4];
@@ -2469,6 +2540,22 @@ function fieldFace(buf,x,y,z,f,tile,light,kind=0,corners=null) {
   }
 }
 
+// Sütun başına tek çatı. Cepheyi WebGL ve 2B çizicide aynı katlarla ör.
+function facade(c,h) {
+  const row=h-c.base;
+  if(row<0)return 40;
+  if(c.building==='house') {
+    if(h===c.y-1)return c.type;
+    if(row>=2)return h===c.y-2 && c.type!==3?16:3;
+    if(row===1 && c.trim===36)return 23;
+    return c.trim;
+  }
+  if(row===0)return 40;
+  if(h===c.y-1)return c.type;
+  if(row===2 && c.building==='tower' && (c.x+c.z)%2===0)return 39;
+  return row===5 || row===3?c.trim:c.trim===15?36:3;
+}
+
 function fieldMesh(tile) {
   const op=[],wa=[],pl=[],trees=[],cells=tile.cells,ao=[1,1,1,1];
   const steps=[1,-1,0,0,STRIDE,-STRIDE],sides=[0,1,4,5];
@@ -2484,7 +2571,7 @@ function fieldMesh(tile) {
     for(const f of sides) {
       const low=cells[i+steps[f]].floor;
       for(let h=low;h<y;h++) {
-        const material=h===y-1?type:h<y-3?3:type===1 || type===34?2:type;
+        const material=c.building?facade(c,h):h===y-1?type:h<y-3?3:type===1 || type===34?2:type;
         fieldFace(op,x,h,z,f,FACE_T(material,f),FACES[f].k*(h===low?.81:.96));
       }
     }
@@ -3063,6 +3150,21 @@ class Front {
           mb.box(a-.4,.58,b-.4,a+.4,.75,b+.4,light);
           mb.box(a-.15,.75,b-.15,a+.15,1.05,b+.15,gold);
         }
+      } else if(kind==='standards') {
+        // İç ve dış cepheye bakan sekiz flama tek tamponu paylaşır.
+        const cloth=C('#ffffff',.16),hem=C('#968aa5',0);
+        for(const a of [-1,1])for(const b of [-1,1])for(const swap of [false,true]) {
+          const panel=(half,y,h,tint,depth=.52)=>{
+            const u=3*a,v=7*b;
+            if(swap)mb.box(v-depth,y,u-half,v+depth,y+h,u+half,tint);
+            else mb.box(u-half,y,v-depth,u+half,y+h,v+depth,tint);
+          };
+          panel(.39,1.47,1.87,cloth);
+          panel(.26,1.23,.24,cloth);
+          panel(.12,1.06,.17,hem);
+          panel(.48,3.34,.13,gold);
+          for(let i=-2;i<=2;i++)panel(.25-Math.abs(i)*.09,2.38+i*.13,.13,C('#493547',0),.535);
+        }
       } else if(kind==='banner') {
         mb.box(0,2.78,-.07,1.5,3.9,.07,C('#ffffff',.08));
         mb.box(1.5,2.65,-.07,1.87,3.69,.07,C('#dddddd',0));
@@ -3167,8 +3269,11 @@ class Front {
     }
     gl.uniform2f(X.lit.u.uFogR,this.far*.55,this.far);
     for(const s of this.sites) {
-      if(fieldDist(s,p)>this.far || (s.x-p.x)*sx+(s.z-p.z)*sz<-.85)continue;
+      const ahead=(s.x-p.x)*sx+(s.z-p.z)*sz;
+      if(fieldDist(s,p)>this.far || ahead< -12)continue;
       M.set(m.a,s.x,GROUND,s.z,0);
+      drawMesh(X,this.structure('standards'),m.a,hexRGB(bannerInfo(s.owner)[1]));
+      if(ahead<-.85)continue;
       drawMesh(X,this.structure('keep'),m.a);
       M.set(m.a,s.x,GROUND,s.z,this.yaw+Math.PI+(game.reduced?0:.12*Math.sin(this.time*3)));
       drawMesh(X,this.structure('banner'),m.a,hexRGB(bannerInfo(s.owner)[1]));
@@ -3199,6 +3304,15 @@ class Front {
     const tilt=Math.sin(.37+this.pitch*.6),lift=Math.sqrt(1-tilt*tilt);
     const depth=(x,z)=>sn*(x-p.x)+cs*(z-p.z);
     const project=(x,z,y)=>[w*.5+k*(sn*(z-p.z)-cs*(x-p.x)),h*.58-k*(tilt*depth(x,z)+lift*(y-this.cameraY))];
+    // 2B eğik görünüşte oyuncunun arkasındaki duvar ve yamaçları kes.
+    // İz düşümü ayak hizasının altına düşsün, öndeki kapı görünür kalsın.
+    const ground=Math.ceil(this.cell(p.x,p.z).y);
+    const top=c=>{
+      if(c.y<=ground)return c.y;
+      const back=-depth(c.x+.5,c.z+.5);
+      if(back<.5)return c.y;
+      return Math.min(c.y,ground+Math.floor(.7*tilt*back/lift));
+    };
     const objects=[];
     const rect=(x,y,a,b,c)=>{g.fillStyle=c;g.fillRect(x,y,a,b);};
     rect(0,0,w,h,'#137db0');
@@ -3206,8 +3320,8 @@ class Front {
     for(let z=Math.max(0,Math.floor(p.z)-range);z<Math.min(FIELD_D,p.z+range);z++)
       for(let x=Math.max(0,Math.floor(p.x)-range);x<Math.min(FIELD_W,p.x+range);x++) {
         const cell=this.cell(x,z);
-        const [u,v]=project(x+.5,z+.5,cell.y);
-        if(u<-k || u>w+k || v<-k || v>h+3*k)continue;
+        const [u,v]=project(x+.5,z+.5,top(cell));
+        if(u<-k || u>w+k || v<-(cell.building?10:1)*k || v>h+3*k)continue;
         objects.push({cell,d:depth(x+.5,z+.5),u,v});
       }
     objects.sort((a,b)=>b.d-a.d);
@@ -3226,18 +3340,19 @@ class Front {
           if(drop<=0)return;
           g.setTransform(du,dv,0,vertical,x,y);
           for(let j=0;j<drop;j++) {
-            const tile=j===0?side:c.type===1?T.dirt:T.stone;
+            const tile=c.building?FACE_T(facade(c,top(c)-1-j),0):j===0?side:c.type===1?T.dirt:T.stone;
             paint(tile,-.01,j,1.02,1.02);
           }
           rect(0,0,1,drop,'#111c3348');
         };
         const w=sn>0?0:1,h=cs>0?0:1;
-        wall(tx+w*sx,ty+w*sy,zx,zy,c.y-this.cell(c.x+w*2-1,c.z).y);
-        wall(tx+h*zx,ty+h*zy,sx,sy,c.y-this.cell(c.x,c.z+h*2-1).y);
+        wall(tx+w*sx,ty+w*sy,zx,zy,top(c)-top(this.cell(c.x+w*2-1,c.z)));
+        wall(tx+h*zx,ty+h*zy,sx,sy,top(c)-top(this.cell(c.x,c.z+h*2-1)));
       }
       g.setTransform(sx,sy,zx,zy,tx,ty);
       if(c.water)rect(-.02,-.02,1.04,1.04,c.c);
       else paint(FACE_T(c.type,2),-.015,-.015,1.03,1.03);
+      if(c.gate)rect(.12,.12,.76,.76,bannerInfo(c.gate.owner)[1]);
       g.resetTransform();
       if(c.plant)paint(FACE_T(c.plant,0),u-k*.23,v-k*.41,k*.46,k*.46);
       if(c.tree && !(d<0 && d> -4 && Math.abs(u-w/2)<k*.95))upright.push({d,u,v,tree:c});

@@ -189,6 +189,62 @@ function checkRivers() {
   }
 }
 
+function settlements() {
+  let gates=0,plots=0,spawns=0;
+  for(const [name,x,z] of sites) {
+    const cell=(i,j)=>field.sample(Math.floor(x)+i,Math.floor(z)+j);
+    for(let i=0;i<32;i++) {
+      const r=i*Math.PI/16;
+      for(const dx of [-.2,.2])for(const dz of [-.2,.2]) {
+        const c=cell(4.3*Math.sin(r)+dx,4.3*Math.cos(r)+dz);
+        assert(c.y===16 && !c.tree && !c.building && !c.water,name+' spawn');
+      }
+      spawns++;
+    }
+    for(const [dx,dz] of [[1,0],[0,1],[-1,0],[0,-1]]) {
+      const path=(t,u)=>cell(t*dx+u*dz,t*dz+u*dx);
+      assert.equal(path(7,7).building,'tower');
+      assert.equal(path(7,3).gate.name,name);
+      assert.equal(path(7,-3).gate.name,name);
+      for(let u=-1;u<=1;u++) {
+        Object.assign(player,{x:x+u*dz,z:z+u*dx,air:false,vy:0});
+        walk(dx,dz,37);
+        assert(Math.hypot(player.x-x-u*dz-10*dx,player.z-z-u*dx-10*dz)<.02,name+' exit');
+        walk(-dx,-dz,37);
+        assert(Math.hypot(player.x-x-u*dz,player.z-z-u*dx)<.02,name+' entry');
+      }
+      Object.assign(player,{x:x+4*dx+4*dz,z:z+4*dz+4*dx,air:false,vy:0});
+      walk(dx,dz,20);
+      assert(Math.abs((player.x-x)*dx+(player.z-z)*dz-6.3)<1e-5,name+' wall');
+      gates++;
+    }
+    let homes=0;
+    for(let i=-14;i<=14;i++)for(let j=-14;j<=14;j++) {
+      const c=cell(i,j);
+      if(!c.building)continue;
+      if(c.building==='house')homes++;
+      for(const n of [cell(i+1,j),cell(i-1,j),cell(i,j+1),cell(i,j-1)])
+        if(!n.building && !n.tree)assert(c.y-n.y>=3,name+' climbable facade');
+    }
+    assert(homes && homes%15===0,name+' house footprint');
+    plots+=homes/15;
+  }
+  console.log('PASS',gates,'gates in both directions, three lanes each,',plots,'homes,',spawns,'spawns');
+}
+
+function wallCover() {
+  for(const dx of [0,4,-4]) {
+    Object.assign(player,{x:1533.5+dx,z:337.5,air:false});
+    Object.assign(other,{x:1533.5+dx,z:339.5,hp:100,air:false});
+    walk(0,0,12);
+    world.input(player,{ticket:player.id,x:0,z:0,yaw:0,attack:true});
+    now+=50;
+    world.tick();
+    assert.equal(other.hp,dx?100:66);
+  }
+  console.log('PASS damage through open gate only, both flanking walls protect');
+}
+
 function reach() {
   // Dört yönde, iki taraflı yürünebilen tek blokluk basamaklardan bir yol bul.
   const heights=new Uint8Array(width*depth),trees=new Uint8Array(width*depth/(TILE*TILE));
@@ -267,4 +323,4 @@ function reach() {
   }
   console.log('PASS',sites.length,'flags,',end,'connected cells,',travelled,'server steps of one block');
 }
-try {obstacles();gravity();travel();crossRiver();checkRivers();reach();} finally {world.leave(player);world.leave(other);}
+try {obstacles();gravity();travel();crossRiver();checkRivers();settlements();wallCover();reach();} finally {world.leave(player);world.leave(other);}
