@@ -2,6 +2,18 @@
 
 ## V3 · Lobi ve Dünya Fethi
 
+### Ortak 3B dünya · ilk oynanabilir sürüm
+
+- `19509f5` sürümünde yalnızca yerel bir tatbikat vardı. Artık **Dünya Fethi → Savaşa gir** aynı sunucudaki farklı odaları birbirine bağlar. Tatbikat ayrı kalır. Lobideki Türkçe anlatım yedi hamle kuralını söylemeden önce biter.
+- [Natural Earth 1:110m kara verisi](https://www.naturalearthdata.com/downloads/110m-physical-vectors/110m-land/) (kamu malı) 216 × 96 hücreye örneklendi. Kıyılar sadeleştirildi ve bayrak çevreleri oynanabilir hale getirildi. 28 oyun bölgesi en yakın sancağa göre ayrılır. Siyasi sınırlar kullanılmaz. Mini haritaya dokunup hedef seçilebilir. WebGL'de ada karakterleri kılıç taşır, WebGL olmadan aynı kurallar eğik izdüşümlü tuvalde çalışır.
+- İşletme için sunucu odanın `source` değerini okur. Örnekler `?kaynak=fried-chiko` ve `?kaynak=chicken-rice-crush`. İşletmesiz girişte bu iki takımdan biri seçilebilir. İstemci konum, can veya sahiplik yazamaz. Hareket, yakın dövüş, yeniden doğuş ve fetih sunucuda hesaplanır. Dost ateşi yok. Rakipsiz takım sancağı 3 saniye tutarsa bölgeyi alır. Rakip girince sayaç durur. Tek takım varken Anadolu'da muhafız çıkar ve ikinci takım gelince çekilir.
+- `conquest.test.cjs` ile ayrık 28 bölge, aynı takıma zarar vermeme, ele geçirme ve geri alma, başka odanın kodunun ve eski katılım numarasının reddi, kopma ve yeniden giriş geçti. Başlangıçta 12 karakter iki noktada yığılıyordu. Şimdi 12 farklı noktada aynı 4,3 birim uzaklıkta doğuyor. Bir dakikalık sanal saatli 12 oyuncu testinde 107 yenilgi, 600 karşılaştırmada tüm oyuncularda eşleşen bölge durumu. İki gerçek yerel Socket.IO odası da aynı sancağı gördü.
+- `front.test.cjs` iki mobil oturumda (844 × 390 ve 390 × 844) haritadan Avustralya seçimi, hareket, çekişmeli Anadolu, kılıç, yeniden doğuş, ortak fetih, diğer odayı kapatmadan Maden Avı'na dönüş akışını sınar. Her çalıştırma için ayrı, boş bir yerel sunucu kullanıldı. Chromium WebGL, Chromium CPU ve WebKit geçti. Lobi, mobil, ses, ışık, performans, hareket, geri bildirim, doku, su ve oda testleri de geçti.
+- `mining.test.cjs` standart ve `WIDE_STARTS=1 EXTRA_SEEDS=1` sonuçları önceki sürümle birebir aynı. 1.040/1.040 bot puan kazandı. Beş haritada standart 80'er botun toplamları 3.152 / 3.342 / 2.769 / 3.010 / 2.561, ilk puan medyanları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 sn.
+- **Sınırlar ve sıradaki iş** — Bağlantı kaynağı fiziksel NFC temasını veya işletme üyeliğini kanıtlamaz. Dünya bir sunucu sürecinin belleğinde tutulur. Yeniden başlatma sahiplikleri sıfırlar. Ağaçlar ve yükseltiler görseldir. Fiziksel cihaz, gerçek ağ gecikmesi ve uzun süreli yük denenmedi. Sırada işletme kimliğinin doğrulanması, kalıcı sahiplik ve sahada hareket testleri var. Canlıya yayınlanmadı.
+
+### Önceki adım · lobi ve yerel tatbikat
+
 İlk oynanabilir prototip hazır. V2'nin 13 aşaması tamamlandı. Bu çalışma yeni lobi ve yerel tatbikat içindir. Canlıya yayınlanmadı.
 
 - **Lobi** — Maden Avı varsayılan. Harita, süre ve tek dokunuşla Oyna akışı korundu. Yeni blok maketleri parmakla döner. Azaltılmış harekette giriş kamerası sabittir. Lobinin arkasındaki oyun ilk yükleme karesini hazırlayıp onaylar, üstü kapalı kaldığı sürece yeniden çizilmez.

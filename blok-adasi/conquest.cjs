@@ -1,0 +1,156 @@
+'use strict';
+
+// Bir sunucu sürecindeki bütün Blok Adası odaları aynı cepheyi paylaşır.
+// Eşit aralıklı silindirik izdüşüm. 180°B–180°D, 85°K–75°G.
+const sites=[
+  ['Anadolu',33,39],['Avrupa',8,49],['Kuzey',20,65],['İberya',-5,39],
+  ['Atlas',-6,26],['Nil',30,24],['Kongo',21,-3],['Güney Afrika',25,-27],
+  ['Arabistan',47,23],['Hindistan',78,21],['Orta Asya',68,46],['Sibirya',105,63],
+  ['Çin',111,35],['Japonya',139,36],['Hindiçin',102,15],['Borneo',114,0],
+  ['Avustralya',134,-25],['Yeni Zelanda',172,-42],['Alaska',-151,65],
+  ['Kanada',-101,55],['Batı Amerika',-115,39],['Doğu Amerika',-81,36],
+  ['Meksika',-102,22],['Andlar',-75,-9],['Amazon',-54,-6],['Patagonya',-69,-46],
+  ['Grönland',-44,72],['Brezilya',-47,-23]
+];
+const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+const round=x=>Math.round(x*100)/100;
+const radius=3.25, captureMs=3000;
+const DEMO=['fried-chiko','chicken-rice-crush'];
+
+function createWorld(clock=Date.now) {
+  const regions=sites.map(([name,lon,lat])=>({
+    name,x:Math.floor((lon+180)*.6)+.5,z:Math.floor((85-lat)*.6)+.5,
+    owner:'',claim:'',progress:0
+  }));
+  const actors=new Set();
+  let serial=0,last=0,timer=null,nextSend=0;
+  function spawn(a,now) {
+    const home=a.bot?a.home:regions.find(r=>r.owner===a.team)||regions[0];
+    // Herkes bayraktan aynı uzaklıkta başlar. Kalabalıkta en boş yönü seç.
+    let angle=a.bot?1.5:(a.id%2?0:Math.PI),gap=-1;
+    const nearby=[...actors].filter(b=>b!==a && !b.back && distance(b,home)<9);
+    if(!a.bot && nearby.length) {
+      for(let i=0;i<32;i++) {
+        const r=i*Math.PI/16;
+        const point={x:home.x+Math.sin(r)*4.3,z:home.z+Math.cos(r)*4.3};
+        const space=Math.min(...nearby.map(b=>distance(b,point)));
+        if(space>gap+.001){angle=r;gap=space;}
+      }
+    }
+    Object.assign(a,{x:home.x+Math.sin(angle)*4.3,z:home.z+Math.cos(angle)*4.3,
+      yaw:angle+Math.PI,hp:100,dx:0,dz:0,attack:false,back:0,hit:0,
+      born:now,swing:0,protectedUntil:now+(a.bot?0:1400),inputAt:now});
+  }
+  function add(team,avatar,notify,home=null) {
+    const a={team,id:++serial,avatar,notify,home,bot:!!home,kills:0};
+    spawn(a,clock());
+    actors.add(a);
+    return a;
+  }
+  function join(source,choice,avatar,notify) {
+    if(actors.size>=32)return null;
+    const team=source && source!=='direkt'?source:DEMO[choice===1?1:0];
+    const a=add(team,avatar,notify);
+    if(!timer) {
+      last=clock();
+      timer=setInterval(tick,50);
+      timer.unref();
+    }
+    return a;
+  }
+  function leave(a) {
+    actors.delete(a);
+    if(![...actors].some(p=>!p.bot)) {
+      clearInterval(timer);
+      timer=null;
+      actors.clear();
+      for(const r of regions){r.claim='';r.progress=0;r.contested=false;}
+    }
+  }
+  function input(a,p) {
+    if(!actors.has(a) || a.id!==p.ticket || a.back || ![p.x,p.z,p.yaw].every(Number.isFinite))return;
+    const norm=Math.max(1,Math.hypot(p.x,p.z));
+    a.dx=p.x/norm;
+    a.dz=p.z/norm;
+    a.yaw=p.yaw%(Math.PI*2);
+    a.attack=p.attack===true;
+    a.inputAt=clock();
+  }
+  function swing(a,now) {
+    if(!a.attack || now-a.swing<(a.bot?1150:520))return;
+    a.swing=now;
+    a.protectedUntil=0;
+    let target=null,range=a.bot?2.2:2.85;
+    for(const b of actors) {
+      if(b.team===a.team || b.back || now<b.protectedUntil)continue;
+      const d=distance(a,b);
+      const dot=(b.x-a.x)*Math.sin(a.yaw)+(b.z-a.z)*Math.cos(a.yaw);
+      if(d<=range && (d<.8 || dot>=d*.28)){range=d;target=b;}
+    }
+    if(!target)return;
+    target.hp=Math.max(0,target.hp-(a.bot?15:34));
+    target.hit=now;
+    if(!target.hp) {
+      a.kills++;
+      target.back=now+(target.bot?14000:3400);
+    }
+  }
+  function occupy(r,dt) {
+    let team='';
+    for(const a of actors) {
+      if(a.back || distance(a,r)>radius)continue;
+      if(team && team!==a.team){ r.contested=true; return; }
+      team=a.team;
+    }
+    r.contested=false;
+    if(!team || team===r.owner || team==='@guard') {
+      r.claim='';r.progress=0;
+      return;
+    }
+    if(r.claim!==team) { r.claim=team; r.progress=0; }
+    r.progress+=dt;
+    if(r.progress>=captureMs){r.owner=team;r.progress=0;r.claim='';}
+  }
+  function tick() {
+    const now=clock(),dt=Math.max(0,Math.min(now-last,150));
+    last=now;
+    const humans=[...actors].filter(p=>!p.bot);
+    // Tek bir takım kaldığında Anadolu’da bir muhafız görünür.
+    // Muhafızlar toprak almaz, gerçek rakipler katılınca çekilir.
+    if(new Set(humans.map(p=>p.team)).size===1) {
+      if(actors.size===humans.length && now-humans[0].born>4500 && actors.size<32)
+        add('@guard',3,null,regions[0]);
+    } else for(const p of actors)if(p.bot)actors.delete(p);
+    for(const a of actors) {
+      if(a.back) { if(now>=a.back)spawn(a,now); continue; }
+      if(a.bot) {
+        const enemy=humans.filter(p=>!p.back).sort((p,q)=>distance(p,a)-distance(q,a))[0];
+        const d=enemy?distance(a,enemy):Infinity;
+        a.attack=d<2.1;
+        if(enemy)a.yaw=Math.atan2(enemy.x-a.x,enemy.z-a.z);
+        a.dx=d>1.5 && enemy?Math.sin(a.yaw):0;
+        a.dz=d>1.5 && enemy?Math.cos(a.yaw):0;
+      } else if(now-a.inputAt>420) { a.dx=a.dz=0; a.attack=false; }
+      const speed=(a.bot?2.35:5.4)*dt/1000;
+      a.x=Math.min(215.8,Math.max(.2,a.x+a.dx*speed));
+      a.z=Math.min(95.8,Math.max(.2,a.z+a.dz*speed));
+      if(!a.bot && a.hp<100 && now-a.hit>4500)a.hp=Math.min(100,a.hp+dt*.009);
+    }
+    for(const a of actors)if(!a.back)swing(a,now);
+    for(const r of regions)occupy(r,dt);
+    if(now>=nextSend) {
+      nextSend=now+100;
+      for(const notify of new Set(humans.map(p=>p.notify)))notify();
+    }
+  }
+  function view(me) {
+    const now=clock();
+    return {ticket:me.id,radius,kills:me.kills,
+      sites:regions.map(r=>[r.name,r.x,r.z,r.owner,r.claim,Math.round(r.progress*100/captureMs),+!!r.contested]),
+      units:Array.from(actors,a=>[a.id,a.team,a.avatar,round(a.x),round(a.z),round(a.yaw),Math.ceil(a.hp),
+        Math.max(0,a.back-now),a.swing,a.hit,Number(a.bot)])};
+  }
+  return {join,leave,input,view,tick};
+}
+
+module.exports={createWorld,world:createWorld()};

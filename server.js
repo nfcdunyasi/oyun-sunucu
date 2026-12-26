@@ -10151,6 +10151,33 @@ var require_blokAdasi = __commonJS({
           while (emoList.length > 16) emoList.shift();
           api.update();
         }
+        // Fetih katılımı oyuncuya aittir. Maden turu veya oda kapanırken bağlantıyı bırak.
+        const warriors = new Map();
+        let conquest;
+        function leaveFront(pid) {
+          const a=warriors.get(pid);
+          if(a) { conquest.leave(a); warriors.delete(pid); }
+        }
+        function closeFront() {
+          for(const pid of warriors.keys())leaveFront(pid);
+        }
+        function frontAction(pid,action,p) {
+          if(s.phase!=="ready" || p?.seed!==seed || !idxOf.has(pid) || !api.isConnected(pid))return;
+          const a=warriors.get(pid);
+          if(action==="frontJoin" && !s.requested && loaded.has(pid) && !a) {
+            // Kaynağı yalnızca bu Blok Adası örneğine ait odadan oku.
+            const room=rooms.rooms.get(p.code);
+            if(room?.game?.view!==view)return;
+            conquest=require("./blok-adasi/conquest.cjs").world;
+            const actor=conquest.join(room.source,p.choice,colorOf(pid),api.update);
+            if(actor)warriors.set(pid,actor);
+            else api.toast("Dünya dolu. Biraz sonra tekrar dene.",pid);
+            api.update();
+          } else if(a && p.ticket===a.id) {
+            if(action==="frontMove")conquest.input(a,p);
+            if(action==="frontLeave"){leaveFront(pid);api.update();}
+          }
+        }
         let scores = new Scoreboard(api);
         let s = { phase: "loading" };
         let dur = 5;
@@ -10433,6 +10460,7 @@ var require_blokAdasi = __commonJS({
           nextReady();
         }
         function nextReady() {
+          closeFront();
           clear();
           seed = 1 + Math.floor(Math.random() * 2e9);
           curMap = mapOpt >= 0 ? mapOpt : gameNo % BA_MAPS.length;
@@ -10473,6 +10501,7 @@ var require_blokAdasi = __commonJS({
           scores.add(id, 0);
         }
         function startPlay() {
+          closeFront();
           if (s.phase !== "ready") return;
           const now = Date.now();
           s = { phase: "play", startAt: now, endsAt: now + dur * 6e4 };
@@ -10756,6 +10785,7 @@ var require_blokAdasi = __commonJS({
             v.startVersion = s.startVersion;
             v.requested = s.requested;
             v.loaded = loaded.has(pid);
+            if(warriors.has(pid))v.front=conquest.view(warriors.get(pid));
           }
           if (s.phase === "final") return Object.assign(v, { results: s.results, most: s.most, seed });
           const me = idxOf.has(pid) ? idxOf.get(pid) : -1;
@@ -10806,6 +10836,10 @@ var require_blokAdasi = __commonJS({
             queueMicrotask(() => { if (s.phase === "ready") maybeStart(); });
           },
           handle(pid, action, p, { isHost }) {
+            if(action==="frontJoin" || action==="frontMove" || action==="frontLeave") {
+              frontAction(pid,action,p);
+              return;
+            }
             if (action === "emote") { emote(pid, p); return; }
             // Yeniden bağlanırken önceki adadan sırada kalmış komutları uygulama.
             if (action === "pos" || action === "dig" || action === "tnt" || action === "put") {
@@ -10894,6 +10928,7 @@ var require_blokAdasi = __commonJS({
                 if (!loaded.has(pid)) { loaded.add(pid); maybeStart(); }
                 else resendMenu(); // İlk yükleme onayı istemciye ulaşmamış olabilir.
               } else if (action === "unload") {
+                leaveFront(pid);
                 if (loaded.delete(pid)) api.update();
               } else if (isHost && (action === "go" || action === "cancel")) {
                 if ((p.startVersion != null && p.startVersion !== s.startVersion) ||
@@ -10935,12 +10970,13 @@ var require_blokAdasi = __commonJS({
             if (changed) resendMenu();
           },
           playerLeft(id) {
+            leaveFront(id);
             resetPlayerConnection(id);
             const changed = resetStartOnHostChange(id);
             maybeStart();
             if (changed) resendMenu();
           },
-          dispose() { s.phase = "disposed"; clear(); stopLoop(); clearFuses(); },
+          dispose() { closeFront(); s.phase = "disposed"; clear(); stopLoop(); clearFuses(); },
           view
         };
       }
