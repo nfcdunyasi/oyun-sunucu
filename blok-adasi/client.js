@@ -978,6 +978,9 @@ html.ba-active,html.ba-active body{overscroll-behavior:none;overflow:hidden!impo
 #ky.ba .wf-stick{left:calc(var(--l) + 14px);background:#07274652;width:clamp(78px,23vmin,116px)}
 #ky.ba .wf-stick i{width:47%;height:47%;border-radius:50%;background:#edf9ffcf;box-shadow:0 4px #081d435e}
 #ky.ba .ba-frontier [data-wf=attack]{position:absolute;right:calc(var(--r) + 14px);width:clamp(70px,21vmin,102px);background:linear-gradient(#ffb434,#e75217);box-shadow:0 5px #96372b,0 8px 15px #0513254a;padding:0}
+#ky.ba .ba-frontier [data-wf=jump]{position:absolute;display:grid;place-items:center;right:calc(var(--r) + 19px);bottom:calc(var(--bt) + 28px + clamp(70px,21vmin,102px));width:clamp(54px,16vmin,76px);aspect-ratio:1;padding:0;border:2px solid #cdfcff;border-radius:50%;color:#fff;background:linear-gradient(#35c8e4,#1072af);box-shadow:0 4px #084875,0 7px 13px #06152b59}
+#ky.ba .ba-frontier [data-wf=jump] svg{width:56%;height:auto;filter:drop-shadow(0 2px #075282)}
+#ky.ba .ba-frontier [data-wf=jump]:active{transform:translateY(3px);box-shadow:0 1px #084875}
 #ky.ba .ba-frontier [data-wf=attack].held{transform:translateY(4px);box-shadow:0 1px #92300d}
 #ky.ba .ba-frontier [data-wf=attack] svg{width:62%;height:auto;filter:drop-shadow(0 3px #8d351c)}
 #ky.ba .wf-chart{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:#061529ee;z-index:3;text-align:center;padding:var(--t) var(--r) var(--bt) var(--l);font-size:13px}
@@ -2274,7 +2277,12 @@ function frontierField() {
       const h=Math.min(13+coast,14+ridge+fine*3);
       const coastTop=coast<=2 ? 13+(coast===2?1:0):h;
       const blend=clamp((d-6)/8,0,1);
-      const y=Math.round(lerp(GROUND,coastTop,blend));
+      // Kıyı örneklemesinin kapalı bıraktığı beş çukurda kaya basamağı.
+      // terrain.test.cjs her hücreden sancağa dönüş yolunu denetler.
+      const ledge=(z===49 && x===683) || (z===53 && x===687) ||
+        (z===128 && (x===1535 || x===1536)) || (z===175 && x===1473) ||
+        (z===704 && x===747);
+      const y=ledge?20:Math.round(lerp(GROUND,coastTop,blend));
       const beach=y<15 && coast<=4;
       const snow=climate===2 || y>=22;
       let type=snow?34:beach?4:climate===1?(n%4===0?36:4):y>=20?3:1;
@@ -2463,6 +2471,7 @@ function frontHTML(){
     <div class="wf-call" role="status"></div>
     <div class="wf-tags"></div>
     <div class="wf-stick"><i></i></div>
+    <button data-wf="jump" aria-label="Zıpla" aria-keyshortcuts="J" title="Zıpla (J)">${icon('jump')}</button>
     <button data-wf="attack" aria-label="Kılıçla saldır">
       <svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#fff8d7" d="M9 20 23 4l7-2-2 7-16 14Z"/><path fill="#95dcff" d="M10 21 30 2l-2 7-16 14Z"/><path fill="#692c35" d="m2 27 8-9 4 4-9 8Z"/><path fill="#ffd862" d="m3 18 3-3 11 11-3 3ZM1 26l5 5H1Z"/></svg>
     </button>
@@ -2519,7 +2528,7 @@ class Front {
     this.radius=v.radius;
     this.lastPacket=performance.now();
     const active=new Set();
-    for(const [id,team,c,x,z,r,hp,back,swing,hit,bot] of v.units) {
+    for(const [id,team,c,x,z,r,hp,back,swing,hit,bot,y,air] of v.units) {
       active.add(id);
       let p=this.people.get(id);
       if(!p) {
@@ -2530,8 +2539,8 @@ class Front {
         if(id===v.ticket)this.me=p;
       }
       if(p.back && !back) {
-        p.x=x;p.z=z;p.y=this.cell(x,z).y;
-        if(p===this.me)this.yaw=r;
+        p.x=x;p.z=z;p.y=y??this.cell(x,z).y;
+        if(p===this.me){this.yaw=r;this.cameraY=p.y;this.jump=false;}
       }
       if(p.swing!==undefined && swing!==p.swing) {
         p.stroke=this.time;
@@ -2542,7 +2551,11 @@ class Front {
         if(p===this.me) {this.g.snd.play('land','stone',.85);this.g.pulse(22);}
         else if(this.me && fieldDist(this.me,p)<3.3)this.g.snd.play('break','ore',.6);
       }
-      Object.assign(p,{tx:x,tz:z,r,hp,back,swing,hit});
+      if(p===this.me && !back && !p.back) {
+        if(air && !p.air && y>p.y+.2)this.g.snd.play('jump','stone',.6);
+        if(!air && p.air)this.g.snd.play('land','stone',.36);
+      }
+      Object.assign(p,{tx:x,tz:z,ty:y,air:!!air,r,hp,back,swing,hit});
     }
     for(const [id,p] of this.people)if(!active.has(id)) {p.tag.remove();this.people.delete(id);}
     v.sites.forEach(([, , ,owner,claim,progress,contested],i)=>{
@@ -2563,7 +2576,7 @@ class Front {
   }
   clear() {
     this.move=this.turn=this.strike=null;
-    this.tap=false;
+    this.tap=this.jump=false;
     this.keys.clear();
     this.stick.style.transform='';
     this.stick.firstChild.style.transform='';
@@ -2586,6 +2599,11 @@ class Front {
     root.onpointerdown=e=>{
       if(!this.chart.hidden || e.button!==0)return;
       const button=e.target.closest('button');
+      if(button?.dataset.wf==='jump') {
+        if(!this.me.back && !this.me.air)this.jump=true;
+        e.preventDefault();
+        return;
+      }
       if(button===this.attack) {
         if(this.strike!=null)return;
         this.strike=e.pointerId;
@@ -2631,6 +2649,11 @@ class Front {
       return;
     }
     if(!this.chart.hidden)return;
+    if(k==='j') {
+      if(!e.repeat && !this.me.back && !this.me.air)this.jump=true;
+      e.preventDefault();
+      return;
+    }
     if(['w','a','s','d','arrowleft','arrowright','arrowup','arrowdown',' '].includes(k)) {
       this.keys.add(k);
       if(k===' ' && !e.repeat)this.tap=true;
@@ -2652,9 +2675,11 @@ class Front {
     const enemy=attack && closest([...this.people.values()].filter(p=>p.team!==this.me.team && !p.back),this.me);
     const yaw=enemy && fieldDist(enemy,this.me)<3 ?
       Math.atan2(enemy.x-this.me.x,enemy.z-this.me.z) : x||z?Math.atan2(x,z):this.yaw;
-    if(this.sent==null || ((x || z || attack) && this.time-this.sent>.16) || (this.time-this.sent>.05 &&
-      (this.tap || x!==this.lastX || z!==this.lastZ || yaw!==this.lastYaw || attack!==this.lastAttack))) {
-      this.send('frontMove',{x,z,yaw,attack});
+    if(this.jump || this.sent==null || ((x || z || attack) && this.time-this.sent>.16) || (this.time-this.sent>.05 &&
+      (this.jumpSent || this.tap || x!==this.lastX || z!==this.lastZ || yaw!==this.lastYaw || attack!==this.lastAttack))) {
+      this.send('frontMove',{x,z,yaw,attack,jump:!!this.jump});
+      this.jumpSent=this.jump;
+      this.jump=false;
       this.sent=this.time;
       this.lastX=x;this.lastZ=z;this.lastYaw=yaw;this.lastAttack=attack;
       this.tap=false;
@@ -2945,14 +2970,15 @@ class Front {
     const sx=Math.sin(this.yaw),sz=Math.cos(this.yaw);
     const dist=aspect<1?6.7:5.6;
     const cx=p.x-sx*dist,cz=p.z-sz*dist;
-    let cy=p.y+1.68+dist*Math.tan(this.pitch);
+    const aimY=this.cameraY+1.68;
+    let cy=aimY+dist*Math.tan(this.pitch);
     for(let r=1;r<=dist+.5;r+=.5) {
       const y=this.cell(p.x-sx*r,p.z-sz*r).y;
-      cy=Math.max(cy,p.y+1.68+(y+.45-p.y-1.68)*dist/r);
+      cy=Math.max(cy,aimY+(y+.45-aimY)*dist/r);
     }
     const fov=aspect<1?1.19:1.05;
     M.persp(m.P,fov,aspect,.08,180);
-    M.look(m.V,cx,cy,cz,p.x,p.y+1.68,p.z);
+    M.look(m.V,cx,cy,cz,p.x,aimY,p.z);
     M.mul(m.VP,m.P,m.V);
     const f={VP:m.VP,V:m.V,fov,asp:aspect,shift:0,cx,cy,cz,sun:SUN,fog:E.fog,top:E.top,hor:E.hor,
       sunVis:SUN,lx:0,ly:-200,lz:0,lampC:[0,0,0]};
@@ -3015,7 +3041,7 @@ class Front {
     const g=cv.getContext('2d'),k=Math.min(w/10,h/9),sn=Math.sin(this.yaw),cs=Math.cos(this.yaw);
     const tilt=Math.sin(.37+this.pitch*.6),lift=Math.sqrt(1-tilt*tilt);
     const depth=(x,z)=>sn*(x-p.x)+cs*(z-p.z);
-    const project=(x,z,y)=>[w*.5+k*(sn*(z-p.z)-cs*(x-p.x)),h*.58-k*(tilt*depth(x,z)+lift*(y-p.y))];
+    const project=(x,z,y)=>[w*.5+k*(sn*(z-p.z)-cs*(x-p.x)),h*.58-k*(tilt*depth(x,z)+lift*(y-this.cameraY))];
     const objects=[];
     const rect=(x,y,a,b,c)=>{g.fillStyle=c;g.fillRect(x,y,a,b);};
     rect(0,0,w,h,'#137db0');
@@ -3093,7 +3119,8 @@ class Front {
         rect(0,-2.85,1.5,.86,bannerInfo(site.owner)[1]);rect(-.13,-3.12,.26,.26,'#ffcc42');
       } else {
         const st=styleOf(a.c),step=a.walk?.14*Math.sin(a.ph*2):0;
-        rect(-.58,-.14,1.16,.3,'#06202c56');
+        const shadow=Math.max(0,a.y-this.cell(a.x,a.z).y)*lift;
+        rect(-.58,shadow-.14,1.16,.3,'#06202c56');
         rect(-.27,-.65,.24,.66+step,st.pants);rect(.03,-.65,.24,.66-step,st.pants);
         rect(-.44,-1.25,.88,.57,st.skin);rect(-.32,-1.3,.64,.75,st.hex);
         rect(-.32,-.99,.64,.27,bannerInfo(a.team)[1]);
@@ -3117,12 +3144,18 @@ class Front {
       a.walk=Math.abs(a.tx-a.x)+Math.abs(a.tz-a.z)>.04;
       a.x+=(a.tx-a.x)*k;a.z+=(a.tz-a.z)*k;
       const cell=this.cell(a.x,a.z);
-      const height=cell.water && this.g.X?cell.y-.46:cell.y;
+      const swim=cell.water && !a.air;
+      const height=(a.ty??cell.y)-(swim && this.g.X ? .46 : 0);
       a.y+=(height-a.y)*k;
+      if(a===this.me) {
+        // Kadraj zıplamanın yalnız bir bölümünü izlesin. İnişte zemini koru.
+        const focus=a.y-clamp((a.y-cell.y)*.6,0,1.35);
+        this.cameraY=lerp(this.cameraY??focus,focus,k);
+      }
       if(a.walk)a.ph+=dt*6;
       const hit=this.time-a.stroke;
       a.slash=hit<.35?Math.sin(hit*9):0;
-      a.f=(cell.water?8:0)|(hit<.35?2:0);
+      a.f=(swim?8:0)|(hit<.35?2:0);
     }
     this.stream();
     if(now>=(this.nextHud||0)){

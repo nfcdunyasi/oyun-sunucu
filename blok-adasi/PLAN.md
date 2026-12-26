@@ -6,13 +6,22 @@
 
 **Durum — 1. aşama açık.** Başlangıç sürümü `0136ab3`. V2 tamamlandı. Geçmiş kayıtları koru. Her çalışmada ilk açık aşamadan devam et. Bu bölümde durumu ve sıradaki işi güncelle. Her aşamada oyuncunun gördüğü farkı, önceki ve yeni ölçümü, testleri ve kalan sınırları kaydet. Bir aşama birden çok çalışmaya yayılabilir.
 
+**1. aşama · zıplama, düşüş ve iniş uygulandı.**
+
+- `82201a3` ile aynı x=1533,5 rotalarında 50 ms aralıklarla ölçüldü. z=335,8'de zıplama komutu önceden yüksekliği değiştirmiyordu. Şimdi oyuncu 16'dan 18,24'e yükselip 16'ya iniyor. z=311,5'ten 400 ms güneye gidip 800 ms durunca iki blokluk basamakta yürüyüş yine z=311,8'de kalıyor. Zıplayınca önceki 311,8 yerine z=312,52'de üst yüzeye iniliyor.
+- Kılıcın üzerindeki ok veya J tek zıplama başlatıyor. Sunucu düşüşü ve inişi hesaplıyor, iki istemciye de yüksekliği ve havada olma durumunu iletiyor. Kamera hareketin bir kısmını izliyor. Kılıç menzili artık yükseklik farkını da hesaba katıyor.
+- Derin düşüşler serbest bırakılınca beş çukurda altı hücreden geri çıkılamıyordu. Bu hücrelerdeki basamaklar düzeltildi. `terrain.test.cjs` ters yönde rota taramasında Anadolu'ya dönüşü olan hücre sayısı 2.970.229'dan 2.970.235'e çıktı. Bu bir yükseklik taraması. Ayrıca 28 sancak arasında sunucuya gerçek yürüyüş girdileriyle toplam 41.004 blokluk gidiş dönüş testi geçti. 50 ve 150 ms adımlarda havada tekrar zıplama, ağaç ve duvar engeli sınandı. Yedi blok düşüş, kıyı, yeniden doğuş ve farklı yüksekliklerde kılıç menzili geçti.
+- `front.test.cjs` Chromium WebGL, Chromium 2B ve WebKit mobil emülasyonunda 844×390 ve 390×844 ekranlarda geçti. İki işletmenin oyuncuları birbirinin kalkış ve inişini gördü. Harita, çekişme, saldırı, yeniden doğuş, fetih ve madene dönüş geçti. WebKit ilk denemede oda girişinde zaman aşımına uğradı, boş sunucuda tekrarı geçti.
+- `conquest` (12 oyuncu, 600 ortak durum), `streaming`, `feedback`, `movement`, `texture`, `water` ve `lobby` geçti. Beş haritada standart ve genişletilmiş `mining` sonuçları öncekiyle birebir aynı. 1.040/1.040 bot puan aldı.
+- **Sıradaki iş** — Koşu ve yüzme hızlarını sunucuda uygula. Kıyıya çıkışı, çapraz hızı ve parça sınırından koşarak geçişi aynı girdilerle karşılaştır. Fiziksel telefon ve gerçek mobil ağ gecikmesi ölçülmedi.
+
 **1. aşama · arazi çarpışması uygulandı, hareket fiziği devam ediyor.**
 
 - `ce2d462` ile aynı iki başlangıçta x=1533,5 ve 10 × 50 ms kuzey girdisi kullanıldı. Ağaç rotasında z=261,5'ten 258,8'e ve dik kaya rotasında z=132,5'ten 129,8'e geçilebiliyordu. Şimdi gövde sırasıyla 260,2 ve 132,2'de duruyor. 150 ms adımlarda da sınırlar aynı. Çapraz basınca serbest yönde kayılıyor. Temas sırasında öndeki ağaç artık gizlenmiyor.
 - Sunucu ve tarayıcı aynı `frontierField` üreticisini kullanıyor. Sunucu yürüyüşü en fazla 0,2 blokluk alt adımlarla doğruluyor ve en fazla 4.096 sütunun yüksekliğini tutuyor. Yürüyerek tek basamak çıkılıp inilebiliyor. Şimdilik daha derin düşüşler de engelleniyor.
 - `node blok-adasi/terrain.test.cjs` tüm haritayı yalnız testte taradı. Anadolu ile aynı yürünebilir alanda 2.966.648 hücre bulundu. 28 sancağın tamamı için bağlantı, diğer 27 sancaktan Anadolu'ya ve geri toplam 41.004 blok boyunca gerçek sunucu hareketiyle doğrulandı. `streaming`, `conquest`, `feedback`, `movement`, `texture`, `water` ve `lobby` geçti.
 - `front.test.cjs` iki işletme, dikey ve yatay ekran, çekişme, kılıç, yeniden doğuş, ortak fetih ve madene dönüş için Chromium WebGL, Chromium 2B ve WebKit'te geçti. Ek Chromium 2B dokunma denemesinde (1534, 339) ağacında z=338,8'de duruldu, etrafından z=345,08'e geçildi. Beş haritada standart ve genişletilmiş `mining` çıktıları önceki sürümle aynı, 1.040/1.040 bot puan aldı.
-- **Sıradaki iş** — Sunucu denetimli zıplama, yerçekimi ve güvenli inişi ekle. Yüksekten inince çıkışı olmayan çukurlara hapsolmayı, kıyı geçişini ve yeniden doğuşu sına. Koşu ve yüzme fiziği de açık. Fiziksel telefonda performans ve gerçek ağ gecikmesi ölçülmedi.
+- **Önceki hedef** — Sunucu denetimli zıplama, yerçekimi ve güvenli inişi ekle. Yüksekten inince çıkışı olmayan çukurlara hapsolmayı, kıyı geçişini ve yeniden doğuşu sına. Koşu ve yüzme fiziği de açık. Fiziksel telefonda performans ve gerçek ağ gecikmesi ölçülmedi.
 
 **Başlangıç ölçümü — araziyle çarpışma.** `0136ab3` sürümünde iki farklı takımla yerel `createWorld` simülasyonunda ilk oyuncu Anadolu'da (1533,5 / 335,8) konumundan kuzeye yürüdü. Her 50 ms'de (0, −1) hareketi gönderildi. İstemcinin `FrontierTerrain.cell` verisiyle karşılaştırınca 14,15 sn'de (1533, 259) ağacının gövdesinden geçti. 37,75 sn'de x=1533 çizgisinde z=132'den 131'e geçerken zemin 14'ten 21'e yükseldi. Sunucu bu adımı kabul etti. İki hata ayrı başlangıç noktalarında otomatik teste alındı.
 

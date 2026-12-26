@@ -62,6 +62,23 @@ async function run() {
     await join(b,blue);
     await a.waitForFunction(()=>window.__BA._dbg().G.front.people.size===2);
     console.log('PASS separate rooms, two businesses in one world');
+    for(const [p,q] of [[a,b],[b,a]]) {
+      const button=p.locator('[data-wf=jump]');
+      const r=await button.boundingBox(),attack=await p.locator('[data-wf=attack]').boundingBox();
+      assert(r.width>=48 && r.y>=0 && r.y+r.height<attack.y);
+      const id=await p.evaluate(()=>window.__BA._dbg().G.front.me.id);
+      const lifted=id=>{
+        const player=window.__BA._dbg().G.front.people.get(id);
+        return player?.air && player.ty>16.5;
+      };
+      await Promise.all([p.waitForFunction(lifted,id,{polling:30,timeout:10000}),
+        q.waitForFunction(lifted,id,{polling:30,timeout:10000}),button.tap()]);
+      await Promise.all([p,q].map(page=>page.waitForFunction(id=>{
+        const player=window.__BA._dbg().G.front.people.get(id);
+        return !player.air && player.ty===16 && Math.abs(player.y-16)<.1;
+      },id)));
+    }
+    console.log('PASS portrait and landscape jumps, both players see liftoff and landing');
     await b.tap('[data-wf=map]');
     const map=b.locator('.wf-chart canvas');
     const rect=await map.boundingBox();

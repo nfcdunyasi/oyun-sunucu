@@ -34,19 +34,16 @@ function groundAt(regions) {
 }
 
 const body=.2;
-function advanceAxis(ground,along,across,delta,isX) {
+function advanceAxis(ground,along,across,delta,isX,ceiling) {
   if(!delta)return along;
   const next=Math.min((isX?width:depth)-body,Math.max(body,along+delta));
   const sign=Math.sign(delta),edge=Math.floor(next+sign*(body-1e-8));
   const current=Math.floor(along),middle=Math.floor(across);
   if(edge===current)return next;
-  const y=isX?ground(current,middle):ground(middle,current);
   const last=Math.floor(across+body-1e-8);
   for(let i=Math.floor(across-body+1e-8);i<=last;i++) {
     const h=isX?ground(edge,i):ground(i,edge);
-    // Yürüyüşte en fazla tek basamak. Daha derin bir boşluğa
-    // istemeden düşme. Yandaki boşluk kıyı boyunca ilerlemeyi kesmez.
-    if(h>y+1 || (i===middle && h<y-1)) {
+    if(h>ceiling) {
       const limit=sign>0?edge-body:edge+1+body;
       return sign>0?Math.max(along,limit):Math.min(along,limit);
     }
@@ -54,12 +51,35 @@ function advanceAxis(ground,along,across,delta,isX) {
   return next;
 }
 
-function walk(ground,a,dx,dz) {
-  // Geciken sunucu adımında da köşeleri atlama. Serbest eksende kay.
-  const steps=Math.ceil(Math.max(Math.abs(dx),Math.abs(dz))/body);
-  for(let i=0;i<steps;i++) {
-    a.x=advanceAxis(ground,a.x,a.z,dx/steps,true);
-    a.z=advanceAxis(ground,a.z,a.x,dz/steps,false);
+const gravity=26, jumpSpeed=10.8;
+function move(ground,a,ms) {
+  // Tek zaman adımında iki blok birden tırmanma. Havadayken yalnız
+  // ayak hizasının altındaki yüzeylere geçilebilir.
+  const floor=()=>ground(Math.floor(a.x),Math.floor(a.z));
+  if(!a.air)a.y=floor();
+  if(a.jump && !a.air) {
+    a.air=true;
+    a.vy=jumpSpeed;
+  }
+  a.jump=false;
+  if(!ms || (!a.air && !a.dx && !a.dz))return;
+  const count=Math.ceil(ms*60/1000),dt=ms/1000/count;
+  const stride=(a.bot?2.35:5.4)*dt;
+  for(let i=0;i<count;i++) {
+    if(a.air) {
+      a.y+=a.vy*dt-.5*gravity*dt*dt;
+      a.vy-=gravity*dt;
+    }
+    const ceiling=a.air?a.y:a.y+1;
+    a.x=advanceAxis(ground,a.x,a.z,a.dx*stride,true,ceiling);
+    a.z=advanceAxis(ground,a.z,a.x,a.dz*stride,false,ceiling);
+    const y=floor();
+    if(!a.air && a.y-y>1)a.air=true;
+    if(!a.air || a.y<=y) {
+      a.y=y;
+      a.vy=0;
+      a.air=false;
+    }
   }
 }
 
@@ -86,7 +106,9 @@ function createWorld(clock=Date.now) {
     }
     Object.assign(a,{x:home.x+Math.sin(angle)*4.3,z:home.z+Math.cos(angle)*4.3,
       yaw:angle+Math.PI,hp:100,dx:0,dz:0,attack:false,back:0,hit:0,
+      vy:0,air:false,jump:false,jumpHeld:false,
       born:now,swing:0,protectedUntil:now+(a.bot?0:1400),inputAt:now});
+    a.y=ground(Math.floor(a.x),Math.floor(a.z));
   }
   function add(team,avatar,notify,home=null) {
     const a={team,id:++serial,avatar,notify,home,bot:!!home,kills:0};
@@ -121,6 +143,8 @@ function createWorld(clock=Date.now) {
     a.dz=p.z/norm;
     a.yaw=p.yaw%(Math.PI*2);
     a.attack=p.attack===true;
+    if(p.jump===true && !a.jumpHeld && !a.air)a.jump=true;
+    a.jumpHeld=p.jump===true;
     a.inputAt=clock();
   }
   function swing(a,now) {
@@ -130,7 +154,7 @@ function createWorld(clock=Date.now) {
     let target=null,range=a.bot?2.2:2.85;
     for(const b of actors) {
       if(b.team===a.team || b.back || now<b.protectedUntil)continue;
-      const d=distance(a,b);
+      const d=Math.hypot(b.x-a.x,b.z-a.z,b.y-a.y);
       const dot=(b.x-a.x)*Math.sin(a.yaw)+(b.z-a.z)*Math.cos(a.yaw);
       if(d<=range && (d<.8 || dot>=d*.28)){range=d;target=b;}
     }
@@ -178,8 +202,7 @@ function createWorld(clock=Date.now) {
         a.dx=d>1.5 && enemy?Math.sin(a.yaw):0;
         a.dz=d>1.5 && enemy?Math.cos(a.yaw):0;
       } else if(now-a.inputAt>420) { a.dx=a.dz=0; a.attack=false; }
-      const speed=(a.bot?2.35:5.4)*dt/1000;
-      walk(ground,a,a.dx*speed,a.dz*speed);
+      move(ground,a,dt);
       if(!a.bot && a.hp<100 && now-a.hit>4500)a.hp=Math.min(100,a.hp+dt*.009);
     }
     for(const a of actors)if(!a.back)swing(a,now);
@@ -194,7 +217,7 @@ function createWorld(clock=Date.now) {
     return {ticket:me.id,width,depth,radius,kills:me.kills,
       sites:regions.map(r=>[r.name,r.x,r.z,r.owner,r.claim,Math.round(r.progress*100/captureMs),+!!r.contested]),
       units:Array.from(actors,a=>[a.id,a.team,a.avatar,round(a.x),round(a.z),round(a.yaw),Math.ceil(a.hp),
-        Math.max(0,a.back-now),a.swing,a.hit,Number(a.bot)])};
+        Math.max(0,a.back-now),a.swing,a.hit,Number(a.bot),round(a.y),Number(a.air)])};
   }
   return {join,leave,input,view,tick};
 }

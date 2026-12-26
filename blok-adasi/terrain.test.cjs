@@ -45,6 +45,66 @@ function obstacles() {
   console.log('PASS trunk, cliff, delayed ticks, diagonal slide, corner and detour');
 }
 
+function gravity() {
+  function start(z) {
+    Object.assign(player,{x:1533.5,z,air:false,vy:0,jump:false,jumpHeld:false});
+    walk(0,0,1);
+  }
+  function step(z,jump,dt=50) {
+    world.input(player,{ticket:player.id,x:0,z,yaw:0,jump,y:999,vy:999});
+    now+=dt;
+    world.tick();
+  }
+  for(const dt of [50,150]) {
+    start(335.8);
+    let peak=0,landed=0;
+    for(let t=dt;t<=1800;t+=dt) {
+      step(0,t!==dt*2,dt); // Havada bırak ve tekrar bas, sonra basılı tut.
+      peak=Math.max(peak,player.y);
+      if(!player.air && !landed)landed=t;
+      if(landed)assert.equal(player.y,16);
+    }
+    assert(peak>18.2 && peak<18.25 && landed>=830 && landed<=900);
+    start(132.5);
+    for(let i=0;i<20;i++)step(-1,i===0,dt);
+    assert.equal(player.z,132.2);
+    start(261.5);
+    for(let i=0;i<20;i++)step(-1,i===0,dt);
+    assert.equal(player.z,260.2);
+  }
+  // Aynı yatay mesafede uçurumun üzerinden vurma, düz zeminde vur.
+  for(const z of [132.5,335.5]) {
+    start(z);
+    Object.assign(other,{x:player.x,z:z-1});
+    world.input(player,{ticket:player.id,x:0,z:0,yaw:Math.PI,attack:true});
+    now+=50;
+    world.tick();
+    assert.equal(player.swing,now);
+    assert.equal(other.hp,z===132.5?100:66);
+    walk(0,0,11);
+  }
+  start(311.5);
+  walk(0,1,8);
+  assert.equal(player.z,311.8);
+  for(let i=0;i<24;i++)step(i<8?1:0,i===0);
+  assert(player.z>=312 && player.y===16 && !player.air);
+  start(131.5);
+  walk(0,1,3);
+  assert(player.air && player.y>20 && player.y<21);
+  walk(0,0,18);
+  assert(!player.air && player.y===14 && player.vy===0);
+  start(312.5);
+  walk(0,-1,12);
+  walk(0,0,14);
+  assert(field.sample(1533,Math.floor(player.z)).water && player.y===12.85);
+  step(0,true);
+  assert(player.air);
+  player.back=now+100;
+  walk(0,0,2);
+  assert(!player.air && !player.jump && player.y===16 && player.vy===0);
+  console.log('PASS single jump, held input, trunk, 2-block climb, 7-block descent, shore and respawn');
+}
+
 function reach() {
   // Dört yönde, iki taraflı yürünebilen tek blokluk basamaklardan bir yol bul.
   const heights=new Uint8Array(width*depth);
@@ -52,21 +112,32 @@ function reach() {
     const c=field.sample(x,z);
     if(!c.tree)heights[z*width+x]=Math.floor(c.y);
   }
-  const parent=new Int32Array(heights.length).fill(-1);
+  const parent=new Int32Array(heights.length);
   const queue=new Uint32Array(heights.length);
   const key=(x,z)=>Math.floor(z)*width+Math.floor(x);
   const [,x,z]=sites[0],home=key(x,z);
-  parent[home]=queue[0]=home;
-  let end=1;
-  for(let i=0;i<end;i++) {
-    const a=queue[i],col=a%width;
-    for(const b of [a+width,a-width,col?a-1:-1,col===width-1?-1:a+1]) {
-      if(heights[b] && parent[b]===-1 && Math.abs(heights[b]-heights[a])<=1) {
-        parent[b]=a;
-        queue[end++]=b;
+  function search(reverse) {
+    parent.fill(-1);
+    parent[home]=queue[0]=home;
+    let end=1;
+    for(let i=0;i<end;i++) {
+      const a=queue[i],col=a%width;
+      for(const b of [a+width,a-width,col?a-1:-1,col===width-1?-1:a+1]) {
+        const delta=heights[a]-heights[b];
+        if(heights[b] && parent[b]===-1 && (reverse?delta<=2:Math.abs(delta)<=1)) {
+          parent[b]=a;
+          queue[end++]=b;
+        }
       }
     }
+    return end;
   }
+  // Anadolu'dan tersine tara. Bir hücreye düşülebilmesi, oradan
+  // geri çıkılabildiği anlamına gelmez. En çok iki blok yukarı zıpla.
+  const exits=search(true);
+  assert.equal(exits,heights.reduce((n,h)=>n+Number(h>0),0));
+  console.log('PASS return routes to Anadolu from',exits,'non-tree cells');
+  const end=search(false);
   assert.equal(sites.length,28);
   let travelled=0;
   for(const [name,sx,sz] of sites.slice(1)) {
@@ -90,4 +161,4 @@ function reach() {
   }
   console.log('PASS',sites.length,'flags,',end,'connected cells,',travelled,'server steps of one block');
 }
-try {obstacles();reach();} finally {world.leave(player);world.leave(other);}
+try {obstacles();gravity();reach();} finally {world.leave(player);world.leave(other);}
