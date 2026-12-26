@@ -2,6 +2,29 @@
 
 ## V3 · Lobi ve Dünya Fethi
 
+### Dünya Fethi · 12 aşamalı geliştirme planı
+
+**Durum — 1. aşama açık.** Başlangıç sürümü `0136ab3`. V2 tamamlandı. Geçmiş kayıtları koru. Her çalışmada ilk açık aşamadan devam et. Bu bölümde durumu ve sıradaki işi güncelle. Her aşamada oyuncunun gördüğü farkı, önceki ve yeni ölçümü, testleri ve kalan sınırları kaydet. Bir aşama birden çok çalışmaya yayılabilir.
+
+**İlk iş — araziyle çarpışma.** `0136ab3` sürümünde iki farklı takımla yerel `createWorld` simülasyonunda ilk oyuncu Anadolu'da (1533,5 / 335,8) konumundan kuzeye yürüdü. Her 50 ms'de (0, −1) hareketi gönderildi. İstemcinin `FrontierTerrain.cell` verisiyle karşılaştırınca 14,15 sn'de (1533, 259) ağacının gövdesinden geçti. 37,75 sn'de x=1533 çizgisinde z=132'den 131'e geçerken zemin 14'ten 21'e yükseldi. Sunucu bu adımı kabul etti. Önce bu iki durumu ayrı başlangıç noktalarıyla otomatik teste al. Böylece ağaçta durmak ikinci hatayı gizlemez. Sunucu ve istemci aynı arazi örneklerini kullanmalı. Sunucuda tüm dünyayı oluşturmadan hareketi doğrula.
+
+| Aşama | Oyunda yapılacak iş | Tamamlanma ölçütü |
+| --- | --- | --- |
+| 1 | Karakter fiziği, yürüme, koşma, basamak, zıplama, düşüş ve yüzme | Gövdeler ve dik duvarlar geçilemez. Çapraz hareket, kıyı, parça sınırı ve yeniden doğuşta takılma olmaz. 28 sancağa yaklaşma ve çıkış rotaları doğrulanır. |
+| 2 | Mobil kamera ve kontroller | Dikey ve yatay ekranda yürürken kamera çevrilir, zıplanır ve saldırılır. Kamera duvara girmez. Dokunma iptali, ekran dönüşü ve arka plandan dönüş hareketi kilitlemez. |
+| 3 | Dünya coğrafyası, dağlar, nehirler, kıyılar ve ormanlar | Gerçek kıta siluetleri korunur. Seçilen kara ve su rotalarında iki istemci aynı araziyi görür. Uzun yürüyüş ve geri dönüşte boşluk veya sürekli bellek artışı olmaz. |
+| 4 | Kaleler, köyler, surlar ve işletme merkezleri | Yapılar yön bulmaya yardım eder. Bayrak çevrelerinde birden fazla geçiş vardır. Doğuş ve kamera engellenmez. |
+| 5 | Kılıç, savunma, isabet hissi ve yeniden doğuş | Sunucu menzil, görüş hattı, saldırı aralığı ve hasarı doğrular. Duvar arkasından ve takım arkadaşına hasar verilmez. İki ekranda sonuç aynıdır. |
+| 6 | Silah, zırh ve karakter gelişimi | Ekipman etkisi anlaşılır. Aynı girdilerle tekrar edilen düellolarda hasar, süre ve yeni oyuncunun karşılık verme şansı ölçülür. |
+| 7 | İşletme adına fetih, savunma ve geri alma | Harita ve sancaklar tüm odalarda tutarlı kalır. Çekişme, kopma, takım dengesizliği ve yeni oyuncunun ilk hedefe ulaşması sınanır. |
+| 8 | Kalıcı toprak sahipliği | Yalıtılmış test verisinde yeniden başlatma, eşzamanlı fetih, bozuk kayıt ve kurtarma sınanır. Kişisel veri saklanmaz. Bağlantı kaynağını doğrulanmış NFC kimliği sayma. |
+| 9 | Özgün Türkçe anlatım, savaş ve çevre sesleri | Sesler önemli uyarıları bastırmaz. Tekrarlama, sessize alma, altyazı ve mobil sesin geri gelmesi sınanır. |
+| 10 | Özgün dokular, ışık, gölgeler, su ve atmosfer | Aynı kameralarla önce ve sonra görüntüleri karşılaştırılır. Bayrak, rakip ve geçişler düşük kalitede de seçilir. Azaltılmış hareket korunur. |
+| 11 | Mobil performans ve çok oyunculu dayanıklılık | 12 oyuncu, gecikme, kopma, dönüş ve uzun yol testlerinde konum, can ve sahiplik tutarlı kalır. Kare süreleri ve bellek ölçülür. Orta ve üst cihazlarda 60, düşük cihazlarda kararlı 30 FPS hedeflenir. |
+| 12 | Baştan sona kalite kontrolü | Aynı rota ve cihaz profilinde `0136ab3` ile karşılaştır. İki işletmeyle girişten fethe, savunmaya, çıkışa ve dönüşe kadar oyna. Maden Avı'nın beş haritasını tekrar doğrula. Kalan önemli hataları düzeltip yeniden sına. |
+
+**Doğrulama ve bitiş.** Başlangıçta `node blok-adasi/streaming.test.cjs` geçti. 480 blokluk rotada en çok 112 parça hazır tutuldu. Bu test fiziksel cihaz performansını ölçmez. Değişen alanlara göre `streaming`, `conquest`, `front`, `mobile`, `performance` ve ilgili diğer testleri çalıştır. Ortak dünya testlerinin her birini boş bir yerel sunucuda başlat. Mobil Chromium ve WebKit sonuçlarını gerçek cihaz ölçümlerinden ayır. İlgili testler geçmeden aşama kapatma. Tüm aşamalar doğrulanıp tekrarlanabilir önemli hata kalmayınca sonuçları ve doğrulanamayanları bildir, mevcut görevi duraklat. Canlıya yayınlama.
+
 ### Dünya Fethi · yürüdükçe yüklenen geniş harita
 
 - `cf5d134` sürümünde girişte 216 × 96 hücrenin tamamı hazırlanıyordu. Natural Earth kıyılarını aynı izdüşümde 2.592 × 1.152 blok için yeniden örnekledik. Alan 144 katına çıktı. 28 sancağın coğrafi konumları, yürüme hızı, kılıç menzili ve 3 saniyelik fetih kuralı korundu.
