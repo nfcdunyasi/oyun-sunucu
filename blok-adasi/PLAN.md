@@ -2,6 +2,18 @@
 
 ## V3 · Lobi ve Dünya Fethi
 
+### Dünya Fethi · yürüdükçe yüklenen geniş harita
+
+- `cf5d134` sürümünde girişte 216 × 96 hücrenin tamamı hazırlanıyordu. Natural Earth kıyılarını aynı izdüşümde 2.592 × 1.152 blok için yeniden örnekledik. Alan 144 katına çıktı. 28 sancağın coğrafi konumları, yürüme hızı, kılıç menzili ve 3 saniyelik fetih kuralı korundu.
+- Tarayıcı 14.398 kıyı ucundan oluşan dizini alıyor. Yükseklikleri ve bitkileri 12 × 12 blokluk parçalar halinde yakından uzağa üretiyor. Komşular aynı sınır örneklerini kullanıyor. Merkez dışındaki işler kare başına en fazla dört parçayla sınırlı, parçalar arasında 2,5 ms bütçesi kontrol ediliyor. Uzaklaşınca arazi ve grafik tamponları bırakılıyor. Kaliteye göre görüş mesafesi, çözünürlük ve gölgeler ayarlanıyor.
+- Maden Avı'nın blok dokuları, çimen ve çiçekleri, farklı iklimlerde ağaç ve kaktüsler, kıyı derinliği, su, bulut ve güneş gölgeleri kullanılıyor. WebGL yoksa aynı dokular eğik izdüşümle çiziliyor. Küçük harita yakındaki 54 × 24 bloğu izliyor. Dokununca dünya haritası ve hedef seçimi açılıyor.
+- Chromium WebGL, 844 × 390, Anadolu başlangıcı, kalite 3. Önce 20.736 hücre hazırlanıyordu. Yeni sürümde kuyruk boşalınca 97 parça hazırdı (13.968 iç hücre ve sınır örnekleri), kamera 41 parçayı çizdi. Bu ölçü bellek veya FPS karşılaştırması değildir.
+- `node blok-adasi/streaming.test.cjs` 28 açık doğuş alanını, sınırları, komşu yüzleri, kalite değişiminde sıra iptalini ve geri dönüşte aynı geometriyi doğruladı. 480 blokluk rotada ilk karede 4, en fazla 112 parça vardı. Sahte GPU testinde çıkışta 1.407 tamponun tamamı bırakıldı.
+- Mobil Chromium'da dokunmatik çubukla WebGL'de 86,2 blok yürüyünce 70 parça kaldı. Çizim kalitesi yazılımsal GPU'da 3'ten 1'e indi. WebGL kapalıyken 82,8 blok sonunda 48 parça kaldı. İki durumda da başlangıç parçası bırakıldı ve kuyruk boşaldı. Nil yolunda bacakların su üstünde göründüğü saptandı. Saydam su artık karakterden sonra çiziliyor. Su içindeki sabit konumda yüzme durumu ve görüntü kontrol edildi.
+- `front.test.cjs` iki ayrı mobil oturumla Chromium WebGL, Chromium 2B ve WebKit'te geçti. WebKit'te eşzamanlı oda girişlerinden biri zaman aşımına uğrayınca testte giriş düğmesinin animasyonu durduruldu ve oda hazırlığı sıraya alındı. İki oturum ortak dünyada eşzamanlı oynuyor. Avustralya hedefi, joystick, çekişmeli sancak, kılıç, yeniden doğuş ve Maden Avı'na dönüş doğrulandı. `conquest.test.cjs` 12 oyuncuyla 600 eşleşen dünya görünümü ve 109 yenilgi kaydetti. Lobi, mobil, ses, ışık, performans, hareket, geri bildirim, doku, su ve oda testleri de geçti.
+- Beş haritada `mining.test.cjs` standart ve `WIDE_STARTS=1 EXTRA_SEEDS=1` çıktıları önceki sürümle aynı. 1.040/1.040 bot puan kazandı. Standart 80'er botun harita toplamları 3.152 / 3.342 / 2.769 / 3.010 / 2.561.
+- **Sınırlar ve sıradaki iş** — Dünya sonlu. Yükseklik ve bitkiler görsel, sunucu hareketi iki yatay eksende yönetiyor. Sahiplik sunucu belleğinde. Fiziksel telefonda FPS, pil ve bellek ölçülmedi. Sırada düşük ve orta sınıf telefonlarda kıyı, orman ve uzun yürüyüşte kare süreleri ile bellek takibi var. Canlıya yayınlanmadı.
+
 ### Ortak 3B dünya · ilk oynanabilir sürüm
 
 - `19509f5` sürümünde yalnızca yerel bir tatbikat vardı. Artık **Dünya Fethi → Savaşa gir** aynı sunucudaki farklı odaları birbirine bağlar. Tatbikat ayrı kalır. Lobideki Türkçe anlatım yedi hamle kuralını söylemeden önce biter.

@@ -87,8 +87,10 @@ function singleTeam() {
   assert.equal(player.team,'chicken-rice-crush');
   const sites=view().sites;
   assert.equal(sites.length,28);
+  const {width,depth}=view();
+  assert.deepEqual([width,depth],[2592,1152]);
   for(const [name,x,z] of sites) {
-    assert(x>4 && x<212 && z>4 && z<92,name);
+    assert(x>4 && x<width-4 && z>4 && z<depth-4,name);
     for(const [other,ox,oz] of sites)if(other!==name)
       assert(Math.hypot(ox-x,oz-z)>view().radius*2,name+' '+other);
   }

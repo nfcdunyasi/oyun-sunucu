@@ -17,7 +17,12 @@ async function run() {
     p.on('console',m=>{if(/\[blok\]|GL_INVALID|GL_ERROR/.test(m.text()))errors.push(m.text());});
     await p.goto(url+source,{waitUntil:'domcontentloaded'});
     await p.fill('#nick','Deniz');
-    await p.locator('[data-act="create"]').click({force:true});
+    // Sürekli ölçeklenen giriş düğmesinde Playwright kararlı konum bekliyor.
+    // Sadece test sayfasında bu düğmenin animasyonunu durdur.
+    const create=p.locator('[data-act="create"]');
+    await p.locator('#nick').blur();
+    await create.evaluate(el=>el.getAnimations().forEach(animation=>animation.pause()));
+    await create.tap();
     await p.getByRole('button',{name:/Blok Adası/}).tap();
     await p.waitForFunction(()=>window.__BA?._dbg().G?.view?.loaded);
     await p.tap('[data-hub=fort]');
@@ -49,7 +54,10 @@ async function run() {
   }
   try {
     const red='fried-chiko',blue='chicken-rice-crush';
-    const [a,b]=await Promise.all([lobby(red,844,390),lobby(blue,390,844)]);
+    // WebKit'te iki form aynı anda odaklanınca ikinci giriş kaybolabiliyor.
+    // Ortak dünyaya katılmadan önce iki ayrı odayı sırayla hazırla.
+    const a=await lobby(red,844,390);
+    const b=await lobby(blue,390,844);
     await join(a,red);
     await join(b,blue);
     await a.waitForFunction(()=>window.__BA._dbg().G.front.people.size===2);

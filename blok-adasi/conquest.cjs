@@ -2,6 +2,7 @@
 
 // Bir sunucu sürecindeki bütün Blok Adası odaları aynı cepheyi paylaşır.
 // Eşit aralıklı silindirik izdüşüm. 180°B–180°D, 85°K–75°G.
+const width=2592,depth=1152;
 const sites=[
   ['Anadolu',33,39],['Avrupa',8,49],['Kuzey',20,65],['İberya',-5,39],
   ['Atlas',-6,26],['Nil',30,24],['Kongo',21,-3],['Güney Afrika',25,-27],
@@ -19,7 +20,7 @@ const DEMO=['fried-chiko','chicken-rice-crush'];
 
 function createWorld(clock=Date.now) {
   const regions=sites.map(([name,lon,lat])=>({
-    name,x:Math.floor((lon+180)*.6)+.5,z:Math.floor((85-lat)*.6)+.5,
+    name,x:Math.floor((lon+180)*width/360)+.5,z:Math.floor((85-lat)*depth/160)+.5,
     owner:'',claim:'',progress:0
   }));
   const actors=new Set();
@@ -132,8 +133,8 @@ function createWorld(clock=Date.now) {
         a.dz=d>1.5 && enemy?Math.cos(a.yaw):0;
       } else if(now-a.inputAt>420) { a.dx=a.dz=0; a.attack=false; }
       const speed=(a.bot?2.35:5.4)*dt/1000;
-      a.x=Math.min(215.8,Math.max(.2,a.x+a.dx*speed));
-      a.z=Math.min(95.8,Math.max(.2,a.z+a.dz*speed));
+      a.x=Math.min(width-.2,Math.max(.2,a.x+a.dx*speed));
+      a.z=Math.min(depth-.2,Math.max(.2,a.z+a.dz*speed));
       if(!a.bot && a.hp<100 && now-a.hit>4500)a.hp=Math.min(100,a.hp+dt*.009);
     }
     for(const a of actors)if(!a.back)swing(a,now);
@@ -145,7 +146,7 @@ function createWorld(clock=Date.now) {
   }
   function view(me) {
     const now=clock();
-    return {ticket:me.id,radius,kills:me.kills,
+    return {ticket:me.id,width,depth,radius,kills:me.kills,
       sites:regions.map(r=>[r.name,r.x,r.z,r.owner,r.claim,Math.round(r.progress*100/captureMs),+!!r.contested]),
       units:Array.from(actors,a=>[a.id,a.team,a.avatar,round(a.x),round(a.z),round(a.yaw),Math.ceil(a.hp),
         Math.max(0,a.back-now),a.swing,a.hit,Number(a.bot)])};
