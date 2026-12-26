@@ -1,5 +1,16 @@
 # Blok Adası geliştirme planı
 
+## V3 · Lobi ve Dünya Fethi
+
+İlk oynanabilir prototip hazır. V2'nin 13 aşaması tamamlandı. Bu çalışma yeni lobi ve yerel tatbikat içindir. Canlıya yayınlanmadı.
+
+- **Lobi** — Maden Avı varsayılan. Harita, süre ve tek dokunuşla Oyna akışı korundu. Yeni blok maketleri parmakla döner. Azaltılmış harekette giriş kamerası sabittir. Lobinin arkasındaki oyun ilk yükleme karesini hazırlayıp onaylar, üstü kapalı kaldığı sürece yeniden çizilmez.
+- **Anlatım** — Sound ile tek özgün yapay anlatıcıdan iki Türkçe kayıt üretildi. Düzenlenmiş mono MP3'ler istemci içinde, ayrı API çağrısı yok. Anlatım düğmesi seçili oyunu seslendirir, müziği geçici olarak kısar. Sesler kapalıyken veya kayıt çözülemediğinde altyazı kalır. Ekran değiştiğinde kayıt durur.
+- **Dünya Fethi** — 19 bölgeli yerel tatbikatta oyuncu ve bot komşu boş bölgelere ilerler. Maden 2, ova ve kale 1 puan. Yedi hamle sonunda veya bir taraf kuşatıldığında puanlar karşılaştırılır. Temasız önizlemede Fried Chiko ve Chicken Rice Crush değiştirilebilir. Mevcut oda teması varsa takım adını o belirler. Bu yalnızca tatbikat etiketidir. Gerçek işletme üyeliği doğrulanmaz, sunucuya fetih veya puan yazılmaz.
+- **Karşılaştırma** — `b79d87a` ile aynı girdilerde `mining.test.cjs` standart ve `WIDE_STARTS=1 EXTRA_SEEDS=1` çıktıları birebir aynı. Beş haritada iki koşuda toplam 6.000 başlangıç, ortak ilk hedef 0. Tekrarlanan örnekleri ayırınca 1.040/1.040 bot puan aldı. Harita sırasıyla standart 80'er botun puanları 3.152 / 3.342 / 2.769 / 3.010 / 2.561, ilk puan medyanları 10,08 / 11,34 / 10,50 / 11,20 / 13,30 sn. Chromium CPU, 844 × 390, girişten sonra yaklaşık 3 sn hareketsiz menüde `drawCPU` çağrısı 33 → 0. Yeni maket de tekrar çizilmedi.
+- **Test** — `lobby.test.cjs` Chromium WebGL, CPU ve WebKit ile geçti. 320 × 568 ile 844 × 390 arasında beş görünüm, 480 × 270 dahil. Dönüş, azaltılmış hareket, MP3 çözme, sessiz altyazı, takım seçimi ve örnek temanın kilitlenmesi, zafer, beraberlik, yenilgi, tekrar ve aynı odaya dönüş sınandı. Mobil, ses, ışık, performans, hareket, geri bildirim, doku, su ve oda testleri geçti. Oda stres testinde 5 haritada 12 istemci, toplam 15 yeniden katılım doğrulandı.
+- **Sınırlar ve sıradaki iş** — Fiziksel telefon, NFC işletme bağlantıları, gerçek rakipler ve kalıcı bölgeler doğrulanmadı. Önce sunucunun doğruladığı işletme kimliğini aynı cihazdaki oda değişimleri ve yeniden bağlanmada sınamak, sonra çok oyunculu fetihte eşzamanlı hamleleri ve bölge sahipliğini sunucuda çözmek gerekiyor. Ses kayıtlarının istemci boyutuna etkisi ayrıca izlenmeli.
+
 ## V2 geliştirme planı
 
 V2 öncesindeki son sürüm `4d98ea1`. V1 kayıtları aşağıda geçmiş testler için korunuyor. V2 tamamlandı. Bundan sonra yalnızca regresyonları ve doğrulanmış eksikleri incele. Aynı koşullarda önceki sürümle karşılaştır, mobil performansı kontrol et, sonuçları ve doğrulanamayanları buraya ekle. Yayınlama yapma.
