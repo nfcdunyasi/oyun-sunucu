@@ -44,6 +44,11 @@ function clearStrike(ground,a,b) {
     const tz=dz?(z+(sz>0?1:0)-a.z)/dz:Infinity;
     const end=Math.min(tx,tz,1);
     if(ground(x,z).y>a.y+1.2+dy*(dy<0?end:t))return false;
+    // Tam köşeden geçen kılıç, iki yan sütunu birden atlamasın.
+    if(end<1 && Math.abs(tx-tz)<1e-9) {
+      const height=a.y+1.2+dy*end;
+      if(ground(x+sx,z).y>height || ground(x,z+sz).y>height)return false;
+    }
     if(tx<=tz)x+=sx;
     if(tz<=tx)z+=sz;
     t=end;
@@ -136,6 +141,7 @@ function createWorld(clock=Date.now) {
     Object.assign(a,{x:home.x+Math.sin(angle)*4.3,z:home.z+Math.cos(angle)*4.3,
       yaw:angle+Math.PI,hp:100,dx:0,dz:0,attack:false,back:0,hit:0,
       vy:0,air:false,jump:false,jumpHeld:false,run:false,pace:PACE.walk,
+      guardHeld:false,guard:false,impact:null,
       born:now,swing:0,protectedUntil:now+(a.bot?0:1400),inputAt:now});
     a.y=ground(Math.floor(a.x),Math.floor(a.z)).y;
   }
@@ -171,27 +177,39 @@ function createWorld(clock=Date.now) {
     a.dx=p.x/norm;
     a.dz=p.z/norm;
     a.yaw=p.yaw%(Math.PI*2);
-    a.attack=p.attack===true;
-    a.run=p.run===true;
+    a.guardHeld=p.guard===true;
+    a.attack=!a.guardHeld && p.attack===true;
+    a.run=!a.guardHeld && p.run===true;
     if(p.jump===true && !a.jumpHeld && !a.air)a.jump=true;
     a.jumpHeld=p.jump===true;
     a.inputAt=clock();
   }
   function swing(a,now) {
-    if(!a.attack || now-a.swing<(a.bot?1150:520))return;
+    if(!a.attack || (a.swing && now-a.swing<(a.bot?1150:520)))return;
     a.swing=now;
+    a.impact=null;
     a.protectedUntil=0;
     let target=null,range=a.bot?2.2:2.85;
     for(const b of actors) {
       if(b.team===a.team || b.back || now<b.protectedUntil)continue;
       const d=Math.hypot(b.x-a.x,b.z-a.z,b.y-a.y);
       const dot=(b.x-a.x)*Math.sin(a.yaw)+(b.z-a.z)*Math.cos(a.yaw);
-      if(d<=range && (d<.8 || dot>=d*.28) && clearStrike(ground,a,b)){range=d;target=b;}
+      // Ondalık koordinat farkında tam menzildeki darbe kaybolmasın.
+      if(d<=range+1e-9 && dot>=d*.28 && clearStrike(ground,a,b)){range=d;target=b;}
     }
     if(!target)return;
-    target.hp=Math.max(0,target.hp-(a.bot?15:34));
+    // Kalkan yalnız öndeki 120 dereceyi kapatır. Hasarı iki tarayıcıya
+    // aynı vuruşla birlikte, can göstergesindeki gerçek düşüş olarak gönder.
+    const dx=a.x-target.x,dz=a.z-target.z;
+    const facing=dx*Math.sin(target.yaw)+dz*Math.cos(target.yaw);
+    const blocked=target.guard && facing>0 && facing+1e-9>=Math.hypot(dx,dz)*.5;
+    const before=Math.ceil(target.hp);
+    const damage=a.bot?(blocked?5:15):(blocked?10:34);
+    target.hp=Math.max(0,target.hp-damage);
+    a.impact=[target.id,before-Math.ceil(target.hp),+blocked];
     target.hit=now;
     if(!target.hp) {
+      target.guard=false;
       a.kills++;
       target.back=now+(target.bot?14000:3400);
     }
@@ -231,7 +249,9 @@ function createWorld(clock=Date.now) {
         if(enemy)a.yaw=Math.atan2(enemy.x-a.x,enemy.z-a.z);
         a.dx=d>1.5 && enemy?Math.sin(a.yaw):0;
         a.dz=d>1.5 && enemy?Math.cos(a.yaw):0;
-      } else if(now-a.inputAt>420) { a.dx=a.dz=0; a.attack=a.run=false; }
+      } else if(now-a.inputAt>420) { a.dx=a.dz=0; a.attack=a.run=a.guardHeld=false; }
+      // Hamle bitmeden kalkan açılmaz. Tüm savunmalar isabetten önce güncellenir.
+      a.guard=a.guardHeld && (!a.swing || now-a.swing>=350);
       move(ground,a,dt);
       if(!a.bot && a.hp<100 && now-a.hit>4500)a.hp=Math.min(100,a.hp+dt*.009);
     }
@@ -247,7 +267,8 @@ function createWorld(clock=Date.now) {
     return {ticket:me.id,width,depth,radius,kills:me.kills,
       sites:regions.map(r=>[r.name,r.x,r.z,r.owner,r.claim,Math.round(r.progress*100/captureMs),+!!r.contested]),
       units:Array.from(actors,a=>[a.id,a.team,a.avatar,round(a.x),round(a.z),round(a.yaw),Math.ceil(a.hp),
-        Math.max(0,a.back-now),a.swing,a.hit,Number(a.bot),round(a.y),Number(a.air),a.pace])};
+        Math.max(0,a.back-now),a.swing,a.hit,Number(a.bot),round(a.y),Number(a.air),a.pace,
+        +a.guard,+(now<a.protectedUntil),a.impact])};
   }
   return {join,leave,input,view,tick};
 }

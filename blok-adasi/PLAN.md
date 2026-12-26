@@ -4,7 +4,16 @@
 
 ### Dünya Fethi · 12 aşamalı geliştirme planı
 
-**Durum — İlk dört aşama tamamlandı, 5. aşama açık.** Başlangıç sürümü `0136ab3`. V2 tamamlandı. Geçmiş kayıtları koru. Her çalışmada ilk açık aşamadan devam et. Bu bölümde durumu ve sıradaki işi güncelle. Her aşamada oyuncunun gördüğü farkı, önceki ve yeni ölçümü, testleri ve kalan sınırları kaydet. Bir aşama birden çok çalışmaya yayılabilir.
+**Durum — İlk beş aşama tamamlandı, 6. aşama açık.** Başlangıç sürümü `0136ab3`. V2 tamamlandı. Geçmiş kayıtları koru. Her çalışmada ilk açık aşamadan devam et. Bu bölümde durumu ve sıradaki işi güncelle. Her aşamada oyuncunun gördüğü farkı, önceki ve yeni ölçümü, testleri ve kalan sınırları kaydet. Bir aşama birden çok çalışmaya yayılabilir.
+
+**5. aşama tamamlandı · kılıç, yönlü kalkan ve yeniden doğuş.**
+
+- `3c23e21` ve bu sürümde aynı Anadolu düelloları tekrarlandı. Yarım blok arkadaki rakibe ve surun tam çapraz köşesinden verilen hasar 34 → 0. Açık kapıda ve köşeyi geçince 34, ağacın ya da düz duvarın arkasında 0. Koordinat farkını hesaplarken yuvarlama yüzünden kaçan tam 2,85 bloktaki darbe 0 → 34, 2,86 blokta 0. Kılıç artık arkadaki rakibe otomatik dönmüyor.
+- Mavi kalkan düğmesini veya F tuşunu basılı tutunca öndeki 120° içinde oyuncu darbesi 34 → 10, muhafız darbesi 15 → 5. Arkadan gelen darbe tam hasar veriyor. Savunmada yürünebilir, koşu ve saldırı kapanır. Kalkan savuruştan 350 ms sonra kalkabilir. 420 ms boyunca yeni komut gelmezse sonraki adımda kapanır. Kalkan ve doğuş koruması iki ekranda da gösteriliyor.
+- `melee.test.cjs` iki yönde sur köşesini, açı sınırını, kalkan süresini, tek kişilik muhafızı ve 519/520 ms saldırı aralığını doğruladı. Son vuruş 32 can kalınca 32 hasar gösteriyor. 3.400 ms sonra yeniden doğuşta can 100. Eski komutlar ve darbe izleri temizleniyor. 1.400 ms koruma ilk saldırıyla erken bitebiliyor.
+- `front.test.cjs` mobil Chromium WebGL, Chromium 2B ve WebKit'te 390 × 844 ve 844 × 390 ekranlarda geçti. Fried Chiko ve Chicken Rice Crush aynı vuruş zamanında 90 can, saldıranda “10 hasar”, savunanda “−10 can” gördü. Yeniden doğuşta iki ekranda da sahte isabet yok. 320 × 568'de zıplamayı örten mesaj ve taşan koruma yazısı düzeltildi. 320 × 568 ve 568 × 320'de üç düğmenin mesajla çakışmadığı sınandı.
+- `terrain` (28 sancak, 41.052 adım), `streaming`, `conquest` (dost ateşi yok, 12 oyuncu, 600 ortak durum), `feedback`, `movement`, `texture`, `water` ve `lobby` geçti. Standart ve genişletilmiş `mining` çıktıları öncekiyle birebir aynı. Beş haritada 1.040/1.040 bot puan aldı. Fiziksel telefon, gerçek titreşim, cihaz kare hızı, WebKit'te çoklu dokunma ve gerçek ağ gecikmesi doğrulanmadı.
+- **Sıradaki iş · 6. aşama** — Mevcut kılıç ve kalkanla ilk isabetten yenilgiye süreyi ve karşı saldırı fırsatlarını ölç. Silah, zırh ve gelişimin etkisini aynı düellolarla karşılaştır. Yeni oyuncunun karşılık verme şansını koru.
 
 **4. aşama tamamlandı · kaleler, köyler ve işletme merkezleri.**
 
@@ -15,7 +24,7 @@
 - `streaming.test.cjs` iki ekran oranında 1.792 doğuş açısında gövde ve sancağa kadar yükseklik çizgisini, ayrıca 1.344 kamera görüşünü doğruladı. İki kez 960 blok sonunda 112 parça ve 254 tampon sabit. Taklit edilen WebGL parça verisi 6.128.808 → 6.264.552 bayt (+%2,2), çıkışta 0. Yerleşimler ilk yaklaşmada oluşturuluyor. Tüm dünya ziyaret edildiğinde en fazla 5.482 yerleşim sütunu saklanıyor. Bu ölçüm toplam bellek veya telefonun kare hızı değil.
 - `front.test.cjs` 390 × 844 ve 844 × 390 mobil Chromium WebGL, Chromium 2B ve WebKit'te iki işletmeyle geçti. İki istemcide 480 örnek, kapı sahipliği, çatışma, yeniden doğuş, yüzme ve madene dönüş eşleşti. Anadolu avlusu, kuzey yaklaşımı ve köy Chromium WebGL'de sabit açılardan incelendi. 2B'de arkadaki yamacın yolu örtmesi düzeltildi. Dokunarak güney kapısından çıkış ve geri dönüş z=335,8 → 342,12 → 332,15. Fiziksel telefon, WebKit çoklu dokunma ve gerçek ağ gecikmesi doğrulanmadı.
 - `conquest` (12 oyuncu, 600 ortak durum), `feedback`, `movement`, `texture`, `water`, `lobby` ve standart + genişletilmiş `mining` geçti. Beş haritada 1.040 botun tamamı puan aldı. İki sürümün maden testi çıktıları birebir eşleşti.
-- **Sıradaki iş · 5. aşama** — Yakın dövüşte menzil, yön, saldırı aralığı ve çapraz köşede görüş hattını ölç. Savunma, isabet geri bildirimi ve yeniden doğuş korumasını iki rakibin ekranında karşılaştır.
+- **Önceki hedef · 5. aşama** — Yakın dövüşte menzil, yön, saldırı aralığı ve çapraz köşede görüş hattını ölç. Savunma, isabet geri bildirimi ve yeniden doğuş korumasını iki rakibin ekranında karşılaştır.
 
 **3. aşama tamamlandı · dağlar, akarsular, kıyılar ve ormanlar.**
 

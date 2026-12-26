@@ -56,7 +56,7 @@ async function run() {
     const stopped=id=>{
       const f=window.__BA._dbg().G.front;
       return f?.ticket===id && !f.keys.size && !f.turn && !f.move && f.strike==null &&
-        f.jumper==null && !f.lastAttack && !f.lastX && !f.lastZ && !f.attack.classList.contains('held');
+        f.jumper==null && f.guardPointer==null && !f.lastGuard && !f.lastAttack && !f.lastX && !f.lastZ && !f.attack.classList.contains('held');
     };
     // Chromium gerçek dokunma olayları üretir. WebKit'te aynı eylemleri
     // tuşlarla ve eşzamanlı kamera sürüklemesiyle denetle.
@@ -94,6 +94,13 @@ async function run() {
       await p.waitForFunction(()=>window.__BA._dbg().G.front.observedJump);
       await c.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
       await p.waitForFunction(stopped,ticket);
+      const shield=await p.locator('[data-wf=guard]').boundingBox();
+      await c.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[
+        {x:shield.x+shield.width/2,y:shield.y+shield.height/2,id:1}]});
+      await p.waitForFunction(()=>window.__BA._dbg().G.front.me.guard);
+      await c.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
+      await p.waitForFunction(stopped,ticket);
+      await p.waitForFunction(()=>!window.__BA._dbg().G.front.me.guard);
       await c.detach();
     } else {
       await p.keyboard.down('w');
@@ -107,6 +114,12 @@ async function run() {
       },yaw);
       await p.mouse.up();await p.keyboard.up('Space');await p.keyboard.up('w');
     }
+    await p.keyboard.down('f');
+    await p.waitForFunction(()=>window.__BA._dbg().G.front.me.guard);
+    await p.evaluate(()=>window.dispatchEvent(new Event('blur')));
+    await p.waitForFunction(stopped,ticket);
+    await p.keyboard.up('f');
+    await p.waitForFunction(()=>!window.__BA._dbg().G.front.me.guard);
     for(const action of ['rotate','blur','hidden']) {
       await p.keyboard.down('w');await p.keyboard.down('Space');
       await p.waitForFunction(moving);
@@ -135,7 +148,8 @@ async function run() {
     const x=stick.x+stick.width/2,y=stick.y+stick.height/2;
     await p.mouse.move(x,y);
     await p.mouse.down();
-    await p.mouse.move(x,y-36);
+    // Yavaş yazılım çiziminde de rakibin arkasına koşmadan karşısında dur.
+    await p.mouse.move(x,y-14);
     await p.waitForFunction(()=>{
       const f=window.__BA._dbg().G.front;
       return Math.abs(f.me.tz-f.sites[0].z)<1.1;
@@ -178,6 +192,8 @@ async function run() {
       const button=p.locator('[data-wf=jump]');
       const r=await button.boundingBox(),attack=await p.locator('[data-wf=attack]').boundingBox();
       assert(r.width>=48 && r.y>=0 && r.y+r.height<attack.y);
+      const shield=await p.locator('[data-wf=guard]').boundingBox();
+      assert(shield.width>=48 && shield.x+shield.width<attack.x && shield.y+shield.height<p.viewportSize().height);
       const id=await p.evaluate(()=>window.__BA._dbg().G.front.me.id);
       const lifted=id=>{
         const player=window.__BA._dbg().G.front.people.get(id);
@@ -199,11 +215,43 @@ async function run() {
     await Promise.all([advance(a),advance(b)]);
     await a.waitForFunction(()=>window.__BA._dbg().G.front.sites[0].contested);
     console.log('PASS mobile map target, joystick, contested flag');
+    // İki oyuncuda da aynı ilk kalkan darbesi ve yeni doğuş görülsün.
+    const defender=await b.evaluate(()=>window.__BA._dbg().G.front.ticket);
+    for(const page of [a,b])await page.evaluate(id=>{
+      const f=window.__BA._dbg().G.front,original=f.sync;
+      f.sync=function(v) {
+        original.call(this,v);
+        const p=this.people.get(id);
+        if(!p)return;
+        if(p.guard && p.hit && !this.firstBlock)
+          this.firstBlock=[p.hit,p.hp,this.impact.textContent];
+        if(p.back)this.sawDeath=true;
+        if(this.sawDeath && !p.back && p.protectedSpawn) {
+          this.respawn=[p.hp,p.hit,p.swing,p.flash,p.stroke,!!p.guard];
+          delete this.sync;
+        }
+      };
+    },defender);
+    const shield=await b.locator('[data-wf=guard]').boundingBox();
+    await b.mouse.move(shield.x+shield.width/2,shield.y+shield.height/2);
+    await b.mouse.down();
+    await Promise.all([a,b].map(page=>page.waitForFunction(id=>window.__BA._dbg().G.front.people.get(id).guard,defender)));
     const attack=await a.locator('[data-wf=attack]').boundingBox();
     await a.mouse.move(attack.x+attack.width/2,attack.y+attack.height/2);
     await a.mouse.down();
+    await Promise.all([a,b].map(page=>page.waitForFunction(()=>window.__BA._dbg().G.front.firstBlock)));
+    await b.mouse.up();
+    const [dealt,received]=await Promise.all([a,b].map(page=>page.evaluate(()=>window.__BA._dbg().G.front.firstBlock)));
+    assert.equal(dealt[0],received[0]);
+    assert.deepEqual(dealt.slice(1),[90,'Kalkan · 10 hasar']);
+    assert.deepEqual(received.slice(1),[90,'Kalkan · −10 can']);
+    console.log('PASS same guarded strike, 90 HP and both damage indicators');
     await b.waitForFunction(()=>window.__BA._dbg().G.front.me.back>0);
     await a.mouse.up();
+    for(const page of [a,b]) {
+      await page.waitForFunction(()=>window.__BA._dbg().G.front.respawn);
+      assert.deepEqual(await page.evaluate(()=>window.__BA._dbg().G.front.respawn),[100,0,0,undefined,undefined,false]);
+    }
     await a.waitForFunction(()=>window.__BA._dbg().G.front.sites[0].owner==='fried-chiko');
     await b.waitForFunction(()=>{const f=window.__BA._dbg().G.front;return f.me.hp===100 && f.sites[0].owner==='fried-chiko';});
     for(const page of [a,b])assert(await page.evaluate(()=>{
@@ -233,6 +281,21 @@ async function run() {
     console.log('PASS sprint, shoreline, swim and remote pace');
     await controls(a);
     await controls(b);
+    // Dar ekranda bildirim hiçbir dövüş düğmesinin üstüne gelmesin.
+    for(const [width,height] of [[320,568],[568,320]]) {
+      await b.setViewportSize({width,height});
+      const fits=await b.evaluate(()=>{
+        const f=window.__BA._dbg().G.front;
+        f.notify('Bayrağa yaklaş ve 3 saniye koru');
+        const note=f.note.getBoundingClientRect();
+        return note.width>0 && [f.shield,f.attack,f.el.querySelector('[data-wf=jump]')].every(button=>{
+          const r=button.getBoundingClientRect();
+          return r.width>=48 && (r.top>note.bottom || r.left>note.right);
+        });
+      });
+      assert(fits,'mobile controls '+width);
+    }
+    console.log('PASS unobstructed shield, sword and jump at 320 × 568 and 568 × 320');
     await a.tap('[data-wf=back]');
     await b.waitForFunction(()=>!Array.from(window.__BA._dbg().G.front.people.values()).some(p=>p.team==='fried-chiko'));
     await a.tap('[data-hub=mine]');
