@@ -4,7 +4,16 @@
 
 ### Dünya Fethi · 12 aşamalı geliştirme planı
 
-**Durum — 1. aşama tamamlandı, 2. aşama açık.** Başlangıç sürümü `0136ab3`. V2 tamamlandı. Geçmiş kayıtları koru. Her çalışmada ilk açık aşamadan devam et. Bu bölümde durumu ve sıradaki işi güncelle. Her aşamada oyuncunun gördüğü farkı, önceki ve yeni ölçümü, testleri ve kalan sınırları kaydet. Bir aşama birden çok çalışmaya yayılabilir.
+**Durum — İlk iki aşama tamamlandı, 3. aşama açık.** Başlangıç sürümü `0136ab3`. V2 tamamlandı. Geçmiş kayıtları koru. Her çalışmada ilk açık aşamadan devam et. Bu bölümde durumu ve sıradaki işi güncelle. Her aşamada oyuncunun gördüğü farkı, önceki ve yeni ölçümü, testleri ve kalan sınırları kaydet. Bir aşama birden çok çalışmaya yayılabilir.
+
+**2. aşama tamamlandı · kamera ve mobil kontroller.**
+
+- `0b43dfb` ve yeni sürümde aynı yedi noktada iki ekran oranı, 32 yön ve üç eğim karşılaştırıldı. Kaya, ağaç ve Anadolu doğuşu çevresinde toplam 1.344 görüş çizgisinin 340'ında zemin, 164'ünde ağaç blokları kamera ile gövde arasına giriyordu. Kümeler örtüşebilir. İki sayaç da sıfıra düştü. Oyuncunun 1,68 blok üzerindeki noktaya göre en uzak kamera konumu 39,24 bloktan 12,21'e indi. Bu ölçüm kamera ile gövde arasında çizgi başına 240 örnek alıyor, her pikseli veya tüm dünyayı kapsamıyor.
+- Kamera artık ilk metre dahil blokların köşelerini denetliyor. Duvarda yaklaşarak yukarıdan bakıyor, boşluk açılınca kademeli uzaklaşıyor. Görüşü yalnız dallar kapatıyorsa gövde çizilmeye devam ediyor. `streaming.test.cjs` tam ağaç ve gövde modellerini, görüş çizgisini, engel sonrası açılmayı ve 480 blokluk parça yüklemeyi sınadı. Chromium WebGL'de kayalık ve ağaç yanında sabitlenmiş iki test konumu görsel olarak kontrol edildi.
+- Hareket ve kılıç basılıyken 850 ms gizlenen sekme önceden oyuncuyu cepheden çıkarıyordu. Artık tarayıcı bir sonraki kareyi beklemeden durma komutu gönderiyor. Bağlantı açık kalırsa oyuncu aynı kimlikle, tuşlar serbest dönüyor. İptal edilmiş dokunuşlar sıradaki karede saldırı veya zıplama başlatmıyor.
+- `front.test.cjs` iki işletme ve 844×390 ile 390×844 ekranlarda geçti. Chromium WebGL ve 2B'de dört dokunuşla hareket, kamera, kılıç, zıplama ve iptal, WebKit'te klavye ve sürükleme denendi. Her iki motorda ekran boyutu ve yönü değişimi, odak kaybı, sekme gizleme ve dönüş, sancak, çatışma, yüzme ve madene dönüş geçti. Test ortak oda düğmesini Socket.IO bağlantısından sonra kodla etkinleştiriyor. Odak ve görünürlük olayları benzetildi. WebKit'te çoklu dokunma, fiziksel telefon, gerçek arka plan askısı ve mobil GPU hızı doğrulanmadı.
+- `terrain`, `conquest` (12 oyuncu ve 600 ortak durum), `feedback`, `movement`, `texture`, `water` ve `lobby` geçti. 28 sancak rotası 41.004 blok boyunca doğrulandı. Beş haritada standart ve genişletilmiş `mining` çıktısı önceki sürümle birebir aynı. 1.040/1.040 bot puan aldı.
+- **Sıradaki iş · 3. aşama** — Kıta siluetlerini ve sancak rotalarını koruyarak dağ, akarsu, kıyı ve orman çeşitliliğini ölç. Seçilen kara ve su rotalarında iki istemcinin aynı araziyi gördüğünü ve uzun gidiş dönüşte parça belleğinin dengelendiğini doğrula.
 
 **1. aşama tamamlandı · koşu, yüzme ve kıyı geçişi.**
 
@@ -13,7 +22,7 @@
 - `terrain.test.cjs` 50 ve 150 ms girdilerle hızı, parça sınırını, ağacı, dik kayayı ve su içinde zıplamayı doğruladı. x=1533,5 ve z=315,5'ten kuzeye 1 sn koşunca önceki sürümde z=310,10'da havada, yeni sürümde z=307,64'te suda. Geri dönüşte kıyıya çıkıldı, iki blokluk sete zıplandı. Yeniden doğuş ve komut kesilince durma geçti. Sabit süreli eski rota testi yüzme hızı değişince Avrupa'da durdu. Yeni test her adımda hücre merkezine varışı doğruladı. 28 sancak için toplam 41.004 blok gidiş dönüş geçti. 2.970.235 hücrenin tamamından yükseklik taramasında dönüş yolu bulundu.
 - `front.test.cjs` 844×390 ve 390×844 mobil Chromium WebGL, Chromium 2B ve WebKit'te iki işletmeyle geçti. Zıplama, harita, çekişme, kılıç, yeniden doğuş, fetih, kıyıdan suya geçiş, karşı oyuncunun hız durumu ve madene dönüş doğrulandı. WebKit iki denemede ortak oda ekranında kaldı. Yalnız testin oyun dışındaki oda oluşturma adımında fare tıklaması kullanıldı. Sürüklemeler iki motorda fareyle sınandı. Ek Chromium 2B dokunma denemesinde 35/52/44/36/56 piksel ile yürüme, koşma, koşuyu koruma, yürüme, koşma ve ardından yüzme ile dokunma iptali geçti.
 - `streaming`, `conquest` (12 oyuncu, 600 durum), `lobby`, `movement`, `feedback`, `texture` ve `water` geçti. Beş haritada `mining` ve `WIDE_STARTS=1 EXTRA_SEEDS=1` çıktıları birebir aynı. 1.040/1.040 bot puan aldı. Fiziksel telefon, gerçek mobil ağ ve WebKit'te dokunarak oda kurulumu doğrulanmadı.
-- **Sıradaki iş · 2. aşama** — Duvar ve ağaç yanında kameranın karakteri kaybettiği açıları ölç. Yürürken aynı anda bakış, zıplama ve kılıç girişini, ekran dönüşü ve odak kaybı sonrası serbest bırakmayı iki yönde sına.
+- **Önceki hedef · 2. aşama** — Duvar ve ağaç yanında kameranın karakteri kaybettiği açıları ölç. Yürürken aynı anda bakış, zıplama ve kılıç girişini, ekran dönüşü ve odak kaybı sonrası serbest bırakmayı iki yönde sına.
 
 **1. aşama · zıplama, düşüş ve iniş uygulandı.**
 

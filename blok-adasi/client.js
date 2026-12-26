@@ -2431,21 +2431,22 @@ function fieldMesh(tile) {
 
 // Her ağaç türü için bir tampon paylaşılır. Yaprak katmanlarında yalnız
 // dış yüzler kalır. Kıyı palmiyeleri, çamlar ve geniş taçlar farklıdır.
-function treeModel(kind) {
-  const voxels=new Map(),op=[];
+const treeHeight=kind=>kind===4?6:kind===2 || kind===1?5:4;
+function treeBlocks(kind,trunkOnly) {
+  const voxels=new Map();
   const key=(x,y,z)=>x+8+16*(z+8)+256*y;
   function put(x,y,z,t) {voxels.set(key(x,y,z),{x,y,z,t});}
-  const height=kind===2?5:kind===1?5:kind===4?6:4;
+  const height=treeHeight(kind);
   for(let y=0;y<height;y++)put(0,y,0,kind===3?37:5);
-  if(kind===3) {
+  if(!trunkOnly && kind===3) {
     put(1,1,0,37);put(1,2,0,37);put(-1,2,0,37);
-  } else if(kind===1) {
+  } else if(!trunkOnly && kind===1) {
     for(const [dx,dz] of [[0,1],[0,-1],[1,0],[-1,0]]) {
       for(let i=1;i<=3;i++)put(i*dx,height-(i===3?1:0),i*dz,6);
       put(dx,height-1,dz,6);
     }
     put(0,height,0,6);
-  } else {
+  } else if(!trunkOnly) {
     const rings=kind===2?[2,1,1,0]:[2,2,1];
     for(let j=0;j<rings.length;j++) {
       const r=rings[j];
@@ -2455,6 +2456,10 @@ function treeModel(kind) {
       }
     }
   }
+  return {voxels,key,height};
+}
+function treeModel(kind,trunkOnly=false) {
+  const op=[],{voxels,key,height}=treeBlocks(kind,trunkOnly);
   for(const {x,y,z,t} of voxels.values())for(let f=0;f<6;f++) {
     const [a,b,c]=FACES[f].n;
     if(voxels.has(key(x+a,y+b,z+c)))continue;
@@ -2545,7 +2550,7 @@ class Front {
       }
       if(p.back && !back) {
         p.x=x;p.z=z;p.y=y??this.cell(x,z).y;
-        if(p===this.me){this.yaw=r;this.cameraY=p.y;this.jump=false;}
+        if(p===this.me){this.yaw=r;this.cameraY=p.y;this.boom=null;this.jump=false;}
       }
       if(p.swing!==undefined && swing!==p.swing) {
         p.stroke=this.time;
@@ -2579,8 +2584,14 @@ class Front {
     const ctx=this.g.ctx;
     (ctx.sendQuiet||ctx.send).call(ctx,action,{seed:this.g.seed,ticket:this.ticket,...extra});
   }
-  clear() {
-    this.move=this.turn=this.strike=null;
+  clear(stop=true) {
+    // Sekme gizlenince bir sonraki kare gelmeyebilir. Son hareketi
+    // sunucuda da durdur, diğer oyuncular basılı bir kılıç görmesin.
+    if(stop && !this.g.offline && (this.lastX || this.lastZ || this.lastAttack || this.jumpSent))
+      this.send('frontMove',{x:0,z:0,yaw:this.yaw,run:false,attack:false,jump:false});
+    this.lastX=this.lastZ=0;
+    this.lastAttack=this.jumpSent=false;
+    this.move=this.turn=this.strike=this.jumper=null;
     this.tap=this.jump=false;
     this.keys.clear();
     this.stick.style.transform='';
@@ -2602,14 +2613,14 @@ class Front {
       this.notify('Hedef · '+this.goal.name);
     };
     root.onpointerdown=e=>{
-      if(!this.chart.hidden || e.button!==0)return;
+      if(!this.chart.hidden || e.button!==0 || document.hidden ||
+        (e.timeStamp && e.timeStamp<this.g.resumedAt))return;
       const button=e.target.closest('button');
       if(button?.dataset.wf==='jump') {
-        if(!this.me.back && !this.me.air)this.jump=true;
-        e.preventDefault();
-        return;
-      }
-      if(button===this.attack) {
+        if(this.jumper!=null || this.me.back || this.me.air)return;
+        this.jumper=e.pointerId;
+        this.jump=true;
+      } else if(button===this.attack) {
         if(this.strike!=null)return;
         this.strike=e.pointerId;
         this.attack.classList.add('held');
@@ -2645,12 +2656,21 @@ class Front {
         this.stick.style.transform=this.stick.firstChild.style.transform='';
       }
       if(e.pointerId===this.turn?.id)this.turn=null;
-      if(e.pointerId===this.strike) { this.strike=null;this.attack.classList.remove('held'); }
+      if(e.pointerId===this.jumper) {
+        if(e.type!=='pointerup')this.jump=false;
+        this.jumper=null;
+      }
+      if(e.pointerId===this.strike) {
+        if(e.type!=='pointerup')this.tap=false;
+        this.strike=null;
+        this.attack.classList.remove('held');
+      }
     };
   }
   key(e) {
     const k=e.key.toLowerCase();
     if(e.type==='keyup'){ this.keys.delete(k);return; }
+    if(e.repeat && !this.keys.has(k))return;
     if(k==='escape'||k==='m') {
       if(!e.repeat)this.toggleMap();
       return;
@@ -2898,11 +2918,10 @@ class Front {
       const x=tree.x+.5-f.cx,z=tree.z+.5-f.cz;
       const forward=x*this.fx+z*this.fz;
       if(forward< -3 || x*x+z*z>this.far*this.far)continue;
-      // Sadece arkada kalan gövdeleri gizle. Önümüzdeki engel
-      // temas anında görünür kalmalı.
-      if(forward<this.distance && Math.abs(x*this.fz-z*this.fx)<1.7)continue;
+      const view=this.treeView(tree,f.cx,f.cy,f.cz);
+      if(!view)continue;
       M.set(m.a,tree.x,tree.y,tree.z);
-      voxDraw(X,this.treeMesh(tree),m.a);
+      voxDraw(X,this.treeMesh(tree,view===1),m.a);
     }
     gl.disable(gl.CULL_FACE);
     for(const t of this.visible)if(t.d<32)voxDraw(X,t.pl);
@@ -2917,9 +2936,12 @@ class Front {
     gl.disable(gl.BLEND);
     gl.uniform1f(u.uWater,0);
   }
-  treeMesh(tree) {
-    const kind=tree.climate===1?3:tree.climate===4 && tree.y<=15?1:tree.climate;
-    return this.mesh('tree'+kind,()=>voxBuf(this.g.X,treeModel(kind)));
+  treeKind(tree) {
+    return tree.climate===1?3:tree.climate===4 && tree.y<=15?1:tree.climate;
+  }
+  treeMesh(tree,trunkOnly=false) {
+    const kind=this.treeKind(tree);
+    return this.mesh((trunkOnly?'trunk':'tree')+kind,()=>voxBuf(this.g.X,treeModel(kind,trunkOnly)));
   }
   shadows(X,w,h) {
     const p=this.me,m=this.g.mats;
@@ -2979,21 +3001,62 @@ class Front {
       return mb.build(this.g.X);
     });
   }
+  // Oyuncudan kameraya uzanan doğru parçasının sütuna ilk girdiği
+  // yatay uzaklık. Köşeler ve gövdeye bitişik ilk blok da hesaba katılır.
+  entry(x,z,r,limit) {
+    const dx=this.me.x-x,dz=this.me.z-z;
+    const ax=(dx-r)*this.invX,bx=(dx+r)*this.invX;
+    const az=(dz-r)*this.invZ,bz=(dz+r)*this.invZ;
+    const near=Math.max(0,Math.min(ax,bx),Math.min(az,bz));
+    return near<=Math.min(limit,Math.max(ax,bx),Math.max(az,bz))?near:Infinity;
+  }
+  camera(aspect) {
+    const p=this.me,sx=Math.sin(this.yaw),sz=Math.cos(this.yaw);
+    this.fx=sx;this.fz=sz;
+    this.invX=1/(sx || 1e-12);this.invZ=1/(sz || 1e-12);
+    const full=aspect<1?6.7:5.6,slope=Math.tan(this.pitch);
+    const endX=p.x-sx*full,endZ=p.z-sz*full;
+    const y0=p.y+1.25,aimY=Math.max(y0,this.cameraY+1.68);
+    let limit=full;
+    const maxX=Math.floor(Math.max(p.x,endX)+.12),maxZ=Math.floor(Math.max(p.z,endZ)+.12);
+    for(let z=Math.floor(Math.min(p.z,endZ)-.12);z<=maxZ;z++)
+      for(let x=Math.floor(Math.min(p.x,endX)-.12);x<=maxX;x++) {
+        const d=this.entry(x+.5,z+.5,.62,limit);
+        if(d<limit && this.cell(x,z).y+.12>y0+d*slope)limit=d;
+      }
+    // Duvarla araya anında gir, yol açıldığında yavaşça geri çekil.
+    const elapsed=this.time-this.cameraAt;
+    this.cameraAt=this.time;
+    const dist=this.boom=Math.min(limit,this.boom==null || this.g.reduced?full:
+      lerp(this.boom,full,1-Math.exp(-elapsed*7)));
+    const near=1-dist/full,lead=Math.max(0,1-dist/3)*1.18;
+    this.distance=dist;
+    return {cx:p.x-sx*dist,cy:aimY+dist*slope+near*3.65,cz:p.z-sz*dist,
+      tx:p.x+sx*lead,ty:aimY,tz:p.z+sz*lead};
+  }
+  treeView(tree,cx,cy,cz) {
+    // 0 gizli, 1 yalnız gövde, 2 tam ağaç. Öndeki gövdeyi korurken
+    // kamera ile karakter arasına sarkan dalları ayrı ele al.
+    const x=tree.x+.5,z=tree.z+.5;
+    if(Math.abs((x-cx)*this.fz-(z-cz)*this.fx)>5.5)return 2;
+    const kind=this.treeKind(tree),height=treeHeight(kind);
+    const bottom=this.me.y+1.25,top=tree.y+height;
+    const d=this.entry(x,z,.58,this.distance);
+    const rise=(cy-bottom)/Math.max(.001,this.distance);
+    if(d!==Infinity && bottom+d*rise<top+.25 && cy>tree.y)return 0;
+    const crown=this.entry(x,z,kind===1?3.7:kind===3?1.7:2.7,this.distance);
+    if(crown===Infinity || bottom+crown*rise>top+3.2)return 2;
+    const last=Math.min(this.distance,(this.me.x-x)*this.fx+(this.me.z-z)*this.fz+4);
+    return bottom+last*rise>=top-(kind===3?3.2:1.2)?1:2;
+  }
   drawGL(){
     const game=this.g,X=game.X,gl=X.gl,m=game.mats,p=this.me;
     const [w,h,aspect]=game.resize(),E=ENV[0];
-    const sx=Math.sin(this.yaw),sz=Math.cos(this.yaw);
-    const dist=aspect<1?6.7:5.6;
-    const cx=p.x-sx*dist,cz=p.z-sz*dist;
-    const aimY=this.cameraY+1.68;
-    let cy=aimY+dist*Math.tan(this.pitch);
-    for(let r=1;r<=dist+.5;r+=.5) {
-      const y=this.cell(p.x-sx*r,p.z-sz*r).y;
-      cy=Math.max(cy,aimY+(y+.45-aimY)*dist/r);
-    }
+    const {cx,cy,cz,tx,ty,tz}=this.camera(aspect);
+    const sx=this.fx,sz=this.fz;
     const fov=aspect<1?1.19:1.05;
     M.persp(m.P,fov,aspect,.08,180);
-    M.look(m.V,cx,cy,cz,p.x,aimY,p.z);
+    M.look(m.V,cx,cy,cz,tx,ty,tz);
     M.mul(m.VP,m.P,m.V);
     const f={VP:m.VP,V:m.V,fov,asp:aspect,shift:0,cx,cy,cz,sun:SUN,fog:E.fog,top:E.top,hor:E.hor,
       sunVis:SUN,lx:0,ly:-200,lz:0,lampC:[0,0,0]};
@@ -3004,7 +3067,6 @@ class Front {
     gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.disable(gl.DEPTH_TEST);gl.depthMask(false);
     drawSky(X,f,E.day);
     gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.depthMask(true);
-    this.fx=sx;this.fz=sz;this.distance=dist;
     this.visible.length=0;
     for(const tile of this.terrain.tiles.values()) {
       const dx=tile.x+TILE/2-cx,dz=tile.z+TILE/2-cz;
@@ -3187,7 +3249,7 @@ class Front {
     else this.drawCPU();
   }
   destroy() {
-    this.clear();
+    this.clear(false);
     const X=this.g.X;
     for(const tile of this.terrain.tiles.values())this.releaseTile(tile);
     this.pending.length=this.visible.length=0;
@@ -3808,7 +3870,8 @@ class Game {
       else { this.snd.music(this.view?.phase==='play'?'race':'idle'); this.ambientAt=0; }
       if (this.view?.phase === 'ready') {
         this.ackAt = 0;
-        if (document.hidden) this.signal('unload');
+        // Dünya Fethi de ready durumunda. unload oyuncuyu cepheden çıkarır.
+        if (document.hidden && !this.front) this.signal('unload');
       }
       // Arka plandayken ev sahibi yeni bir ada açmış olabilir.
       if (!document.hidden) this.syncOnReturn();

@@ -8,7 +8,7 @@ function section(start,end) {
   assert(i>=0 && j>i,start);
   return src.slice(i,j);
 }
-const {Front,FrontierTerrain,fieldKey,fieldMesh,TILE,STRIDE,FIELD_W,FIELD_D}=Function(`
+const {Front,FrontierTerrain,fieldKey,fieldMesh,TILE,STRIDE,FIELD_W,FIELD_D,treeBlocks,treeModel}=Function(`
   const SEA=12, VS7=7, SUN=[.75,.82,.35], performance={now:()=>0};
   const lerp=(a,b,t)=>a+(b-a)*t,clamp=(v,a,b)=>Math.min(b,Math.max(v,a));
   ${section('const T =','function drawAtlas()')}
@@ -17,7 +17,7 @@ const {Front,FrontierTerrain,fieldKey,fieldMesh,TILE,STRIDE,FIELD_W,FIELD_D}=Fun
   ${section('function voxBuf(','function voxDraw(')}
   ${section('// Natural Earth 1:110m land','function frontHTML()')}
   ${section('class Front {','class Game {')}
-  return {Front,FrontierTerrain,fieldKey,fieldMesh,TILE,STRIDE,FIELD_W,FIELD_D};
+  return {Front,FrontierTerrain,fieldKey,fieldMesh,TILE,STRIDE,FIELD_W,FIELD_D,treeBlocks,treeModel};
 `)();
 
 let now=0;
@@ -120,3 +120,65 @@ assert.equal(tiles.size,0);
 assert.equal(live.size,0);
 console.log('PASS streamed',40*TILE,'blocks, first frame',initial,'settled',count,'peak',peak,'low',low,
   'seams, deterministic reload and freed buffers',created);
+
+// İki ekran oranı, 32 yön, üç eğim. Kameradan gövdeye kadar çizilen
+// blokları ve gerçek ağaç modellerini bağımsız küçük adımlarla denetle.
+function cameraRoutes() {
+  const f=Object.assign(Object.create(Front.prototype),{g:{},terrain,time:0});
+  for(let kind=0;kind<=4;kind++) {
+    const full=treeModel(kind),trunk=treeModel(kind,true);
+    assert(full.length>trunk.length && trunk.length>0);
+    for(const mesh of [full,trunk])assert(mesh.length%42===0 && mesh.every(Number.isFinite));
+  }
+  const poses=[[1533.5,132.2],[1533.5,132.6],[1533.5,133.5],[1533.5,135.5],
+    [1533.5,260.2],[1532.5,261.5],[1533.5,335.8]];
+  const index=(x,y,z)=>x+4096*(z+2048*y);
+  let count=0,max=0;
+  for(const [x,z] of poses) {
+    const y=f.cell(x,z).y,trees=[];
+    f.me={x,y,z};
+    f.cameraY=y;
+    for(let i=-11;i<=11;i++)for(let j=-11;j<=11;j++) {
+      const c=f.cell(x+i,z+j);
+      if(c.tree)trees.push(c);
+    }
+    for(const aspect of [390/844,844/390])for(let i=0;i<32;i++)for(const pitch of [.22,.36,.99]) {
+      f.yaw=i*Math.PI/16;
+      f.pitch=pitch;
+      f.boom=null;
+      const {cx,cy,cz}=f.camera(aspect);
+      const length=Math.hypot(x-cx,z-cz,cy-y-1.68);
+      assert(length>3 && length<13);
+      max=Math.max(max,length);
+      const blocks=new Set();
+      for(const tree of trees) {
+        const view=f.treeView(tree,cx,cy,cz);
+        if(!view)continue;
+        for(const b of treeBlocks(f.treeKind(tree),view===1).voxels.values())
+          blocks.add(index(tree.x+b.x,tree.y+b.y,tree.z+b.z));
+      }
+      for(let j=1;j<=240;j++) {
+        const t=j/240,u=x+(cx-x)*t,v=z+(cz-z)*t,h=y+1.25+(cy-y-1.25)*t;
+        assert(h>f.cell(u,v).y,'terrain '+count);
+        assert(!blocks.has(index(Math.floor(u),Math.floor(h),Math.floor(v))),'tree '+count);
+      }
+      count++;
+    }
+  }
+  // Duvara yaklaşırken hemen kısalmalı, dönüşte tek karede açılmamalı.
+  f.me={x:1533.5,z:132.2,y:14}; f.cameraY=14;
+  f.pitch=.36;f.yaw=0;f.time+=1;
+  f.camera(1);
+  assert(f.distance<.2);
+  f.yaw=Math.PI;
+  f.time+=1/60;
+  f.camera(1);
+  assert(f.distance>.2 && f.distance<1);
+  f.me={x:1533.5,z:260.2,y:16};f.cameraY=16;
+  f.boom=null;
+  const {cx,cy,cz}=f.camera(1);
+  const trunk=f.cell(1533,259);
+  assert(trunk.tree && f.treeView(trunk,cx,cy,cz)>0,'tree ahead is still visible');
+  console.log('PASS',count,'camera views, clear torso, max distance',max.toFixed(2));
+}
+cameraRoutes();

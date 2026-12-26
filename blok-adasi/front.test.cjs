@@ -16,17 +16,17 @@ async function run() {
     p.setDefaultTimeout(30000);
     p.on('pageerror',e=>errors.push(e.message));
     p.on('console',m=>{if(/\[blok\]|GL_INVALID|GL_ERROR/.test(m.text()))errors.push(m.text());});
+    await p.route('**/*',r=>r.request().url().startsWith(new URL(url).origin+'/')?r.continue():r.abort());
+    // Oda isteği ilk Socket.IO bağlantısından önce kaybolmasın.
+    const connected=p.waitForEvent('websocket',{predicate:s=>s.url().includes('/socket.io/')})
+      .then(s=>s.waitForEvent('framereceived',{predicate:e=>typeof e.payload==='string' && e.payload.startsWith('40')}));
     await p.goto(url+source,{waitUntil:'domcontentloaded'});
+    await connected;
     await p.fill('#nick','Deniz');
-    // Sürekli ölçeklenen giriş düğmesinde Playwright kararlı konum bekliyor.
-    // Sadece test sayfasında bu düğmenin animasyonunu durdur.
-    const create=p.locator('[data-act="create"]');
+    // Animasyonlu ortak oda düğmesini doğrudan etkinleştir.
+    // Blok Adası'na girişten itibaren tarayıcı girdileri kullanılır.
     await p.locator('#nick').blur();
-    await create.evaluate(el=>el.getAnimations().forEach(animation=>animation.pause()));
-    // WebKit emülasyonunda form odağını bırakınca ilk dokunuş yutulabiliyor.
-    // Yalnız oyun dışındaki oda kurulumunda fareyle tıkla.
-    if(safari)await create.click();
-    else await create.tap();
+    await p.locator('[data-act="create"]').evaluate(el=>el.click());
     await p.getByRole('button',{name:/Blok Adası/}).tap();
     await p.waitForFunction(()=>window.__BA?._dbg().G?.view?.loaded);
     await p.tap('[data-hub=fort]');
@@ -42,6 +42,92 @@ async function run() {
       return [f.me.team,f.sites.length,!!g.X,r.left>innerWidth/2 && r.right<=innerWidth];
     });
     assert.deepEqual(state,[team,28,safari?state[2]:!cpu,true]);
+  }
+  async function controls(p) {
+    const {width,height}=p.viewportSize();
+    const [ticket,yaw]=await p.evaluate(()=>{
+      const f=window.__BA._dbg().G.front;
+      return [f.ticket,f.yaw];
+    });
+    const moving=()=>{
+      const f=window.__BA._dbg().G.front;
+      return f.lastAttack && Math.hypot(f.lastX,f.lastZ)>.9;
+    };
+    const stopped=id=>{
+      const f=window.__BA._dbg().G.front;
+      return f?.ticket===id && !f.keys.size && !f.turn && !f.move && f.strike==null &&
+        f.jumper==null && !f.lastAttack && !f.lastX && !f.lastZ && !f.attack.classList.contains('held');
+    };
+    // Chromium gerçek dokunma olayları üretir. WebKit'te aynı eylemleri
+    // tuşlarla ve eşzamanlı kamera sürüklemesiyle denetle.
+    const x=width*.56,y=height*.5;
+    if(!safari) {
+      const c=await p.context().newCDPSession(p);
+      const points=[{id:1,x:width*.21,y:height*.7},{id:2,x,y}];
+      for(const cmd of ['attack','jump']) {
+        const r=await p.locator('[data-wf='+cmd+']').boundingBox();
+        points.push({id:points.length+1,x:r.x+r.width/2,y:r.y+r.height/2});
+      }
+      const jump=points.pop();
+      await c.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:points});
+      points[0].y-=36;
+      points[1].x+=34;
+      await c.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:points});
+      await p.waitForFunction(moving);
+      // Önce yürüme ve bakış sürüklemesi işlensin. Yavaş yazılımsal WebGL'de
+      // sonraki kareyi beklerken kısa uçuşu kaçırmamak için sunucu yanıtını izle.
+      await p.waitForFunction(yaw=>{
+        const f=window.__BA._dbg().G.front;
+        return Math.abs(f.yaw-yaw)>.05 && !f.me.air;
+      },yaw);
+      await p.evaluate(()=>{
+        const f=window.__BA._dbg().G.front,original=f.sync;
+        f.sync=function(v) {
+          original.call(this,v);
+          if(this.me.air && this.lastAttack && Math.hypot(this.lastX,this.lastZ)>.9) {
+            this.observedJump=true;
+            delete this.sync;
+          }
+        };
+      });
+      await c.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[...points,jump]});
+      await p.waitForFunction(()=>window.__BA._dbg().G.front.observedJump);
+      await c.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
+      await p.waitForFunction(stopped,ticket);
+      await c.detach();
+    } else {
+      await p.keyboard.down('w');
+      await p.keyboard.down('Space');
+      await p.mouse.move(x,y);await p.mouse.down();await p.mouse.move(x+34,y);
+      await p.keyboard.press('j');
+      await p.waitForFunction(moving);
+      await p.waitForFunction(yaw=>{
+        const f=window.__BA._dbg().G.front;
+        return Math.abs(f.yaw-yaw)>.05 && f.me.air;
+      },yaw);
+      await p.mouse.up();await p.keyboard.up('Space');await p.keyboard.up('w');
+    }
+    for(const action of ['rotate','blur','hidden']) {
+      await p.keyboard.down('w');await p.keyboard.down('Space');
+      await p.waitForFunction(moving);
+      if(action==='rotate')await p.setViewportSize({width:height,height:width});
+      if(action==='blur')await p.evaluate(()=>window.dispatchEvent(new Event('blur')));
+      if(action==='hidden') {
+        await p.evaluate(()=>{
+          Object.defineProperty(document,'hidden',{configurable:true,value:true});
+          document.dispatchEvent(new Event('visibilitychange'));
+        });
+        await p.waitForTimeout(850);
+        await p.evaluate(()=>{
+          delete document.hidden;
+          document.dispatchEvent(new Event('visibilitychange'));
+        });
+      }
+      await p.waitForFunction(stopped,ticket);
+      await p.keyboard.up('Space');await p.keyboard.up('w');
+    }
+    await p.setViewportSize({width,height});
+    console.log('PASS combined controls, rotation, blur and visibility',width,height);
   }
   async function advance(p) {
     // Sol hareket alanını ileri sürükle. Sunucunun doğruladığı konumda dur.
@@ -119,6 +205,8 @@ async function run() {
       return !f.move && f.me.tz<310 && (f.me.f&8) && f.lastZ===0;
     });
     console.log('PASS sprint, shoreline, swim and remote pace');
+    await controls(a);
+    await controls(b);
     await a.tap('[data-wf=back]');
     await b.waitForFunction(()=>!Array.from(window.__BA._dbg().G.front.people.values()).some(p=>p.team==='fried-chiko'));
     await a.tap('[data-hub=mine]');
