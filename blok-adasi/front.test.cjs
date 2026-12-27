@@ -147,6 +147,98 @@ async function run() {
     await page.waitForFunction(()=>!window.__BA._dbg().G.front.radio.voice);
     console.log('PASS announcement priority, levels, captions, mute, resume',page.viewportSize(),mix);
   }
+  // FRONT_VISUAL=1 ile aynı sabit kamerada yalnız sancağın çizildiği pikselleri say.
+  async function checkVisuals(page) {
+    await page.waitForFunction(()=>window.__BA._dbg().G.front.people.size===2);
+    // Ağ paketleri sürerken bir saniyelik çizim duraklaması kalkanı indirmemeli.
+    await page.keyboard.down('f');
+    await page.waitForFunction(()=>window.__BA._dbg().G.front.me.guard);
+    const guard=await page.evaluate(async()=>{
+      const g=window.__BA._dbg().G,f=g.front;
+      cancelAnimationFrame(g.raf);
+      const start=f.lastPacket;
+      await new Promise(r=>setTimeout(r,1000));
+      g.raf=requestAnimationFrame(g.frameB);
+      return [f.lastPacket-start,!!f.me.guard];
+    });
+    await page.keyboard.up('f');
+    await page.waitForFunction(()=>!window.__BA._dbg().G.front.me.guard);
+    console.log('shield during rendering pause',guard);
+    assert(guard[0]>420 && guard[1]);
+    const result=await page.evaluate(()=>{
+      const g=window.__BA._dbg().G,f=g.front,gl=g.X.gl;
+      const s=f.sites[0],p=f.me,b=[...f.people.values()].find(a=>a!==p);
+      g.reduced=true;
+      g.time=f.time=3;
+      g.pixelStep=0;
+      s.owner=b.team='chicken-rice-crush';
+      const place=(a,x,z,r,c)=>{
+        x+=s.x;z+=s.z;
+        Object.assign(a,{x,z,y:f.cell(x,z).y,r,c,ph:0,hp:100,walk:false,f:0,
+          back:0,guard:false,protectedSpawn:false,flash:-99,stroke:-99});
+      };
+      place(p,0,4.3,Math.PI,0);
+      place(b,2.1,2.1,-.82,4);
+      Object.assign(f,{boom:null,cameraY:p.y,yaw:p.r,pitch:.36});
+      f.hud();
+      const {left,right,top,bottom}=f.guide.getBoundingClientRect();
+      const banner=f.structure('banner');
+      function render() {
+        f.drawGL();
+        const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;
+        const pixels=new Uint8Array(w*h*4);
+        gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+        return pixels;
+      }
+      const views=[1,4].map(level=>{
+        g.level=level;
+        do {f.stream();}while(f.pending.length);
+        const full=render(),count=banner.n;
+        const tag=b.tag.getBoundingClientRect();
+        const readable=!b.tag.hidden && b.tag.lastChild.textContent==='100' &&
+          b.tag.scrollWidth<=b.tag.clientWidth && tag.top>=bottom;
+        banner.n=0;
+        const blank=render();
+        banner.n=count;
+        f.time+=2;
+        const repeat=render();
+        const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;
+        let flag=0,covered=0;
+        for(let i=0;i<full.length;i+=4) {
+          if(Math.abs(full[i]-blank[i])+Math.abs(full[i+1]-blank[i+1])+Math.abs(full[i+2]-blank[i+2])<=25)continue;
+          flag++;
+          const x=(i/4%w+.5)*g.vw/w,y=(h-Math.floor(i/4/w)-.5)*g.vh/h;
+          if(x>=left && x<right && y>=top && y<bottom)covered++;
+        }
+        return {level,flag,covered,readable,stable:repeat.every((v,i)=>v===full[i])};
+      });
+      place(p,0,3,Math.PI,0);
+      place(b,5,-9,-.82,4);
+      f.boom=null;f.pitch=.26;
+      f.drawGL();
+      const colors=[[1533,331],[1512,439],[979,93],[907,655]].map(([x,z])=>{
+        const e=f.atmosphere(x,z);
+        return [e.top,e.deep,e.light].map(v=>v.join());
+      });
+      // Aynı kalite denetleyicisi bir sıçramaya tepki vermesin, uzun
+      // takılmada tek geçiş yapsın ve yük düşünce kademeli toparlansın.
+      const auto=Object.assign(Object.create(g),{opts:{quality:0},level:3,pixelStep:0,
+        slow:0,fast:0,trial:0,avg:0,upgradeWait:6});
+      function frames(n,dt) {
+        for(let i=0;i<n;i++)auto.adapt(dt);
+        return [auto.level,auto.pixelStep];
+      }
+      const quality=[frames(1,.2),frames(15,.2),frames(1800,1/60),frames(120,1/30)];
+      return {views,hidden:b.tag.hidden,colors,quality};
+    });
+    assert(result.hidden,'enemy behind wall');
+    assert.deepEqual(result.quality,[[3,0],[1,2],[3,0],[2,0]]);
+    for(const view of result.views) {
+      assert(view.flag>0 && !view.covered && view.readable && view.stable,JSON.stringify(view));
+    }
+    for(let i=0;i<3;i++)assert.equal(new Set(result.colors.map(c=>c[i])).size,4);
+    console.log('PASS flag visibility, enemy labels, reduced motion, four climates',result.views);
+  }
   async function controls(p) {
     const {width,height}=p.viewportSize();
     const [ticket,yaw]=await p.evaluate(()=>{
@@ -264,6 +356,13 @@ async function run() {
     const red='fried-chiko',blue='chicken-rice-crush';
     // WebKit'te iki form aynı anda odaklanınca ikinci giriş kaybolabiliyor.
     // Ortak dünyaya katılmadan önce iki ayrı odayı sırayla hazırla.
+    if(process.env.FRONT_VISUAL) {
+      const p=await lobby(red,667,375);
+      await join(p,red);
+      await checkVisuals(p);
+      assert.deepEqual(errors,[]);
+      return;
+    }
     const a=await lobby(red,844,390);
     const b=await lobby(blue,390,844);
     const hammer=!!process.env.HAMMER;
@@ -396,6 +495,12 @@ async function run() {
     await b.mouse.move(shield.x+shield.width/2,shield.y+shield.height/2);
     await b.mouse.down();
     await Promise.all([a,b].map(page=>page.waitForFunction(id=>window.__BA._dbg().G.front.people.get(id).guard,defender)));
+    const gap=await a.evaluate(id=>{
+      const f=window.__BA._dbg().G.front;
+      return f.me.tz-f.people.get(id).tz;
+    },defender);
+    assert(gap>0 && gap<=2.85,'face-to-face separation '+gap);
+    console.log('PASS stopped facing each other',gap.toFixed(2));
     const attack=await a.locator('[data-wf=attack]').boundingBox();
     await a.mouse.move(attack.x+attack.width/2,attack.y+attack.height/2);
     await a.mouse.down();

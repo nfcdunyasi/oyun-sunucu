@@ -21,6 +21,62 @@ const {Front,FrontierTerrain,fieldKey,fieldMesh,TILE,STRIDE,FIELD_W,FIELD_D,tree
 `)();
 
 let now=0;
+// 100 ms'ye sınırlanan animasyon süresi, kalkan yenilemesini geciktirmesin.
+function heldShield(frameMs) {
+  let clock=0,missed=0,sends=0;
+  const battle=createWorld(()=>clock);
+  const actor=battle.join('fried-chiko',0,1,()=>{});
+  const f=Object.assign(Object.create(Front.prototype),{
+    me:actor,guardPointer:1,time:0,yaw:0,keys:new Set(),
+    send(action,data) {
+      assert.equal(action,'frontMove');
+      sends++;
+      battle.input(actor,{...data,ticket:actor.id});
+    }
+  });
+  for(;clock<3000;clock+=50) {
+    if(clock%frameMs===0) {
+      const dt=Math.min(.1,frameMs/1000);
+      f.time+=dt;
+      f.controls(dt,clock);
+    }
+    battle.tick();
+    if(!actor.guard)missed++;
+  }
+  // Bağlantı kesilirse 420 ms sunucu sınırı hâlâ geçerli.
+  clock+=450;
+  battle.tick();
+  assert(!actor.guard);
+  battle.leave(actor);
+  return {frameMs,missed,sends};
+}
+for(const ms of [50,250,300]) {
+  const result=heldShield(ms);
+  console.log('held guard',result);
+  assert.equal(result.missed,0);
+}
+
+// Yazılım çizimi yavaşladığında sürüklemeyi bırakmak bir kare daha yürütmesin.
+function releaseStick() {
+  let t=0;
+  const battle=createWorld(()=>t);
+  const actor=battle.join('fried-chiko',0,1,()=>{});
+  const f=Object.assign(Object.create(Front.prototype),{
+    me:actor,g:{},el:{},big:{},stick:{style:{},firstChild:{style:{}}},
+    move:{id:1,u:0,v:14/34},yaw:Math.PI,time:0,keys:new Set(),
+    send(action,data){battle.input(actor,{...data,ticket:actor.id});}
+  });
+  f.bind();
+  f.controls(.1,t);
+  t=10;
+  f.el.onpointerup({type:'pointerup',pointerId:1});
+  const start=actor.z;
+  for(t=50;t<=250;t+=50)battle.tick();
+  battle.leave(actor);
+  return start-actor.z;
+}
+assert.equal(releaseStick(),0);
+
 const world=createWorld(()=>now);
 const player=world.join('direkt',0,1,()=>{});
 const state=world.view(player);
@@ -162,6 +218,34 @@ function spawnViews() {
   console.log('PASS',views,'spawn views of torso and banner, min horizontal distance',min.toFixed(2));
 }
 spawnViews();
+
+// Dört kapının iki yanındaki flamalar gerçek duvara oturmalı.
+// Aynı hizada sur etiketi gizlemeli, açık geçit gizlememeli.
+function gateViews() {
+  const f=Object.assign(Object.create(Front.prototype),{terrain});
+  let raised=0,open=0;
+  for(const s of sites) {
+    const {panels}=f.gateProfile(s);
+    assert.equal(panels.length,8);
+    for(const {u,v,swap,rise} of panels) {
+      const x=s.x+(swap?v:u),z=s.z+(swap?u:v);
+      const c=terrain.cell(x,z);
+      assert.equal(c.gate,s);
+      assert.equal(16+rise,c.base);
+      if(rise)raised++;
+      const dx=swap?.8:0,dz=swap?0:.8;
+      const blocked=(x,z,y)=>f.obscured({x:x-dx,z:z-dz,y},x+dx,y+1.74,z+dz);
+      assert(blocked(x,z,c.base),s.name);
+      if(u<0)continue;
+      const gx=swap?x:s.x,gz=swap?s.z:z;
+      assert(!blocked(gx,gz,terrain.cell(gx,gz).y),s.name);
+      open++;
+    }
+  }
+  assert(raised>0);
+  console.log('PASS',open,'open gates,',open*2,'wall banners,',raised,'on raised terrain');
+}
+gateViews();
 
 function cameraRoutes() {
   const f=Object.assign(Object.create(Front.prototype),{g:{},terrain,time:0});

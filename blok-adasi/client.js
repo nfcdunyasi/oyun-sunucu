@@ -1020,7 +1020,9 @@ html.ba-active,html.ba-active body{overscroll-behavior:none;overflow:hidden!impo
 #ky.ba .wf-call{bottom:calc(var(--bt) + 10px);width:max-content;max-width:clamp(116px,100% - 2 * (var(--r) + 34px + var(--sword) + var(--shield)),42%);color:#ffdf8a;font-size:13px}
 #ky.ba .wf-call:empty{display:none}
 #ky.ba .wf-tags{inset:0;z-index:1}
-#ky.ba .wf-tags div{position:absolute;transform:translate(-50%,-100%);font-size:11px;padding:4px 7px;border-radius:6px;border-bottom:3px solid;max-width:130px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ky.ba .wf-tags div{position:absolute;display:flex;transform:translate(-50%,-100%);font-size:11px;padding:4px 7px;border-radius:6px;border-bottom:3px solid;max-width:130px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ky.ba .wf-tags span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#ky.ba .wf-tags strong{margin-left:5px;color:#fff}
 #ky.ba .wf-stick,#ky.ba .ba-frontier [data-wf=attack]{bottom:calc(var(--bt) + 14px);border:2px solid #ffffffb5;border-radius:50%;display:grid;place-items:center;aspect-ratio:1}
 #ky.ba .wf-stick{left:calc(var(--l) + 14px);background:#07274652;width:clamp(78px,23vmin,116px)}
 #ky.ba .wf-stick[data-pace]{border-color:var(--pace);box-shadow:inset 0 0 0 3px #08233999}
@@ -1064,9 +1066,12 @@ html.ba-active,html.ba-active body{overscroll-behavior:none;overflow:hidden!impo
  #ky.ba .wf-call{bottom:calc(var(--bt) + 38px + var(--sword) + var(--jump));max-width:90%}
  #ky.ba .wf-name{max-width:calc(100vw - 201px);padding-inline:6px}
 }
-@media(max-height:360px) and (min-width:520px){
- #ky.ba .wf-guide{top:var(--t);left:53%;min-width:135px;max-width:29%}
- #ky.ba .wf-name{max-width:24vw}
+@media(orientation:landscape) and (min-width:520px) and (max-height:480px){
+ #ky.ba .wf-guide{top:var(--t);left:55%;display:flex;align-items:center;gap:8px;min-width:0;width:max-content;max-width:43%;font-size:12px;padding:4px 8px 7px}
+ #ky.ba .wf-guide div{display:flex;align-items:center;min-width:0}
+ #ky.ba .wf-guide strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ #ky.ba .wf-guide span{border-left:1px solid #ffffff45;padding-left:8px;flex-shrink:0;max-width:52%}
+ #ky.ba .wf-name{max-width:calc(33vw - 65px)}
 }
 @media(prefers-reduced-motion:reduce){#ky.ba *{animation:none!important;transition:none!important}}
 `;
@@ -1079,7 +1084,7 @@ function styleBA() {
 }
 
 /* ============================ doku atlası (16 piksellik karolar, 8×8) ============================ */
-const T = { grassTop: 0, grassSide: 1, dirt: 2, stone: 3, sand: 4, logSide: 5, logTop: 6, leaves: 7, gold: 8, gem: 9, bedrock: 10, water: 11, rose: 12, daisy: 13, tall: 14, chestSide: 15, chestTop: 16, chestFront: 17, brick: 18, planks: 19, color0: 20, crack0: 32, white: 42, coal: 43, iron: 44, emer: 45, tnt: 46, tntTop: 47, snowTop: 48, snowSide: 49, ice: 50, sandstone: 51, sandstoneTop: 52, cactus: 53, cactusTop: 54, magma: 55, obsidian: 56, basalt: 57, basaltTop: 58, palm: 59, pine: 60, ashLeaves: 61, tropical: 62 };
+const T = { grassTop: 0, grassSide: 1, dirt: 2, stone: 3, sand: 4, logSide: 5, logTop: 6, leaves: 7, gold: 8, gem: 9, bedrock: 10, water: 11, rose: 12, daisy: 13, tall: 14, chestSide: 15, chestTop: 16, chestFront: 17, brick: 18, planks: 19, color0: 20, crack0: 32, white: 42, coal: 43, iron: 44, emer: 45, tnt: 46, tntTop: 47, snowTop: 48, snowSide: 49, ice: 50, sandstone: 51, sandstoneTop: 52, cactus: 53, cactusTop: 54, magma: 55, obsidian: 56, basalt: 57, basaltTop: 58, palm: 59, pine: 60, ashLeaves: 61, tropical: 62, ashlar: 63 };
 const CANOPY = [T.leaves, T.palm, T.pine, T.ashLeaves, T.tropical];
 const FACE_T = (t, f, map = 0) => {
   // yüz sırası: 0 +x, 1 -x, 2 +y, 3 -y, 4 +z, 5 -z
@@ -1267,6 +1272,15 @@ function drawAtlas() {
   tile(T.obsidian, (x, y, r, r2) => { let c = vary([30, 22, 46], r, 10); if (r2 > 0.82) c = [62, 44, 96]; if (hsh(x, y, 73) > 0.95) c = [120, 96, 168]; return c; });
   tile(T.basalt, (x, y, r) => vary(x % 5 === 0 ? [52, 52, 58] : [78, 78, 86], r, 14));
   tile(T.basaltTop, (x, y, r, r2) => vary(x % 5 === 0 || y % 5 === 0 ? [56, 56, 62] : r2 < 0.5 ? [84, 84, 92] : [74, 74, 82], r, 12));
+  // Atlasın son karesi yalnız Dünya Fethi surları için. Kaydırmalı iki
+  // sıra kesme taş, aydınlık üst pah ve derin derz.
+  tile(T.ashlar,(x,y,r,r2)=>{
+    const u=(x+(y<8?0:8))%16,v=y%8;
+    if(!u || !v)return vary([70,77,93],r,10);
+    const base=v===1 || u===1?[183,184,180]:v===7 || u===15?[107,116,130]:
+      y<8?[149,152,158]:[138,144,155];
+    return vary(base,r*.38+r2*.62,22);
+  });
   tile(T.white, () => [255, 255, 255]);
   g.putImageData(img, 0, 0);
   return cv;
@@ -2612,6 +2626,7 @@ class FrontierTerrain extends FrontierField {
 
 // Maden Avı'nın atlası ve yedi bileşenli köşe düzeni. Yalnızca üst
 // yüzleri ve komşusundan yüksek kalan duvarları oluştur.
+const fieldChannels=['top','hor','fog','sunC','light','cloud','shallow','deep'];
 const fieldUV=Array.from({length:64},(_,t)=>UV(t));
 const quadOrder=[0,1,2,0,2,3];
 function fieldFace(buf,x,y,z,f,tile,light,kind=0,corners=null) {
@@ -2639,6 +2654,24 @@ function facade(c,h) {
   return row===5 || row===3?c.trim:c.trim===15?36:3;
 }
 
+function wallTile(c,h,face) {
+  const type=facade(c,h);
+  return type===3 && c.building!=='house'?T.ashlar:FACE_T(type,face);
+}
+
+// Güneşe dönük üst kenarı aydınlık tut, iç köşelerle duvar diplerini koyulaştır.
+// Dört köşeyi bir kez hesapla. Komşu parça yüklü olmasa da aynı pay kullanılır.
+function sideLight(out,cells,i,f,h,low) {
+  for(let v=0;v<4;v++) {
+    const point=FACES[f].c[v];
+    const edge=f<2?(point[2]?STRIDE:-STRIDE):(point[0]?1:-1);
+    const level=h+point[1],wall=cells[i+edge].floor;
+    const floorShade=level===low?.66:level===low+1?.9:1;
+    out[v]=floorShade*(wall>level?.64:wall===level?.86:1);
+  }
+  return out;
+}
+
 function fieldMesh(tile) {
   const op=[],wa=[],pl=[],trees=[],cells=tile.cells,ao=[1,1,1,1];
   const steps=[1,-1,0,0,STRIDE,-STRIDE],sides=[0,1,4,5];
@@ -2654,8 +2687,9 @@ function fieldMesh(tile) {
     for(const f of sides) {
       const low=cells[i+steps[f]].floor;
       for(let h=low;h<y;h++) {
-        const material=c.building?facade(c,h):h===y-1?type:h<y-3?3:type===1 || type===34?2:type;
-        fieldFace(op,x,h,z,f,FACE_T(material,f),FACES[f].k*(h===low?.81:.96));
+        const material=h===y-1?type:h<y-3?3:type===1 || type===34?2:type;
+        const tex=c.building?wallTile(c,h,f):FACE_T(material,f);
+        fieldFace(op,x,h,z,f,tex,FACES[f].k,0,sideLight(ao,cells,i+steps[f],f,h,low));
       }
     }
     if(c.water) {
@@ -3011,6 +3045,10 @@ class Front {
     // Tek pakette birden fazla kale değişebilir. Ses ve altyazı aynı olayı izlesin.
     let call;
     const now=this.lastPacket;
+    // Durağan savunmayı uzun çizim aralarında gelen dünya paketleriyle
+    // yenile. Sekme gizlenince veya bağlantı kesilince komut gönderme.
+    if(this.lastGuard && !this.lastX && !this.lastZ && now-this.sent>160 &&
+       !document.hidden && !this.g.offline)this.controls(0,now);
     const offer=(key,site)=>{
       if(!call || urgency[key]>urgency[call.key] ||
         (key===call.key && fieldDist(this.me,site)<fieldDist(this.me,call.site)))call={key,site};
@@ -3135,13 +3173,22 @@ class Front {
       if(e.pointerId===this.move?.id) {
         this.move=null;
         this.stick.style.transform=this.stick.firstChild.style.transform='';
+        // Sonraki kare gecikse de sancağın önünde dur. Diğer parmağın
+        // tuttuğu kalkanı veya saldırıyı kesmeden yönü güncelle.
+        if(!this.g.offline && (this.lastX || this.lastZ)) {
+          this.sent=null;
+          this.controls(0,performance.now());
+        }
       }
       if(e.pointerId===this.turn?.id)this.turn=null;
       if(e.pointerId===this.jumper) {
         if(e.type!=='pointerup')this.jump=false;
         this.jumper=null;
       }
-      if(e.pointerId===this.guardPointer)this.guardPointer=null;
+      if(e.pointerId===this.guardPointer) {
+        this.guardPointer=null;
+        if(this.lastGuard && !this.g.offline)this.controls(0,performance.now());
+      }
       if(e.pointerId===this.strike) {
         if(e.type!=='pointerup')this.tap=false;
         this.strike=null;
@@ -3174,7 +3221,7 @@ class Front {
     this.chart.hidden=!this.chart.hidden;
     this.mapAt=0;
   }
-  controls(dt) {
+  controls(dt,now) {
     if(this.me.back)return;
     const has=k=>Number(this.keys.has(k));
     this.yaw+=dt*2.5*(has('arrowleft')-has('arrowright'));
@@ -3186,15 +3233,17 @@ class Front {
     const attack=!guard && (this.tap || this.strike!=null || !!has(' '));
     // Dövüşte kamera yönünü koru. Yakındaki bir rakip arkaya döndürmesin.
     const yaw=guard || attack || !(x || z)?this.yaw:Math.atan2(x,z);
+    // Sunucu 420 ms sonra girişi bırakır. Uzun karelerde 100 ms ile
+    // sınırlanan animasyon saati yerine gerçek kare zamanını kullan.
     if(this.jump || this.sent==null || guard!==this.lastGuard ||
-      ((x || z || attack || guard) && this.time-this.sent>.16) || (this.time-this.sent>.05 &&
+      ((x || z || attack || guard) && now-this.sent>160) || (now-this.sent>50 &&
       (this.jumpSent || this.tap || run!==this.lastRun || x!==this.lastX || z!==this.lastZ || yaw!==this.lastYaw || attack!==this.lastAttack))) {
       this.send('frontMove',{x,z,yaw,attack,guard,run,jump:!!this.jump});
       this.lastRun=run;
       this.lastGuard=guard;
       this.jumpSent=this.jump;
       this.jump=false;
-      this.sent=this.time;
+      this.sent=now;
       this.lastX=x;this.lastZ=z;this.lastYaw=yaw;this.lastAttack=attack;
       this.tap=false;
     }
@@ -3330,15 +3379,36 @@ class Front {
       }
     }
   }
-  tag(p,x,y) {
-    if(p===this.me || p.back || x<0 || x>this.g.vw || y<0 || y>this.g.vh || fieldDist(this.me,p)>21) {
+  // Baş hizasından kameraya kadar yalnız ışının kestiği sütunları dolaş.
+  // Su yüzeyi saydamdır. Eğik çizimde kameranın arkasındaki kesiti de hesaba kat.
+  obscured(p,cx,cy,cz,top) {
+    const dx=cx-p.x,dz=cz-p.z,y=p.y+1.74,dy=cy-y;
+    const sx=Math.sign(dx),sz=Math.sign(dz);
+    let x=Math.floor(p.x),z=Math.floor(p.z),t=0;
+    while(t<1) {
+      const tx=dx?(x+(sx>0?1:0)-p.x)/dx:Infinity;
+      const tz=dz?(z+(sz>0?1:0)-p.z)/dz:Infinity;
+      const end=Math.min(tx,tz,1);
+      const c=this.cell(x,z);
+      if(!c.water && (top?top(c):c.floor)>y+dy*(dy<0?end:t))return true;
+      if(tx<=tz)x+=sx;
+      if(tz<=tx)z+=sz;
+      t=end;
+    }
+    return false;
+  }
+  tag(p,x,y,cam) {
+    if(p===this.me || p.back || x<0 || x>this.g.vw || y<0 || y>this.g.vh || fieldDist(this.me,p)>21 ||
+       (cam && this.obscured(p,cam.cx,cam.cy,cam.cz))) {
       p.tag.hidden=true;return;
     }
     p.tag.hidden=false;
     p.tag.style.left=x+'px';p.tag.style.top=y+'px';
     p.tag.style.borderBottomColor=p.team===this.me.team?'#43eebe':'#ff645b';
-    const name=(p.protectedSpawn?'Koruma':p.guard?'Kalkan':bannerInfo(p.team)[0])+' · '+p.hp;
-    if(p.tag.textContent!==name)p.tag.textContent=name;
+    if(!p.tag.firstChild)p.tag.append(document.createElement('span'),document.createElement('strong'));
+    const name=p.protectedSpawn?'Koruma':p.guard?'Kalkan':bannerInfo(p.team)[0];
+    if(p.tag.firstChild.textContent!==name)p.tag.firstChild.textContent=name;
+    if(p.tag.lastChild.textContent!==String(p.hp))p.tag.lastChild.textContent=p.hp;
   }
   releaseTile(tile) {
     const X=this.g.X;
@@ -3488,8 +3558,23 @@ class Front {
     if(!this.meshes.has(key))this.meshes.set(key,build());
     return this.meshes.get(key);
   }
-  structure(kind) {
-    return this.mesh(kind,()=>{
+  // Kıyı ve tepelerde her kapı kendi tabanından yükselir. Eşit yükseklik
+  // dizileri aynı tamponu kullanır. Bayrak rengi değişince geometri kalır.
+  gateProfile(site) {
+    if(!site.gates) {
+      const panels=[];
+      for(const a of [-1,1])for(const b of [-1,1])for(const swap of [false,true]) {
+        const u=3*a,v=7*b;
+        const base=this.cell(site.x+(swap?v:u),site.z+(swap?u:v)).base;
+        panels.push({u,v,swap,rise:base-GROUND});
+      }
+      site.gates={panels,key:'standards:'+panels.map(p=>p.rise).join(',')};
+    }
+    return site.gates;
+  }
+  structure(kind,site) {
+    const gates=kind==='standards'?this.gateProfile(site):null;
+    return this.mesh(gates?gates.key:kind,()=>{
       const mb=new MB('lit'),stone=C('#677693',0),light=C('#bac7cd',0),gold=C('#ffc435',.15);
       if(kind==='keep') {
         mb.box(-.85,0,-.85,.85,.33,.85,stone);
@@ -3504,27 +3589,31 @@ class Front {
         }
       } else if(kind==='standards') {
         // İç ve dış cepheye bakan sekiz flama tek tamponu paylaşır.
-        const cloth=C('#ffffff',.16),hem=C('#968aa5',0);
-        for(const a of [-1,1])for(const b of [-1,1])for(const swap of [false,true]) {
+        const cloth=C('#f7fcff',1),hem=C('#69709b',1),ink=C('#343451',1);
+        for(const {u,v,swap,rise} of gates.panels) {
           const panel=(half,y,h,tint,depth=.52)=>{
-            const u=3*a,v=7*b;
+            y+=rise;
             if(swap)mb.box(v-depth,y,u-half,v+depth,y+h,u+half,tint);
             else mb.box(u-half,y,v-depth,u+half,y+h,v+depth,tint);
           };
-          panel(.39,1.47,1.87,cloth);
-          panel(.26,1.23,.24,cloth);
-          panel(.12,1.06,.17,hem);
-          panel(.48,3.34,.13,gold);
-          for(let i=-2;i<=2;i++)panel(.25-Math.abs(i)*.09,2.38+i*.13,.13,C('#493547',0),.535);
+          panel(.46,1.36,2.06,ink);
+          panel(.37,1.4,1.86,cloth,.54);
+          panel(.29,1.17,.23,cloth);
+          panel(.14,1.03,.14,hem);
+          panel(.49,3.26,.16,hem,.55);
+          for(let i=-2;i<=2;i++)panel(.27-Math.abs(i)*.1,2.28+i*.14,.14,ink,.56);
         }
       } else if(kind==='banner') {
-        mb.box(0,2.78,-.07,1.5,3.9,.07,C('#ffffff',.08));
-        mb.box(1.5,2.65,-.07,1.87,3.69,.07,C('#dddddd',0));
-        mb.box(.09,2.83,-.08,.16,3.86,.08,C('#70544b',0));
+        const ink=C('#32344e',1),fold=C('#94a5c4',1),silk=C('#ffffff',1);
+        mb.box(0,2.67,-.07,1.54,3.92,.07,ink);
+        mb.box(.14,2.76,-.08,1.48,3.85,.08,silk);
+        mb.box(1.38,2.61,-.09,1.6,3.74,.09,fold);
+        for(const y of [2.61,3.27])mb.box(1.6,y,-.07,1.94,y+.45,.07,silk);
         for(let j=-2;j<=2;j++) {
-          const w=.315-Math.abs(j)*.11;
-          mb.box(.84-w,3.28+j*.12,-.08,.84+w,3.4+j*.12,.08,C('#463751',0));
+          const w=.37-Math.abs(j)*.13;
+          mb.box(.77-w,3.23+j*.14,-.1,.77+w,3.37+j*.14,.1,ink);
         }
+        mb.box(.68,3.21,-.11,.86,3.39,.11,silk);
       } else if(kind==='shield') {
         const steel=C('#b6edff',.08),blue=C('#186491',0),rim=C('#214065',0);
         // Sol ele bağlı, aşağı doğru daralan katmanlı kalkan.
@@ -3560,7 +3649,7 @@ class Front {
         mb.box(-.24,.18,-.065,.24,.28,.065,gold);
         mb.box(-.085,.28,-.04,.085,1.36,.04,C('#b9fbff',.35));
         mb.box(-.04,1.36,-.04,.04,1.47,.04,C('#ffffff',.4));
-      } else if(kind==='team')mb.box(-.305,.97,-.172,.305,1.2,.172,C('#ffffff',.1));
+      } else if(kind==='team')mb.box(-.305,.97,-.19,.305,1.2,.19,C('#ffffff',1));
       else mb.box(-.39,0,-.31,.39,.018,.31,C('#344336',0));
       return mb.build(this.g.X);
     });
@@ -3613,9 +3702,38 @@ class Front {
     const last=Math.min(this.distance,(this.me.x-x)*this.fx+(this.me.z-z)*this.fz+4);
     return bottom+last*rise>=top-(kind===3?3.2:1.2)?1:2;
   }
+  // Aynı iklim ızgarasında gök, ufuk, ışık ve iki su tonunu birlikte geçir.
+  // Durağan bir kamerada renkleri tekrar hesaplama. Maden Avı paleti sabit kalır.
+  atmosphere(x,z) {
+    if(!this.sky) {
+      const E=this.sky={};
+      for(const name of fieldChannels)E[name]=new Float32Array(3);
+      E.cloudT=E.cloud;
+      E.day={...DAY,sunC:E.sunC};
+    }
+    const E=this.sky;
+    if(x===E.x && z===E.z)return E;
+    E.x=x;E.z=z;
+    const span=16,i=Math.floor(x/span)*span,j=Math.floor(z/span)*span;
+    const a=fieldClimate(i,j),b=fieldClimate(i+span,j);
+    const c=fieldClimate(i,j+span),d=fieldClimate(i+span,j+span);
+    const region=a===b && a===c && a===d?a:-1;
+    if(region>=0 && E.region===region)return E;
+    E.region=region;
+    const u=(x-i)/span,v=(z-j)/span;
+    for(const name of fieldChannels)for(let k=0;k<3;k++) {
+      const l=lerp(ENV[a][name][k],ENV[b][name][k],u);
+      const r=lerp(ENV[c][name][k],ENV[d][name][k],u);
+      E[name][k]=lerp(l,r,v);
+    }
+    // Karda ve açık renkli kumda güneş alan yüzlerin desenini koru.
+    const ice=lerp(lerp(+(a===2),+(b===2),u),lerp(+(c===2),+(d===2),u),v);
+    for(let k=0;k<3;k++)E.light[k]*=.94-.09*ice;
+    return E;
+  }
   drawGL(){
     const game=this.g,X=game.X,gl=X.gl,m=game.mats,p=this.me;
-    const [w,h,aspect]=game.resize(),E=ENV[0];
+    const [w,h,aspect]=game.resize(),E=this.atmosphere(p.x,p.z);
     const {cx,cy,cz,tx,ty,tz}=this.camera(aspect);
     const sx=this.fx,sz=this.fz;
     const fov=aspect<1?1.19:1.05;
@@ -3654,14 +3772,17 @@ class Front {
       const ahead=(s.x-p.x)*sx+(s.z-p.z)*sz;
       if(fieldDist(s,p)>this.far || ahead< -12)continue;
       M.set(m.a,s.x,GROUND,s.z,0);
-      drawMesh(X,this.structure('standards'),m.a,hexRGB(bannerInfo(s.owner)[1]));
+      drawMesh(X,this.structure('standards',s),m.a,hexRGB(bannerInfo(s.owner)[1]));
       if(ahead<-.85)continue;
       drawMesh(X,this.structure('keep'),m.a);
       M.set(m.a,s.x,GROUND,s.z,this.yaw+Math.PI+(game.reduced?0:.12*Math.sin(this.time*3)));
       drawMesh(X,this.structure('banner'),m.a,hexRGB(bannerInfo(s.owner)[1]));
     }
+    // Tek geçişte siluete ince gök ışığı ver. Ayakları zemine gölgeyle bağla.
+    gl.uniform4f(X.lit.u.uRim,.59,.79,1,.18);
     for(const a of this.people.values()) {
       if(a.back || fieldDist(a,p)>29) {a.tag.hidden=true;continue;}
+      gl.uniform3f(X.lit.u.uAO,a.y,1.15,.28);
       if(!(a.f&8)) {
         M.set(m.a,a.x,this.cell(a.x,a.z).y+.035,a.z,a.r);
         drawMesh(X,this.structure('shadow'),m.a);
@@ -3675,7 +3796,7 @@ class Front {
       const d=t[3]*a.x+t[7]*y+t[11]*a.z+t[15];
       if(d<=.1)a.tag.hidden=true;
       else this.tag(a,game.vw*(1+(t[0]*a.x+t[4]*y+t[8]*a.z+t[12])/d)/2,
-        game.vh*(1-(t[1]*a.x+t[5]*y+t[9]*a.z+t[13])/d)/2);
+        game.vh*(1-(t[1]*a.x+t[5]*y+t[9]*a.z+t[13])/d)/2,f);
     }
     // Saydam su en son çizilmeli ki yüzücünün bacakları su altında kalsın.
     this.drawLand(X,f,E,drift);
@@ -3724,7 +3845,7 @@ class Front {
           if(drop<=0)return;
           g.setTransform(du,dv,0,vertical,x,y);
           for(let j=0;j<drop;j++) {
-            const tile=c.building?FACE_T(facade(c,top(c)-1-j),0):j===0?side:c.type===1?T.dirt:T.stone;
+            const tile=c.building?wallTile(c,top(c)-1-j,0):j===0?side:c.type===1?T.dirt:T.stone;
             paint(tile,-.01,j,1.02,1.02);
           }
           rect(0,0,1,drop,'#111c3348');
@@ -3754,6 +3875,7 @@ class Front {
     }
     for(const {site,tree,u,v,a} of upright.sort((a,b)=>b.d-a.d)) {
       if(u< -2*k||u>w+2*k||v<0||v>h+4*k)continue;
+      if(a && a!==p && this.obscured(a,a.x-sn*range,a.y+1.74+range*tilt/lift,a.z-cs*range,top))continue;
       g.save();g.translate(u,v);g.scale(k,k);
       if(tree) {
         rect(-.64,-.15,1.28,.3,'#09243448');
@@ -3820,7 +3942,7 @@ class Front {
   }
   frame(now,dt) {
     this.time+=dt;
-    if(!this.g.offline)this.controls(dt);
+    if(!this.g.offline)this.controls(dt,performance.now());
     const k=1-Math.exp(-dt*17);
     for(const a of this.people.values()) {
       a.walk=Math.abs(a.tx-a.x)+Math.abs(a.tz-a.z)>.04;
@@ -5988,7 +6110,12 @@ class Game {
     if (this.slow>1.6 && (this.level>1 || this.pixelStep<2)) {
       // Üst seviye hemen yavaşladıysa aynı geçişi sürekli tekrarlama.
       this.upgradeWait=this.trial>0 ? Math.min(60,this.upgradeWait*2) : 6;
-      if (this.level>1) this.level--;
+      // Dünya Fethi'nde sürekli 80 ms üzerindeki karelerde ara boyutları
+      // atla. Her tuval değişiminde girişlerin tekrar gecikmesini önle.
+      if (this.front && this.avg>.08) {
+        this.level=1;
+        this.pixelStep=2;
+      } else if (this.level>1) this.level--;
       else this.pixelStep++;
       this.slow=this.trial=0;
     } else if (this.fast>this.upgradeWait && this.level<3) {
