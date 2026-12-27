@@ -22,11 +22,36 @@ function duel(test) {
   };
   place(a,0,0);
   place(b,0,-2);
-  try {test(a,b,place,step);} finally {w.leave(a);w.leave(b);}
+  try {test(a,b,place,step,input);} finally {w.leave(a);w.leave(b);}
 }
 
 const strike={attack:true};
 const shield={guard:true};
+duel((a,b,place,step,input)=>{
+  step(2000);
+  input(a,strike);
+  input(a,{});
+  input(a,strike);
+  step(50,{});
+  assert.equal(b.hp,66);
+  input(a,strike);
+  step(50,{}); // Bekleme süresindeki dokunuş sıraya alınmaz.
+  step(470,{});
+  assert.equal(b.hp,66);
+  input(a,strike);
+  step(50,shield);
+  assert(a.guard);
+  input(a,strike);
+  step(50,{yaw:0}); // Döndükten sonra arkaya hasar yok.
+  step(520); // Boşa savrulan kılıcın bekleme süresi de dolsun.
+  input(a,strike);
+  step(421,{});
+  assert.equal(b.hp,66);
+  input(a,strike);
+  step(50,{});
+  assert.equal(b.hp,32);
+});
+console.log('PASS batched taps, cooldown, guard, direction and stale press');
 for(const [name,ax,az,bx,bz,yaw,damage] of [
   ['exact range',0,0,0,-2.85,Math.PI,34],
   ['out of range',0,0,0,-2.86,Math.PI,0],
@@ -49,6 +74,87 @@ for(const [name,ax,az,bx,bz,yaw,damage] of [
   assert.equal(b.hp,100-2*damage,name);
 });
 console.log('PASS reach, direction, gate, wall, diagonal corner both ways, trunk and 519/520 ms');
+
+const north={z:-1,run:true},south={z:1,run:true};
+const near=(a,b)=>assert(Math.abs(a-b)<1e-7,a+' vs '+b);
+for(const ms of [50,150]) {
+  // Duruş bir veya iki yönün gidiş dönüşü kadar gecikse de karşılıklı
+  // adımlar simetrik kalmalı. Doğuş koruması geçince iki kılıç da vurur.
+  for(const firstStops of [0,1,2])duel((a,b,place,step)=>{
+    place(a,0,1.4);place(b,0,-1.4);
+    step(2000);
+    const center=(a.z+b.z)/2;
+    step(ms,north,south);
+    near(a.z+b.z,2*center);
+    for(let t=0;t<400;t+=ms)step(ms,firstStops===1?{}:north,firstStops===2?{}:south);
+    assert(a.z>b.z && a.z-b.z<2.85);
+    if(!firstStops)near(a.z+b.z,2*center);
+    step(ms,strike,strike);
+    assert.deepEqual([a.hp,b.hp],[66,66]);
+  });
+  duel((a,b,place,step)=>{
+    for(let t=0;t<1000;t+=ms)step(ms,north,south);
+    assert(a.z<b.z,'held sprint passes');
+    const z=a.z;
+    step(ms,north,south);
+    near(z-a.z,8.1*ms/1000);
+  });
+  duel((a,b,place,step)=>{
+    step(ms,north,south);
+    const x=a.x;
+    step(ms,{x:1,run:true},south);
+    near(a.x-x,8.1*ms/1000);
+  });
+  for(const mode of ['side','ally','standing','jump','walk','wall'])duel((a,b,place,step)=>{
+    if(mode==='side')place(b,.5,-2);
+    if(mode==='ally')b.team=a.team;
+    if(mode==='wall'){place(a,4,8);place(b,4,6);}
+    const z=a.z;
+    step(ms,mode==='walk'?{z:-1}:north,mode==='standing'?{}:{...south,jump:mode==='jump'});
+    const travel=(mode==='walk'?5.4:8.1)*ms/1000;
+    near(z-a.z,mode==='wall'?Math.min(.3,travel):travel);
+  });
+}
+console.log('PASS head-on sprints, staggered stops, mutual hit, pass, sidestep, ally, jump and wall');
+
+// İki ayrı oyuncu son sunucu görüntüsünde sancağa 1,1 blok kalınca
+// çubuğu bırakıyor. Gidiş ve dönüş gecikmesine 32 ms tepki süresi ekle.
+let cases=0,misses=0;
+for(const ms of [50,100,150])for(const firstView of [0,50,100])
+for(const offset of [0,50,100,150,200,250,300,350,400])
+for(const lagA of [0,80,160])for(const lagB of [0,80,160])duel((a,b,place,step)=>{
+  const center=a.z;
+  place(a,0,4.3);place(b,0,-4.3);
+  let stopA=Infinity,stopB=Infinity,view=firstView;
+  for(let t=0;t<=3500;t+=ms) {
+    step(ms,t>=lagA && t<stopA?north:{},t>=offset+lagB && t<stopB?south:{});
+    if(t>=view) {
+      if(Math.abs(a.z-center)<1.1 && stopA===Infinity)stopA=t+2*lagA+32;
+      if(Math.abs(b.z-center)<1.1 && stopB===Infinity)stopB=t+2*lagB+32;
+      view=t+100;
+    }
+    if(t>=stopA && t>=stopB)break;
+  }
+  cases++;
+  if(!Number.isFinite(stopA+stopB) || !(a.z>b.z && a.z-b.z<=2.85))misses++;
+});
+assert.equal(misses,0,'missed approaches out of '+cases);
+console.log('PASS',cases,'approaches with independent delays and starts up to 400 ms apart');
+
+for(let pause=350;pause<=750;pause+=50)duel((a,b,place,step)=>{
+  place(a,0,4.3);place(b,0,-4.3);
+  for(let t=0;t<=1200;t+=50) {
+    const missing=t>pause && t<pause+550,z=a.z;
+    step(50,missing?null:t>=1100?{}:north,t>=1200?{}:south);
+    if(missing && t-pause>420)near(z,a.z);
+  }
+  assert(a.z>b.z && a.z-b.z<2.85);
+  step(2000);
+  const z=b.z;
+  step(50,{},south);
+  near(b.z-z,8.1*.05);
+});
+console.log('PASS 550 ms input gap, stale runner stops, opponent remains ahead, slowdown expires');
 
 for(const [yaw,damage] of [[0,10],[Math.PI/3,10],[Math.PI/3+.001,34],[Math.PI,34]]) {
   duel((a,b,place,step)=>{

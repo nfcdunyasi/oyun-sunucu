@@ -74,11 +74,50 @@ function advanceAxis(ground,along,across,delta,isX,ceiling) {
   return next;
 }
 
-const gravity=26, jumpSpeed=10.8;
+const gravity=26, jumpSpeed=10.8, inputMs=420;
 const speeds={[PACE.walk]:5.4,[PACE.run]:8.1,[PACE.swim]:4.5};
 function pace(a,tile) {
   if(tile.water)return PACE.swim;
   return a.run && (a.dx || a.dz)?PACE.run:PACE.walk;
+}
+
+// İki oyuncu hareket etmeden önce aynı konumlar üzerinden yaklaşmayı ölç.
+// Dur komutları ayrı adımlarda gelebilir. Çubuğu bırakanın son yönü
+// yalnız diğer koşucunun yavaşlamasında kullanılır, hareket üretmez.
+function limitRush(ground,humans,now) {
+  const approachMs=1800,closeSpeed=1.2,windowSeconds=inputMs/1000;
+  for(const a of humans) {
+    const speed=a.run?Math.hypot(a.dx,a.dz):0;
+    if(a.back || a.air || a.jump || a.pace===PACE.swim) {
+      a.rush=null;
+    } else if(!a.dx && !a.dz) {
+      if(a.rush && now-a.rush.at>approachMs)a.rush=null;
+    } else if(speed>.9) {
+      a.rush??={};
+      a.rush.x=a.dx/speed;
+      a.rush.z=a.dz/speed;
+      a.rush.at=now;
+      a.rush.speed=speeds[PACE.run];
+    } else a.rush=null;
+  }
+  for(let i=0;i<humans.length;i++) {
+    const a=humans[i],u=a.rush;
+    if(!u)continue;
+    for(let j=i+1;j<humans.length;j++) {
+      const b=humans[j],v=b.rush;
+      if(!v || a.team===b.team || a.y!==b.y || u.x*v.x+u.z*v.z>-.9)continue;
+      const x=b.x-a.x,z=b.z-a.z,gap=Math.hypot(x,z)-2*body;
+      // Yalnız gövdeler aynı hat üzerindeyse. Yan geçiş ve geri çekilme serbest.
+      if(gap>=2*speeds[PACE.run]*windowSeconds || x*u.x+z*u.z<=0 || x*v.x+z*v.z>=0 ||
+        Math.abs(x*u.z-z*u.x)>=2*body || Math.abs(x*v.z-z*v.x)>=2*body ||
+        !clearStrike(ground,a,b))continue;
+      // Son girişin geçerlilik süresinde kapanabilecek boşluğu eşit paylaş.
+      // Alt sınır, basılı tutan oyuncuların birbirini kilitlemesini önler.
+      const limit=Math.max(closeSpeed,gap/(2*windowSeconds));
+      u.speed=Math.min(u.speed,limit);
+      v.speed=Math.min(v.speed,limit);
+    }
+  }
 }
 function move(ground,a,ms) {
   // Tek zaman adımında iki blok birden tırmanma. Havadayken yalnız
@@ -98,7 +137,8 @@ function move(ground,a,ms) {
   if(!ms || (!a.air && !a.dx && !a.dz))return;
   const count=Math.ceil(ms*60/1000),dt=ms/1000/count;
   for(let i=0;i<count;i++) {
-    const stride=(a.bot?2.35:speeds[a.pace])*dt;
+    const speed=a.pace===PACE.run && a.rush?a.rush.speed:speeds[a.pace];
+    const stride=(a.bot?2.35:speed)*dt;
     if(a.air) {
       a.y+=a.vy*dt-.5*gravity*dt*dt;
       a.vy-=gravity*dt;
@@ -172,7 +212,7 @@ function createWorld(clock=Date.now,directory) {
     Object.assign(a,{x:home.x+Math.sin(angle)*4.3,z:home.z+Math.cos(angle)*4.3,
       yaw:angle+Math.PI,hp:100,dx:0,dz:0,attack:false,back:0,hit:0,
       vy:0,air:false,jump:false,jumpHeld:false,run:false,pace:PACE.walk,
-      guardHeld:false,guard:false,impact:null,
+      guardHeld:false,guard:false,impact:null,rush:null,tapUntil:0,
       born:now,swing:0,protectedUntil:now+(a.bot?0:1400),inputAt:now});
     a.y=ground(Math.floor(a.x),Math.floor(a.z)).y;
   }
@@ -214,17 +254,23 @@ function createWorld(clock=Date.now,directory) {
     a.dz=p.z/norm;
     a.yaw=p.yaw%(Math.PI*2);
     a.guardHeld=p.guard===true;
+    a.inputAt=clock();
+    // Mobil ağ basma ve bırakmayı aynı adımda iletebilir. Yalnız ilk
+    // basışı bir fizik adımı sakla. Kalkan ve güncel bakış yönü öncelikli.
+    if(a.guardHeld)a.tapUntil=0;
+    else if(!a.attack && p.attack===true)a.tapUntil=a.inputAt+inputMs;
     a.attack=!a.guardHeld && p.attack===true;
     a.run=!a.guardHeld && p.run===true;
     if(p.jump===true && !a.jumpHeld && !a.air)a.jump=true;
     a.jumpHeld=p.jump===true;
-    a.inputAt=clock();
   }
   function award(a) {
     if(!a.bot && a.merit<RANKS[RANKS.length-1].min)a.merit++;
   }
   function startSwing(a,now) {
-    if(a.back || !a.attack || (a.swing && now-a.swing<(a.bot?1150:KITS[a.kit].interval)))return false;
+    const requested=a.attack || (a.tapUntil>0 && now<=a.tapUntil);
+    a.tapUntil=0;
+    if(a.back || !requested || (a.swing && now-a.swing<(a.bot?1150:KITS[a.kit].interval)))return false;
     a.swing=now;
     a.impact=null;
     a.protectedUntil=0;
@@ -300,6 +346,13 @@ function createWorld(clock=Date.now,directory) {
       if(actors.size===humans.length && now-humans[0].born>4500 && actors.size<32)
         add('@guard',3,null,regions[0]);
     } else for(const p of actors)if(p.bot)actors.delete(p);
+    // Paket kesilince de çubuğu bırakmış gibi dur. Diğer oyuncu bir
+    // anda tam hıza dönüp duran oyuncunun arkasına geçmesin.
+    for(const a of humans)if(now-a.inputAt>inputMs) {
+      a.dx=a.dz=0;
+      a.attack=a.run=a.guardHeld=false;
+    }
+    limitRush(ground,humans,now);
     for(const a of actors) {
       if(a.back) { if(now>=a.back)spawn(a,now); continue; }
       if(a.bot) {
@@ -309,10 +362,11 @@ function createWorld(clock=Date.now,directory) {
         if(enemy)a.yaw=Math.atan2(enemy.x-a.x,enemy.z-a.z);
         a.dx=d>1.5 && enemy?Math.sin(a.yaw):0;
         a.dz=d>1.5 && enemy?Math.cos(a.yaw):0;
-      } else if(now-a.inputAt>420) { a.dx=a.dz=0; a.attack=a.run=a.guardHeld=false; }
+      }
       // Hamle bitmeden kalkan açılmaz. Tüm savunmalar isabetten önce güncellenir.
       a.guard=a.guardHeld && (!a.swing || now-a.swing>=KITS[a.kit].recovery);
       move(ground,a,dt);
+      if(a.pace===PACE.run && a.rush?.speed<=speeds[PACE.walk])a.pace=PACE.walk;
       if(!a.bot && a.hp<100 && now-a.hit>4500)a.hp=Math.min(100,a.hp+dt*.009);
     }
     // Aynı adımda savrulan iki silah da hedefini ölümden önce belirler.

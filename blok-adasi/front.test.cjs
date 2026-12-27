@@ -481,19 +481,57 @@ async function run() {
     await p.setViewportSize({width,height});
     console.log('PASS combined controls, rotation, blur and visibility',width,height);
   }
-  async function advance(p) {
+  async function advance(p,pixels=14) {
     // Sol hareket alanını ileri sürükle. Sunucunun doğruladığı konumda dur.
     const stick=await p.locator('.wf-stick').boundingBox();
     const x=stick.x+stick.width/2,y=stick.y+stick.height/2;
     await p.mouse.move(x,y);
     await p.mouse.down();
-    // Yavaş yazılım çiziminde de rakibin arkasına koşmadan karşısında dur.
-    await p.mouse.move(x,y-14);
+    await p.mouse.move(x,y-pixels);
     await p.waitForFunction(()=>{
       const f=window.__BA._dbg().G.front;
       return Math.hypot(f.me.tx-f.sites[0].x,f.me.tz-f.sites[0].z)<1.1;
     });
     await p.mouse.up();
+  }
+  async function targetAustralia(p) {
+    const map=p.locator('.wf-chart canvas'),rect=await map.boundingBox();
+    await map.tap({position:{x:rect.width*.86,y:rect.height*.69}});
+    await p.waitForFunction(()=>window.__BA._dbg().G.front.goal?.name==='Avustralya');
+  }
+  // İki yönde de aynı gecikmeyi uygula. Bırakma komutu gönderildikten
+  // sonra son sunucu konumunu bekle, geçici bir kareyi başarı sayma.
+  async function approach(a,b,delay) {
+    const pages=[a,b];
+    // Bir önceki odadan son çıkışta muhafız doğmuşsa bilet sırasına
+    // göre taraflar yer değiştirebilir. Gerçek başlangıç yönünü koru.
+    const [startA,startB]=await Promise.all(pages.map(p=>p.evaluate(()=>window.__BA._dbg().G.front.me.tz)));
+    assert(Math.abs(Math.abs(startA-startB)-8.6)<.01);
+    await Promise.all(pages.map(p=>p.evaluate(ms=>{
+      const f=window.__BA._dbg().G.front,send=f.send,sync=f.sync;
+      f.sync=function(v){setTimeout(()=>sync.call(this,v),ms);};
+      f.send=function(cmd,d){setTimeout(()=>send.call(this,cmd,d),ms);};
+    },delay)));
+    await Promise.all(pages.map(p=>advance(p,52)));
+    await a.waitForTimeout(780);
+    const positions=await Promise.all(pages.map(p=>p.evaluate(()=>{
+      const f=window.__BA._dbg().G.front;
+      return [...f.people.values()].map(u=>[u.tz,u.pace]);
+    })));
+    assert.deepEqual(positions[0],positions[1]);
+    const [[az,pa],[bz,pb]]=positions[0];
+    const gap=(az-bz)*Math.sign(startA-startB);
+    console.log('52 px',delay,'ms per direction',startA,startB,'to',az,bz,'gap',gap.toFixed(2));
+    assert(gap>0 && gap<=2.85);
+    assert.deepEqual([pa,pb],[PACE.walk,PACE.walk]);
+    await a.waitForFunction(()=>window.__BA._dbg().G.front.sites[0].contested);
+    // İki kılıç, kamerayı çevirmeden aynı yönde tek darbe.
+    await a.tap('[data-wf=attack]');
+    await Promise.all(pages.map(p=>p.waitForFunction(()=>{
+      const [,enemy]=window.__BA._dbg().G.front.people.values();
+      return enemy.hp===66;
+    })));
+    console.log('PASS head-on sprint, contested flag and directional sword hit');
   }
   try {
     const red='fried-chiko',blue='chicken-rice-crush';
@@ -517,6 +555,16 @@ async function run() {
     }
     const a=await lobby(red,844,390);
     const b=await lobby(blue,390,844);
+    if(process.env.FRONT_SPRINT) {
+      await join(a,red);
+      await join(b,blue);
+      await a.waitForFunction(()=>window.__BA._dbg().G.front.people.size===2);
+      await b.tap('[data-wf=map]');
+      await targetAustralia(b);
+      await approach(a,b,Number(process.env.DELAY||0));
+      assert.deepEqual(errors,[]);
+      return;
+    }
     const hammer=!!process.env.HAMMER;
     const heavy=hammer?a:b;
     await heavy.tap('[data-page=gear]');
@@ -616,11 +664,8 @@ async function run() {
     assert.equal(await voice.getAttribute('aria-pressed'),'false');
     await voice.tap();
     assert.equal(await voice.getAttribute('aria-pressed'),'true');
-    const map=b.locator('.wf-chart canvas');
     assert.equal(await b.locator('.wf-save').getAttribute('data-state'),'ready');
-    const rect=await map.boundingBox();
-    await map.tap({position:{x:rect.width*.86,y:rect.height*.69}});
-    await b.waitForFunction(()=>window.__BA._dbg().G.front.goal?.name==='Avustralya');
+    await targetAustralia(b);
     await Promise.all([advance(a),advance(b)]);
     await a.waitForFunction(()=>window.__BA._dbg().G.front.sites[0].contested);
     console.log('PASS mobile map target, joystick, contested flag');
@@ -684,9 +729,7 @@ async function run() {
     await a.tap('[data-wf=map]');
     assert.match(await a.locator('.wf-career').textContent(),/Onbaşı.*2\/3 puan/);
     await a.locator('.wf-save[data-state=saved]').waitFor({state:'visible'});
-    const atlas=a.locator('.wf-chart canvas'),box=await atlas.boundingBox();
-    await atlas.tap({position:{x:box.width*.86,y:box.height*.69}});
-    await a.waitForFunction(()=>window.__BA._dbg().G.front.goal?.name==='Avustralya');
+    await targetAustralia(a);
     console.log('PASS respawn, capture, gate allegiance and rank, unguarded damage',damage);
 
     // Yeniden doğan oyuncu çembere dönsün. İlk sahibi uzak bir hedef
