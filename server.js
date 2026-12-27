@@ -10169,7 +10169,7 @@ var require_blokAdasi = __commonJS({
             const room=rooms.rooms.get(p.code);
             if(room?.game?.view!==view)return;
             conquest=require("./blok-adasi/conquest.cjs").world;
-            const actor=conquest.join(room.source,p.choice,colorOf(pid),api.update,p.kit);
+            const actor=conquest.join(room.source,p.choice,colorOf(pid),api.update,p.kit,p.atlas);
             if(actor)warriors.set(pid,actor);
             else api.toast("Dünya dolu. Biraz sonra tekrar dene.",pid);
             api.update();

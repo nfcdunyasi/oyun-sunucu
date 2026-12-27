@@ -2,17 +2,7 @@
 
 // Bir sunucu sürecindeki bütün Blok Adası odaları aynı cepheyi paylaşır.
 // Eşit aralıklı silindirik izdüşüm. 180°B–180°D, 85°K–75°G.
-const {FrontierField,FIELD_W:width,FIELD_D:depth,PACE,KITS,RANKS}=require('./client.js');
-const sites=[
-  ['Anadolu',33,39],['Avrupa',8,49],['Kuzey',20,65],['İberya',-5,39],
-  ['Atlas',-6,26],['Nil',30,24],['Kongo',21,-3],['Güney Afrika',25,-27],
-  ['Arabistan',47,23],['Hindistan',78,21],['Orta Asya',68,46],['Sibirya',105,63],
-  ['Çin',111,35],['Japonya',139,36],['Hindiçin',102,15],['Borneo',114,0],
-  ['Avustralya',134,-25],['Yeni Zelanda',172,-42],['Alaska',-151,65],
-  ['Kanada',-101,55],['Batı Amerika',-115,39],['Doğu Amerika',-81,36],
-  ['Meksika',-102,22],['Andlar',-75,-9],['Amazon',-54,-6],['Patagonya',-69,-46],
-  ['Grönland',-44,72],['Brezilya',-47,-23]
-];
+const {centers,expandAtlas,FrontierField,FIELD_W:width,FIELD_D:depth,PACE,KITS,RANKS}=require('./client.js');
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const round=x=>Math.round(x*100)/100;
 const radius=3.25, captureMs=3000;
@@ -158,8 +148,8 @@ function move(ground,a,ms) {
 }
 
 function createWorld(clock=Date.now,directory) {
-  const regions=sites.map(([name,lon,lat])=>({
-    name,x:Math.floor((lon+180)*width/360)+.5,z:Math.floor((85-lat)*depth/160)+.5,
+  const regions=centers.map(([name,x,z])=>({
+    name,x,z,
     owner:'',claim:'',progress:0,contested:false,occupants:[]
   }));
   // Sahipliği ilk oyuncunun doğacağı kale seçilmeden önce yükle.
@@ -222,10 +212,11 @@ function createWorld(clock=Date.now,directory) {
     actors.add(a);
     return a;
   }
-  function join(source,choice,avatar,notify,kit) {
+  function join(source,choice,avatar,notify,kit,atlas) {
     if(actors.size>=32)return null;
     const team=source && source!=='direkt'?source:DEMO[choice===1?1:0];
     const a=add(team,avatar,notify,null,kit===1?1:0);
+    a.atlas=atlas===1;
     if(!timer) {
       last=clock();
       timer=setInterval(tick,50);
@@ -313,7 +304,7 @@ function createWorld(clock=Date.now,directory) {
     r.contested=false;
     r.occupants.length=0;
     for(const a of actors) {
-      if(a.back || distance(a,r)>radius)continue;
+      if(a.back || Math.abs(a.x-r.x)>radius || distance(a,r)>radius)continue;
       r.occupants.push(a);
       if(a.team===r.claim)claimantPresent=true;
       if(team && team!==a.team)r.contested=true;
@@ -397,18 +388,23 @@ function createWorld(clock=Date.now,directory) {
     }
   }
   function view(me) {
+    const frame=broadcast || snapshot(clock());
     return {ticket:me.id,width,depth,radius,kills:me.kills,
-      territory:territory?.status(me.team) ?? 'session',
-      ...(broadcast || snapshot(clock()))};
+      territory:territory?.status(me.team) ?? 'session',units:frame.units,
+      ...(me.atlas?{atlas:frame.atlas}:{sites:frame.sites??=expandAtlas(frame.atlas)})};
   }
   function snapshot(now) {
+    // Her paket tek başına yeterli. Sabit konumları ve boş sancakları
+    // mobil bağlantıda tekrar gönderme. Eski istemciler tam listeyi alır.
+    const atlas=[];
+    regions.forEach((r,i)=>{
+      if(!r.owner && !r.claim && !r.contested)return;
+      const site=[i,r.owner,r.claim,Math.round(r.progress*100/captureMs),+r.contested];
+      if(r.contested)site.push(r.occupants.map(a=>a.id));
+      atlas.push(site);
+    });
     return {
-      sites:regions.map(r=>{
-        const site=[r.name,r.x,r.z,r.owner,r.claim,Math.round(r.progress*100/captureMs),+r.contested];
-        // Yuvarlanmış konumlar çember sınırında iki farklı oyuncu sayısı vermesin.
-        if(r.contested)site.push(r.occupants.map(a=>a.id));
-        return site;
-      }),
+      atlas,
       units:Array.from(actors,a=>[a.id,a.team,a.avatar,round(a.x),round(a.z),round(a.yaw),Math.ceil(a.hp),
         Math.max(0,a.back-now),a.swing,a.hit,Number(a.bot),round(a.y),Number(a.air),a.pace,
         +a.guard,+(now<a.protectedUntil),a.impact,a.kit,a.merit])};

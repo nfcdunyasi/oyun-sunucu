@@ -62,7 +62,7 @@ for(const [name,ax,az,bx,bz,yaw,damage] of [
   ['diagonal corner',2,7,3,6,Math.PI*.75,0],
   ['reverse corner',3,6,2,7,-Math.PI*.25,0],
   ['past corner',2,7,2.9,6,Math.PI*.75,34],
-  ['across trunk',0,-71,0,-73,Math.PI,0]
+  ['across trunk',-97,-454,-97,-456,Math.PI,0]
 ])duel((a,b,place,step)=>{
   place(a,ax,az);place(b,bx,bz);
   const [attacker]=step(2000,{attack:true,yaw,damage:999});

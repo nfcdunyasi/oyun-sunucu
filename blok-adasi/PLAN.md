@@ -1,5 +1,16 @@
 # Blok Adası geliştirme planı
 
+## Dünya Fethi · daha büyük dünya ve 174 yeni şehir
+
+**V3 sonrası kullanıcı isteği tamamlandı.** `73cca0f` sürümündeki 2.592 × 1.152 blokluk alan 5.184 × 2.304 bloğa (11.943.936 hücre) çıktı. Mevcut 28 bölgeyle birlikte 202 fethedilebilir sancak var. Harita menüsünden uzaklığa göre en yakın sekiz hedef veya Türkçe alfabetik listedeki herhangi bir şehir seçilebiliyor.
+
+- Natural Earth kıyı çizgisini aynı izdüşümde korudum. Şehir merkezlerini nehirleri ve birbirlerinin kalelerini kapatmayacak kuru zemine yaklaştırdım. Konumlar yaklaşık. İlk taramada dört iskele kenarında ve güney kıyısında bir noktada çıkış yoktu. Basamaklar ve Andlar'daki avlu düzeltmesinden sonra `terrain.test.cjs` 11.885.427 ağaçsız hücrenin tümünden dönüş buldu. 202 sancağın gidiş dönüşünde sunucu 485.086 blok yürüttü. 808 kapı, 650 ev, 6.464 doğuş ve 8 nehir geçti.
+- `streaming.test.cjs` iki 960 blokluk gidiş dönüşte en çok 112 parça tuttu ve tamponları serbest bıraktı. 12.928 doğuş görüşü ve 1.344 kamera açısı geçti. Dünya yürüdükçe yükleniyor.
+- Sabit şehir konumları iki tarafta aynı tablodan geliyor. Her paket yalnızca sahipli, ele geçirilmekte olan veya çekişmeli sancakları taşıyor. 12 hareketsiz oyuncu ve tarafsız haritada tek güncellemenin toplam JSON boyutu eski sürümde 23.943, yeni tam listede 98.427, mobil pakette 12.087 bayt. Sahiplik arttıkça paket büyür. `conquest.test.cjs` normal ve FRONT_STRESS koşularında 0/80/160 ms gecikme, kopma ve dönüş geçti. Üç saniyede 72 mobil paket toplam 72.234 bayt tuttu.
+- Önceki sürümle boş dizinde üretilen 28 sahipli kaydı yeni sürümde açtım. 28 sahip aynı kaldı, yeni 174 şehir tarafsızdı. `territory`, `capture`, `melee` ve `gear` testleri geçti. Altı takımla 202 bölgenin tamamı yeniden yüklendi.
+- `front.test.cjs` mobil Chromium (WebGL ve CPU) ve WebKit'te yatay ve dikey geçti. İki istemci 2.568 örnekte anlaştı. İstanbul listeden, Avustralya haritadan seçildi. Dövüş, fetih, savunma ve Maden Avı'na dönüş geçti. `mining.test.cjs` geniş koşuda beş harita ve ek tohumlarda 1.040/1.040 oyuncu puan aldı.
+- Fiziksel telefon, gerçek mobil ağ ve pil tüketimi ölçülmedi. Sonraki doğrulama kalabalık kıyı şehirlerinde gerçek telefonda hedef seçimi ve uzun yol performansı. V3 kapalı kalır.
+
 ## V3 · Lobi ve Dünya Fethi
 
 ### Dünya Fethi · 12 aşamalı geliştirme planı

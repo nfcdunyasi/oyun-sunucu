@@ -20,34 +20,34 @@ function walk(x,z,count,ms=50) {
 
 function obstacles() {
   // İki bağımsız konum. İlk engelde durmak ikincisini gizlemesin.
-  assert(field.sample(1533,259).tree);
-  assert.equal(field.sample(1533,131).y-field.sample(1533,132).y,7);
+  assert(field.sample(2970,207).tree);
+  assert.equal(field.sample(1825,259).y-field.sample(1825,260).y,7);
   for(const ms of [50,150]) {
-    Object.assign(player,{x:1533.5,z:261.5});
+    Object.assign(player,{x:2970.5,z:209.5});
+    walk(0,-1,10,ms);
+    assert.equal(player.z,208.2);
+    Object.assign(player,{x:1825.5,z:260.5});
     walk(0,-1,10,ms);
     assert.equal(player.z,260.2);
-    Object.assign(player,{x:1533.5,z:132.5});
-    walk(0,-1,10,ms);
-    assert.equal(player.z,132.2);
   }
   // Gövdeye çapraz bastırınca serbest yönde kay, ardından etrafından geç.
-  Object.assign(player,{x:1533.5,z:260.2});
+  Object.assign(player,{x:2970.5,z:208.2});
   walk(-1,-1,3);
-  assert.equal(player.z,260.2);
-  assert(player.x<1533);
+  assert.equal(player.z,208.2);
+  assert(player.x<2970);
   walk(-1,0,2);
   walk(0,-1,8);
-  assert(player.z<258.1);
+  assert(player.z<206.1);
   // Merkez bitişik hücredeyken de omuz gövdenin köşesinden geçmemeli.
-  Object.assign(player,{x:1532.9,z:260.5});
+  Object.assign(player,{x:2969.9,z:208.5});
   walk(0,-1,3);
-  assert.equal(player.z,260.2);
+  assert.equal(player.z,208.2);
   console.log('PASS trunk, cliff, delayed ticks, diagonal slide, corner and detour');
 }
 
 function gravity() {
-  function start(z) {
-    Object.assign(player,{x:1533.5,z,air:false,vy:0,jump:false,jumpHeld:false});
+  function start(z,x=3067.5) {
+    Object.assign(player,{x,z,air:false,vy:0,jump:false,jumpHeld:false});
     walk(0,0,1);
   }
   function step(z,jump,dt=50) {
@@ -56,7 +56,7 @@ function gravity() {
     world.tick();
   }
   for(const dt of [50,150]) {
-    start(335.8);
+    start(666.8);
     let peak=0,landed=0;
     for(let t=dt;t<=1800;t+=dt) {
       step(0,t!==dt*2,dt); // Havada bırak ve tekrar bas, sonra basılı tut.
@@ -65,38 +65,38 @@ function gravity() {
       if(landed)assert.equal(player.y,16);
     }
     assert(peak>18.2 && peak<18.25 && landed>=830 && landed<=900);
-    start(132.5);
-    for(let i=0;i<20;i++)step(-1,i===0,dt);
-    assert.equal(player.z,132.2);
-    start(261.5);
+    start(260.5,1825.5);
     for(let i=0;i<20;i++)step(-1,i===0,dt);
     assert.equal(player.z,260.2);
+    start(209.5,2970.5);
+    for(let i=0;i<20;i++)step(-1,i===0,dt);
+    assert.equal(player.z,208.2);
   }
   // Aynı yatay mesafede uçurumun üzerinden vurma, düz zeminde vur.
-  for(const z of [132.5,335.5]) {
-    start(z);
+  for(const z of [260.5,666.5]) {
+    start(z,z===260.5?1825.5:3067.5);
     Object.assign(other,{x:player.x,z:z-1});
     world.input(player,{ticket:player.id,x:0,z:0,yaw:Math.PI,attack:true});
     now+=50;
     world.tick();
     assert.equal(player.swing,now);
-    assert.equal(other.hp,z===132.5?100:66);
+    assert.equal(other.hp,z===260.5?100:66);
     walk(0,0,11);
   }
-  start(311.5);
+  start(621.5);
   walk(0,1,8);
-  assert.equal(player.z,311.8);
+  assert.equal(player.z,621.8);
   for(let i=0;i<24;i++)step(i<8?1:0,i===0);
-  assert(player.z>=312 && player.y===16 && !player.air);
-  start(131.5);
+  assert(player.z>=622 && player.y===16 && !player.air);
+  start(259.5,1825.5);
   walk(0,1,3);
   assert(player.air && player.y>20 && player.y<21);
   walk(0,0,18);
   assert(!player.air && player.y===14 && player.vy===0);
-  start(312.5);
+  start(622.5);
   walk(0,-1,12);
   walk(0,0,14);
-  assert(field.sample(1533,Math.floor(player.z)).water && player.y===12.85);
+  assert(field.sample(3067,Math.floor(player.z)).water && player.y===12.85);
   step(0,true);
   assert(player.air);
   player.back=now+100;
@@ -116,10 +116,10 @@ function travel() {
     input(0,0,50,false);
   };
   for(const [x,z,dx,dz,run,jump,speed,mode] of [
-    [1533.5,335.8,0,-1,false,false,5.4,PACE.walk],
-    [1533.5,331.5,0,-1,true,false,8.1,PACE.run],
-    [1533.5,331.5,1,1,true,false,8.1,PACE.run],
-    [1533.5,331.5,999,999,'true',false,5.4,PACE.walk],
+    [3067.5,666.8,0,-1,false,false,5.4,PACE.walk],
+    [3067.5,662.5,0,-1,true,false,8.1,PACE.run],
+    [3067.5,662.5,1,-1,true,false,8.1,PACE.run],
+    [3067.5,662.5,999,999,'true',false,5.4,PACE.walk],
     [480.5,600.5,0,-1,true,true,4.5,PACE.swim],
     [480.5,600.5,1,1,false,false,4.5,PACE.swim]
   ]) {
@@ -134,40 +134,40 @@ function travel() {
     }
   }
   // Koşu sırasında son komut eskirse dur. Gecikmede ağaç ve kaya aşılamaz.
-  start(1533.5,335.8);
+  start(3067.5,666.8);
   input(0,-1,50,true);
   for(let i=0;i<10;i++){now+=50;world.tick();}
   assert.equal(player.pace,PACE.walk);
-  assert(Math.abs(player.z-(335.8-8.1*.4))<1e-6);
-  for(const [z,edge] of [[261.5,260.2],[132.5,132.2]]) {
-    start(1533.5,z);
+  assert(Math.abs(player.z-(666.8-8.1*.4))<1e-6);
+  for(const [z,edge] of [[209.5,208.2],[260.5,260.2]]) {
+    start(z===260.5?1825.5:2970.5,z);
     for(let i=0;i<10;i++)input(0,-1,150,true,!i);
     assert.equal(player.z,edge);
   }
   // Koşarak suya düş. Geri dönüşte kıyıya yürü ve iki blokluk sete zıpla.
-  start(1533.5,315.5);
+  start(3067.5,625.5);
   for(let i=0;i<20;i++)input(0,-1,50,true);
-  assert(player.z<309 && player.y===12.85 && player.pace===PACE.swim);
+  assert(player.z<619 && player.y===12.85 && player.pace===PACE.swim);
   for(let i=0;i<20;i++)input(0,1,50,true);
-  assert.equal(player.z,311.8);
+  assert.equal(player.z,621.8);
   assert(player.pace===PACE.run && player.y===14);
   for(let i=0;i<20;i++)input(0,i<10?1:0,50,true,!i);
-  assert(player.z>312 && !player.air && player.y===16);
+  assert(player.z>622 && !player.air && player.y===16);
   console.log('PASS walk 5.4, run 8.1, swim 4.5, diagonal, seam, timeout, obstacles and shore return');
 }
 
 function crossRiver() {
-  Object.assign(player,{x:1533.5,z:331.5,air:false,vy:0,jump:false,jumpHeld:false});
+  Object.assign(player,{x:3090.5,z:662.5,air:false,vy:0,jump:false,jumpHeld:false});
   walk(0,0,1);
   for(const dx of [1,-1]) {
     const modes=[];
     for(let i=0;i<116;i++) {
       walk(dx,0,1);
       if(modes.at(-1)!==player.pace)modes.push(player.pace);
-      if(player.pace===PACE.swim)assert(field.sample(Math.floor(player.x),331).river);
+      if(player.pace===PACE.swim)assert(field.sample(Math.floor(player.x),662).river);
     }
     assert.deepEqual(modes,[PACE.walk,PACE.swim,PACE.walk]);
-    assert(dx>0?player.x>1561:Math.abs(player.x-1533.5)<.5);
+    assert(dx>0?player.x>3118:Math.abs(player.x-3090.5)<.5);
   }
   console.log('PASS Kızılırmak both ways without jumping');
 }
@@ -234,8 +234,8 @@ function settlements() {
 
 function wallCover() {
   for(const dx of [0,4,-4]) {
-    Object.assign(player,{x:1533.5+dx,z:337.5,air:false});
-    Object.assign(other,{x:1533.5+dx,z:339.5,hp:100,air:false});
+    Object.assign(player,{x:3067.5+dx,z:668.5,air:false});
+    Object.assign(other,{x:3067.5+dx,z:670.5,hp:100,air:false});
     walk(0,0,12);
     world.input(player,{ticket:player.id,x:0,z:0,yaw:0,attack:true});
     now+=50;
@@ -253,7 +253,7 @@ function reach() {
     const c=field.sample(x,z);
     if(!c.tree)heights[z*width+x]=Math.floor(c.y);
     else trees[Math.floor(z/TILE)*(width/TILE)+Math.floor(x/TILE)]++;
-    if(field.land(x,z))silhouette=(Math.imul(silhouette,31)+z*width+x)>>>0;
+    if(x%2===0 && z%2===0 && field.land(x,z))silhouette=(Math.imul(silhouette,31)+z*width/4+x/2)>>>0;
     peak=Math.max(peak,c.y);
     if(c.y>22)high++;
     if(c.type===40 && c.y<15)rock++;
@@ -295,7 +295,7 @@ function reach() {
   assert.equal(exits,heights.reduce((n,h)=>n+Number(h>0),0));
   console.log('PASS return routes to Anadolu from',exits,'non-tree cells');
   const end=search(false);
-  assert.equal(sites.length,28);
+  assert.equal(sites.length,202);
   let travelled=0;
   for(const [name,sx,sz] of sites.slice(1)) {
     const route=[];

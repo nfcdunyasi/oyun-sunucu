@@ -81,7 +81,7 @@ const world=createWorld(()=>now);
 const player=world.join('direkt',0,1,()=>{});
 const state=world.view(player);
 assert.deepEqual([FIELD_W,FIELD_D],[state.width,state.depth]);
-assert.equal(FIELD_W*FIELD_D,216*96*144);
+assert.equal(FIELD_W*FIELD_D,432*192*144);
 const sites=state.sites.map(([name,x,z],index)=>({name,x,z,index}));
 const terrain=new FrontierTerrain(sites);
 assert.equal(terrain.tiles.size,0);
@@ -254,9 +254,9 @@ function cameraRoutes() {
     assert(full.length>trunk.length && trunk.length>0);
     for(const mesh of [full,trunk])assert(mesh.length%42===0 && mesh.every(Number.isFinite));
   }
-  const poses=[[1533.5,132.2],[1533.5,132.6],[1533.5,133.5],[1533.5,135.5],
-    [1533.5,260.2],[1532.5,261.5],[1533.5,335.8]];
-  const index=(x,y,z)=>x+4096*(z+2048*y);
+  const poses=[[1825.5,260.2],[1825.5,260.6],[1825.5,261.5],[1825.5,263.5],
+    [2970.5,208.2],[2969.5,209.5],[3067.5,666.8]];
+  const index=(x,y,z)=>x+FIELD_W*(z+FIELD_D*y);
   let count=0,max=0;
   for(const [x,z] of poses) {
     const y=f.cell(x,z).y,trees=[];
@@ -290,7 +290,7 @@ function cameraRoutes() {
     }
   }
   // Duvara yaklaşırken hemen kısalmalı, dönüşte tek karede açılmamalı.
-  f.me={x:1533.5,z:132.2,y:14}; f.cameraY=14;
+  f.me={x:1825.5,z:260.2,y:14}; f.cameraY=14;
   f.pitch=.36;f.yaw=0;f.time+=1;
   f.camera(1);
   assert(f.distance<.2);
@@ -298,10 +298,10 @@ function cameraRoutes() {
   f.time+=1/60;
   f.camera(1);
   assert(f.distance>.2 && f.distance<1);
-  f.me={x:1533.5,z:260.2,y:16};f.cameraY=16;
+  f.me={x:2970.5,z:208.2,y:16};f.cameraY=16;
   f.boom=null;
   const {cx,cy,cz}=f.camera(1);
-  const trunk=f.cell(1533,259);
+  const trunk=f.cell(2970,207);
   assert(trunk.tree && f.treeView(trunk,cx,cy,cz)>0,'tree ahead is still visible');
   console.log('PASS',count,'camera views, clear torso, max distance',max.toFixed(2));
 }

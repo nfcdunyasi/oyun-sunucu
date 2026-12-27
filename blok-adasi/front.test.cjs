@@ -58,7 +58,7 @@ async function run() {
       const r=f.small.getBoundingClientRect();
       return [f.me.team,f.sites.length,!!g.X,r.left>innerWidth/2 && r.right<=innerWidth];
     });
-    assert.deepEqual(state,[team,28,safari?state[2]:!cpu,true]);
+    assert.deepEqual(state,[team,202,safari?state[2]:!cpu,true]);
   }
   // FRONT_AUDIO=1 ile boş sunucuda iki ekranda aynı bildirimleri üst üste getir.
   async function checkAudio(page) {
@@ -241,7 +241,7 @@ async function run() {
       place(b,5,-9,-.82,4);
       f.boom=null;f.pitch=.26;
       f.drawGL();
-      const colors=[[1533,331],[1512,439],[979,93],[907,655]].map(([x,z])=>{
+      const colors=[[3067,662],[3024,878],[1958,186],[1814,1310]].map(([x,z])=>{
         const e=f.atmosphere(x,z);
         return [e.top,e.deep,e.light].map(v=>v.join());
       });
@@ -495,8 +495,14 @@ async function run() {
     await p.mouse.up();
   }
   async function targetAustralia(p) {
+    const picker=p.locator('.wf-dest');
+    assert.equal(await picker.locator('optgroup').last().locator('option').count(),202);
+    await picker.selectOption('28');
+    await p.waitForFunction(()=>window.__BA._dbg().G.front.goal?.name==='İstanbul');
+    await p.tap('[data-wf=map]');
     const map=p.locator('.wf-chart canvas'),rect=await map.boundingBox();
-    await map.tap({position:{x:rect.width*.86,y:rect.height*.69}});
+    assert(rect.height>0 && rect.y>=0 && rect.y+rect.height<=p.viewportSize().height);
+    await map.tap({position:{x:rect.width*314/360,y:rect.height*110/160}});
     await p.waitForFunction(()=>window.__BA._dbg().G.front.goal?.name==='Avustralya');
   }
   // İki yönde de aynı gecikmeyi uygula. Bırakma komutu gönderildikten
@@ -620,7 +626,7 @@ async function run() {
     // Sancağın çevresindeki yüklü parçalar ve uzaktaki Himalaya ile Amazon.
     const survey=page=>page.evaluate(()=>{
       const terrain=window.__BA._dbg().G.front.terrain,rows=[];
-      for(const [x,z,dx,dz] of [[1533,331,1,0],[1533,331,0,-1],[1915,410,1,0],[864,633,1,0]]) {
+      for(const [x,z,dx,dz] of [[3090,662,1,0],[3067,642,0,-1],[3830,820,1,0],[1728,1266,1,0]]) {
         for(let i=0;i<36;i++) {
           const c=terrain.cell(x+i*dx,z+i*dz);
           rows.push([c.y,c.floor,c.type,!!c.water,!!c.river,!!c.tree]);
@@ -637,7 +643,7 @@ async function run() {
     const [left,right]=await Promise.all([survey(a),survey(b)]);
     assert.deepEqual(left,right);
     assert(left.some(row=>row[4]===true) && left.some(row=>row[0]>22) && left.some(row=>row[3]===true && !row[4]));
-    for(const type of ['wall','road','tower'])assert.equal(left.filter(row=>row[3]===type).length,112);
+    for(const type of ['wall','road','tower'])assert.equal(left.filter(row=>row[3]===type).length,808);
     console.log('PASS two clients agree on',left.length,'terrain and settlement samples');
     for(const [p,q] of [[a,b],[b,a]]) {
       const button=p.locator('[data-wf=jump]');
@@ -771,7 +777,7 @@ async function run() {
     await a.mouse.up();
     await a.waitForFunction(()=>{
       const f=window.__BA._dbg().G.front;
-      return !f.move && f.me.tz<310 && (f.me.f&8) && f.lastZ===0;
+      return !f.move && f.me.tz<620 && (f.me.f&8) && f.lastZ===0;
     });
     console.log('PASS sprint, shoreline, swim and remote pace');
     assert(await a.evaluate(()=>window.__BA._dbg().G.front.observedDefense));

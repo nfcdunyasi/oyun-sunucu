@@ -39,7 +39,12 @@ async function allSites() {
   t.step(59);
   assert.deepEqual(fs.readdirSync(root),[]);
   t.step(1);
+  for(let i=players.length;i<t.view().sites.length;i+=players.length) {
+    players.slice(0,t.view().sites.length-i).forEach((p,j)=>t.enter(p,i+j));
+    t.step(60);
+  }
   const before=t.view();
+  assert.equal(before.sites.filter(s=>s[3]).length,202);
   assert.equal(before.territory,'saving');
   for(const [i,p] of players.entries()) {
     assert.equal(before.sites[i][3],p.team);
@@ -58,7 +63,7 @@ async function allSites() {
   assert(Math.abs(Math.hypot(p.x-x,p.z-z)-4.3)<1e-6);
   assert.deepEqual([p.hp,p.merit,p.kills],[100,0,0]);
   restored.close();
-  console.log('PASS 28 concurrent claims, six teams, identical map, home spawn, no personal state');
+  console.log('PASS 202 claims (28 concurrent), six teams, identical map, home spawn, no personal state');
 }
 
 async function recovery() {

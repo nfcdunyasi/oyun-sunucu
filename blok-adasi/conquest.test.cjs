@@ -2,6 +2,7 @@
 const assert=require('node:assert/strict');
 const {io}=require('socket.io-client');
 const {createWorld}=require('./conquest.cjs');
+const {expandAtlas}=require('./client.js');
 const {setTimeout:wait}=require('node:timers/promises');
 
 function rules() {
@@ -89,13 +90,14 @@ function singleTeam() {
   const foes=()=>view().units.filter(u=>u[10]);
   assert.equal(player.team,'chicken-rice-crush');
   const sites=view().sites;
-  assert.equal(sites.length,28);
+  assert.equal(sites.length,202);
   const {width,depth}=view();
-  assert.deepEqual([width,depth],[2592,1152]);
+  assert.deepEqual([width,depth],[5184,2304]);
+  assert.equal(new Set(sites.map(s=>s[0])).size,sites.length);
   for(const [name,x,z] of sites) {
     assert(x>4 && x<width-4 && z>4 && z<depth-4,name);
     for(const [other,ox,oz] of sites)if(other!==name)
-      assert(Math.hypot(ox-x,oz-z)>view().radius*2,name+' '+other);
+      assert(Math.max(Math.abs(ox-x),Math.abs(oz-z))>=32,name+' '+other);
   }
   tick(92);
   assert.equal(foes().length,1);
@@ -106,7 +108,7 @@ function singleTeam() {
   tick(1);
   assert.equal(foes().length,0);
   world.leave(player);world.leave(rival);
-  console.log('PASS 28 separate capture zones, solo guard withdraws on PvP');
+  console.log('PASS 202 separate capture zones, solo guard withdraws on PvP');
 }
 const url='http://localhost:'+(Number(process.env.PORT)||3000);
 const clients=[];
@@ -117,7 +119,14 @@ async function until(fn){
 async function room(source,session) {
   const s=io(url,{forceNew:true,transports:['websocket'],extraHeaders:{Origin:url}});
   clients.push(s);
-  s.on('game:state',({view})=>s.v=view);
+  s.on('game:state',({view})=>{
+    if(view.front?.atlas) {
+      assert(!view.front.sites);
+      s.wireBytes=Buffer.byteLength(JSON.stringify(view.front));
+      view.front.sites=expandAtlas(view.front.atlas);
+    }
+    s.v=view;
+  });
   const call=async(event,payload)=>{
     const r=await s.timeout(3000).emitWithAck(event,payload);
     assert(r.ok,r.error);
@@ -130,7 +139,7 @@ async function room(source,session) {
   s.act=(action,payload={})=>call('game:action',{action,payload:{seed:s.v.seed,...payload}});
   await s.act('loaded');
   await until(()=>s.v.loaded);
-  await s.act('frontJoin',{code,choice:1,team:'fake'});
+  await s.act('frontJoin',{code,choice:1,team:'fake',atlas:process.env.FRONT_STRESS?1:0});
   await until(()=>s.v.front);
   s.unit=()=>s.v.front.units.find(u=>u[0]===s.v.front.ticket);
   return s;
@@ -174,7 +183,8 @@ async function stress() {
     s.on('game:state',({view})=>{
       if(!view.front)return;
       packets++;
-      bytes+=Buffer.byteLength(JSON.stringify(view.front));
+      assert(view.front.atlas && view.front.sites.length===202);
+      bytes+=s.wireBytes;
       setTimeout(()=>{s.seen=view.front;},delay);
     });
     s.move=async(z,attack=false,ticket=s.v.front.ticket)=>{
@@ -198,6 +208,7 @@ async function stress() {
   await wait(3000);
   console.log('12 idle clients, 3 s',packets,'packets',bytes,'front JSON bytes');
   assert(packets>=12 && packets<=96);
+  assert(bytes/packets<1600);
   // İki oyuncu merkeze yürür. İkinci istemci ilkine kılıçla vurur.
   await Promise.all([a.move(-1),b.move(1)]);
   await wait(150);

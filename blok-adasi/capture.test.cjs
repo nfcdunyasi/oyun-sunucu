@@ -50,7 +50,7 @@ for(const mode of ['exit','disconnect','defeat','ally'])scenario((w,join,step)=>
 scenario((w,join,step)=>{
   const a=join('A'),ally=join('A'),b=join('B');
   const sites=w.view(a).sites;
-  assert.equal(sites.length,28);
+  assert.equal(sites.length,202);
   for(const [i,[name,x,z]] of sites.entries()) {
     const site=()=>w.view(a).sites[i];
     for(const p of [a,ally])Object.assign(p,{x,z});
@@ -74,23 +74,23 @@ scenario((w,join,step)=>{
     assert.deepEqual(w.view(a).sites,w.view(b).sites);
     assert.equal(b.merit,merit);
   }
-  console.log('PASS 28 captures, defense pauses and recaptures, both teams agree');
+  console.log('PASS 202 captures, defense pauses and recaptures, both teams agree');
 });
 
 const distance=(p,s)=>Math.hypot(p.x-s[1],p.z-s[2]);
 scenario((w,join,step)=>{
   const guards=[join('A'),join('A'),join('A')],support=join('B');
-  const sites=w.view(support).sites,base=sites[0],nil=sites.find(s=>s[0]==='Nil');
+  const sites=w.view(support).sites,base=sites[0],adana=sites.find(s=>s[0]==='Adana');
   for(const p of guards)Object.assign(p,{x:base[1],z:base[2]});
   step(60);
   // Yakındaki takım desteği varken oyuncu takımından ayrılmamalı.
   const aided=join('B');
   assert(distance(aided,base)<5);
-  Object.assign(support,{x:nil[1]+4,z:nil[2]});
+  Object.assign(support,{x:adana[1]+4,z:adana[2]});
   const alone=join('C');
-  assert(distance(alone,base)>9 && distance(alone,nil)>9);
+  assert(distance(alone,base)>9 && distance(alone,adana)>9);
   w.leave(support);
-  assert(distance(join('D'),nil)<5);
+  assert(distance(join('D'),adana)<5);
   // Hiç tarafsız yer kalmazsa başkasının bölgesini ücretsiz devralma.
   for(const [,x,z] of sites.slice(1)){
     Object.assign(guards[0],{x,z});
@@ -115,7 +115,7 @@ for(const count of [1,2,3,7,11])scenario((w,join,step)=>{
   const entrant=join('chicken-rice-crush');
   const sites=w.view(entrant).sites;
   const site=sites.reduce((a,b)=>distance(entrant,a)<distance(entrant,b)?a:b);
-  assert.equal(site[0],count>=3?'Nil':'Anadolu');
+  assert.equal(site[0],count>=3?'Adana':'Anadolu');
   assert(Math.abs(distance(entrant,site)-4.3)<.001);
   assert.equal(sites[0][3],'fried-chiko');
   assert.equal(sites.filter(s=>s[3]).length,1);
@@ -143,7 +143,7 @@ for(const count of [1,2,3,7,11])scenario((w,join,step)=>{
   if(!entrant.back)assert.equal(w.view(entrant).sites[index][3],entrant.team);
   if(count>=3) {
     assert.equal(w.view(entrant).sites[0][3],'fried-chiko');
-    // Başka bir işletme Nil'i kullanamaz. Aynı işletme kendi toprağında doğar.
+    // Başka bir işletme Adana'yı kullanamaz. Aynı işletme kendi toprağında doğar.
     assert(distance(join('C'),site)>9);
     assert(distance(join(entrant.team),site)<5);
   }
