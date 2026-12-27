@@ -177,6 +177,25 @@ async function run() {
       assert.deepEqual(kits,[[red,+hammer,0],[blue,+!hammer,0]]);
     }
     console.log('PASS separate rooms, two businesses and both kits in one world');
+    // Önce normal akışı tamamla, aynı kayıt diziniyle sunucuyu yeniden
+    // başlat ve RESTORED=1 ile iki taze odadan önceki sonucu doğrula.
+    if(process.env.RESTORED) {
+      for(const page of [a,b]) {
+        await page.tap('[data-wf=map]');
+        await page.waitForFunction(()=>{
+          const f=window.__BA._dbg().G.front,s=f.sites[0];
+          return f.territory==='saved' && s.owner==='chicken-rice-crush' && !s.claim &&
+            !s.progress && !s.contested && f.me.merit===0 && f.me.hp===100 &&
+            f.ink?.startsWith('chicken-rice-crush|') && f.cell(s.x+3,s.z+7).gate.owner===s.owner &&
+            f.chart.querySelector('strong').textContent.includes('Chicken Rice Crush 1');
+        });
+        assert.match(await page.locator('.wf-save').textContent(),/Bölgeler kaydedildi/);
+        await page.tap('[data-wf=close]');
+      }
+      assert.deepEqual(errors,[]);
+      console.log('PASS restored owner, map, gates and fresh ranks after server restart');
+      return;
+    }
     // Sancağın çevresindeki yüklü parçalar ve uzaktaki Himalaya ile Amazon.
     const survey=page=>page.evaluate(()=>{
       const terrain=window.__BA._dbg().G.front.terrain,rows=[];
@@ -220,6 +239,7 @@ async function run() {
     console.log('PASS portrait and landscape jumps, both players see liftoff and landing');
     await b.tap('[data-wf=map]');
     const map=b.locator('.wf-chart canvas');
+    assert.equal(await b.locator('.wf-save').getAttribute('data-state'),'ready');
     const rect=await map.boundingBox();
     await map.tap({position:{x:rect.width*.86,y:rect.height*.69}});
     await b.waitForFunction(()=>window.__BA._dbg().G.front.goal?.name==='Avustralya');
@@ -279,6 +299,7 @@ async function run() {
     }));
     await a.tap('[data-wf=map]');
     assert.match(await a.locator('.wf-career').textContent(),/Onbaşı.*2\/3 puan/);
+    await a.locator('.wf-save[data-state=saved]').waitFor({state:'visible'});
     const atlas=a.locator('.wf-chart canvas'),box=await atlas.boundingBox();
     await atlas.tap({position:{x:box.width*.86,y:box.height*.69}});
     await a.waitForFunction(()=>window.__BA._dbg().G.front.goal?.name==='Avustralya');
@@ -331,6 +352,7 @@ async function run() {
       await page.waitForFunction(()=>window.__BA._dbg().G.front.sites[0].owner==='chicken-rice-crush');
       await page.waitForFunction(()=>window.__BA._dbg().G.front.guide.textContent.includes('Avustralya'));
       await page.tap('[data-wf=map]');
+      await page.locator('.wf-save[data-state=saved]').waitFor({state:'visible'});
       await page.waitForFunction(()=>{
         const f=window.__BA._dbg().G.front,s=f.sites[0];
         return f.ink?.startsWith('chicken-rice-crush|') && f.cell(s.x+3,s.z+7).gate.owner===s.owner &&
@@ -354,6 +376,10 @@ async function run() {
         });
       });
       assert(fits,'mobile controls '+width);
+      await b.tap('[data-wf=map]');
+      const badge=await b.locator('.wf-save').boundingBox();
+      assert(badge && badge.x>=0 && badge.x+badge.width<=width && badge.y+badge.height<=height);
+      await b.tap('[data-wf=close]');
     }
     console.log('PASS unobstructed shield, sword and jump at 320 × 568 and 568 × 320');
     await a.tap('[data-wf=back]');

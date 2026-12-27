@@ -117,11 +117,13 @@ function move(ground,a,ms) {
   }
 }
 
-function createWorld(clock=Date.now) {
+function createWorld(clock=Date.now,directory) {
   const regions=sites.map(([name,lon,lat])=>({
     name,x:Math.floor((lon+180)*width/360)+.5,z:Math.floor((85-lat)*depth/160)+.5,
     owner:'',claim:'',progress:0,contested:false,occupants:[]
   }));
+  // Sahipliği ilk oyuncunun doğacağı kale seçilmeden önce yükle.
+  const territory=directory && require('./territory.cjs').openTerritory(directory,regions);
   const ground=groundAt(regions);
   const actors=new Set();
   let serial=0,last=0,timer=null,nextSend=0;
@@ -281,6 +283,7 @@ function createWorld(clock=Date.now) {
     r.progress+=dt;
     if(r.progress>=captureMs) {
       r.owner=team;r.progress=0;r.claim='';
+      territory?.capture(r.name,team);
       for(const a of r.occupants)award(a);
     }
   }
@@ -318,6 +321,7 @@ function createWorld(clock=Date.now) {
       swings.forEach((a,i)=>strike(a,targets[i],now));
     }
     for(const r of regions)occupy(r,dt);
+    territory?.flush(now);
     if(now>=nextSend) {
       nextSend=now+100;
       for(const notify of new Set(humans.map(p=>p.notify)))notify();
@@ -326,6 +330,7 @@ function createWorld(clock=Date.now) {
   function view(me) {
     const now=clock();
     return {ticket:me.id,width,depth,radius,kills:me.kills,
+      territory:territory?.status(me.team) ?? 'session',
       sites:regions.map(r=>{
         const site=[r.name,r.x,r.z,r.owner,r.claim,Math.round(r.progress*100/captureMs),+r.contested];
         // Yuvarlanmış konumlar çember sınırında iki farklı oyuncu sayısı vermesin.
@@ -339,4 +344,8 @@ function createWorld(clock=Date.now) {
   return {join,leave,input,view,tick};
 }
 
-module.exports={createWorld,world:createWorld()};
+// Yalıtılmış test dünyaları ve Maden Avı ortak kaydı açmaz.
+let world;
+module.exports={createWorld,get world(){
+  return world??=createWorld(Date.now,process.env.BLOK_ADASI_FETIH_DIR || require('node:path').join(__dirname,'.fetih'));
+}};

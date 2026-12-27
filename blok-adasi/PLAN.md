@@ -4,7 +4,17 @@
 
 ### Dünya Fethi · 12 aşamalı geliştirme planı
 
-**Durum — İlk yedi aşama tamamlandı, 8. aşama açık.** Başlangıç sürümü `0136ab3`. V2 tamamlandı. Geçmiş kayıtları koru. Her çalışmada ilk açık aşamadan devam et. Bu bölümde durumu ve sıradaki işi güncelle. Her aşamada oyuncunun gördüğü farkı, önceki ve yeni ölçümü, testleri ve kalan sınırları kaydet. Bir aşama birden çok çalışmaya yayılabilir.
+**Durum — İlk sekiz aşama tamamlandı, 9. aşama açık.** Başlangıç sürümü `0136ab3`. V2 tamamlandı. Geçmiş kayıtları koru. Her çalışmada ilk açık aşamadan devam et. Bu bölümde durumu ve sıradaki işi güncelle. Her aşamada oyuncunun gördüğü farkı, önceki ve yeni ölçümü, testleri ve kalan sınırları kaydet. Bir aşama birden çok çalışmaya yayılabilir.
+
+**8. aşama tamamlandı · kalıcı bölge sahipliği.**
+
+- `cf0516f` ile aynı iki yerel Socket.IO odasını, aynı ileri hareketi ve aynı dizinde yeni sunucu sürecini denedim. Anadolu önceden yeniden başlatmada tarafsıza dönüyordu. Artık iki oda da Fried Chiko sancağını görüyor. 28 oyuncu aynı 50 ms adımında ayrı sancakları fethettiğinde yeni dünyaya doğru sahipleriyle dönen bölge sayısı **0/28 → 28/28**. Sahiplik ilk doğuş noktası seçilmeden önce yükleniyor.
+- Sunucu tamamlanmış fetihleri tek sırada, aynı adımdakileri birlikte yazıyor. Harita ancak ana dosya ve yedek yazıldıktan sonra “Bölgeler kaydedildi” diyor. Diski beklerken oyun sürüyor. Kayda bölge adı, oyunda tanımlı altı işletmeden birinin takım kodu, biçim sürümü ve dosya bütünlüğü için sağlama toplamı giriyor. Oyuncu, oda, konum, rütbe ve yarım fetih bilgisi girmiyor. Bağlantı ya da doğrudan girişte takım seçimi NFC temasını kanıtlamaz. Tanımsız kaynaklarla oynanabilir, onların fetihleri geçicidir.
+- `territory.test.cjs` yalıtılmış dizinlerde üç kez geçti. Ana dosyadaki takım kodu değiştirilince yedek, yedek yarım kalınca ana kayıt geri yüklendi. İki kayıt da geçersizken dosyalar korundu ve oyun geçici olarak sürdü. Yazma engeli kalktığında 5 saniye sonra yeniden deneme başarılı oldu. İlk dosya değişimini bekletip ikinci fetih sırasında tüm oyuncuları çıkardım. Son sahip geri geldi, %90'daki saldırı sıfırlandı.
+- Boş sunucularda `front.test.cjs` ve her birini aynı test dizininde yeniden başlattıktan sonra `RESTORED=1` geçti. Mobil Chromium 2B, Chromium WebGL ve WebKit'te 390 × 844 ve 844 × 390 iki yeni oda Chicken Rice Crush'ın geri aldığı Anadolu'yu, kapı rengini ve bölge sayısını doğruladı. İki oyuncunun da canı 100, rütbe puanı 0. 320 × 568 ve 568 × 320'de kayıt bilgisi ekrana sığdı.
+- `capture`, `gear`, `melee`, `terrain` (41.052 adım), `streaming`, `conquest` (12 oyuncu, 600 ortak durum), `feedback`, `movement`, `texture`, `water` ve `lobby` geçti. Standart ve `WIDE_STARTS=1 EXTRA_SEEDS=1` Maden Avı çıktıları önceki sürümle birebir aynı. Beş haritada 1.040/1.040 deneme puan aldı. İlk 80'er oyuncu 3.152, 3.342, 2.769, 3.010 ve 2.561 puan topladı.
+- Sınır tek sunucu süreci ve korunmuş yerel disk. Kayıt tamamlanmadan ani güç kesintisi, disk kaybı, birden fazla sunucunun ortak yazması, fiziksel telefon ve gerçek ağ gecikmesi sınanmadı. Canlıya yayınlanmadı.
+- **Sıradaki iş · 9. aşama** — Aynı fetih ve savunma akışında Türkçe anlatımı, darbe ve çevre seslerini ölç. Yinelenen duyuruları, uyarıların duyulmasını, altyazıyı, sessize almayı ve mobilde arka plandan dönüşü sına. Ücretli kaynak kullanma.
 
 **7. aşama tamamlandı · fetih, savunma ve geri alma.**
 
@@ -14,7 +24,7 @@
 - `capture.test.cjs` 28 sancağın tamamında iki kişilik fetih, savunmada durma ve tek kişiyle geri almayı, üç takımlı çekişmede yenilgiyi, çıkışı, kopmayı ve kalan takım arkadaşını doğruladı. `conquest.test.cjs` boş yerel sunucuda iki işletme odasında saldırgan ve savunmacı kopup tekrar bağlandığında sahiplik ile sıfırlanan ilerlemeyi, ayrıca 12 oyuncuyla 600 ortak durumu sınadı.
 - `front.test.cjs` mobil Chromium 2B, Chromium WebGL ve WebKit'te 390 × 844 ve 844 × 390 ekranlarda geçti. İki işletme de 1–1 çekişmeyi, ilk sahip savunma çağrısını gördü. Chicken Rice Crush Anadolu’yu geri alınca iki ekranda da kapı, harita ve bölge sayısı güncellendi, Avustralya hedefi geri geldi. 320 × 568 ve 568 × 320 kontrolleri geçti. Fiziksel telefon, donanım kare hızı, WebKit'te çoklu dokunma ve gerçek ağ gecikmesi doğrulanmadı.
 - `gear`, `melee`, `terrain` (28 sancak, 41.052 adım), `streaming`, `feedback`, `movement`, `texture`, `water` ve `lobby` geçti. Standart ve `WIDE_STARTS=1 EXTRA_SEEDS=1` ile genişletilmiş `mining` çıktıları önceki sürümle birebir aynı. Beş haritada 1.040/1.040 denemede puan alındı. İlk 80'er oyuncunun harita toplamları 3.152, 3.342, 2.769, 3.010 ve 2.561 puan.
-- **Sıradaki iş · 8. aşama** — Sahipliğin sunucu yeniden başladığında nasıl kaybolduğunu yalıtılmış test verisiyle ölç. Yalnız tamamlanmış fetihleri kişisel veri olmadan sakla. Eşzamanlı fetihleri, bozuk kayıttan kurtarmayı ve yeniden başlatmayı sına. İşletme bağlantısı doğrulanmış NFC kimliği sayılmaz.
+- **Önceki hedef · 8. aşama** — Sahipliğin sunucu yeniden başladığında nasıl kaybolduğunu yalıtılmış test verisiyle ölç. Yalnız tamamlanmış fetihleri kişisel veri olmadan sakla. Eşzamanlı fetihleri, bozuk kayıttan kurtarmayı ve yeniden başlatmayı sına. İşletme bağlantısı doğrulanmış NFC kimliği sayılmaz.
 
 **6. aşama tamamlandı · ekipman ve savaş içi rütbeler.**
 

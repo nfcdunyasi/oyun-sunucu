@@ -8,6 +8,16 @@ Süre bitmeden madenleri bulup kazarak en yüksek puanı topla. Kömür 1, demir
 
 Pusula, 15 blok içinde yakındaki madenlere yönelir. Benzer uzaklıktaki madenler arasında daha değerli olanı seçmeye çalışır. Volkan Adası’nın yüzeyinde, başka bir damar varsa üstü magmayla kaplı hedefi ikinci plana alır. Menzildeki tek maden magma altındaysa sinyali korur. Bu durumda yandan kazmayı dene. Maden kalmadığında yakındaki sandıkları gösterir. Oku yukarı çevirip ilerle. “5 blok · 3 aşağı” hedefin yatayda beş blok ötede, ayak seviyenden üç blok aşağıda olduğunu gösterir. “Altında” yazdığında sağ tarafta parmağını aşağı sürükle ve kazma düğmesini basılı tut. Bir damar kazıldıkça pusula yeni hedef seçer. Tur sonundaki döküm, sunucunun onayladığı puanları gösterir.
 
+## Dünya Fethi kayıtları
+
+Dünya Fethi açıldığında sunucu `blok-adasi/.fetih/` içindeki bölge sahiplerini yükler. Ayrı bir dizin kullanmak için sunucuyu başlatırken `BLOK_ADASI_FETIH_DIR` değişkenini ayarla. Her sunucu için ayrı, yazılabilir bir dizin kullan. Yeniden başlatmada aynı dizini koru. Dosyalar tek bir sunucu sürecindeki odalar arasında paylaşılır.
+
+Oyun yalnızca `frontierBusinesses()` listesinde tanımlı takımların bitmiş fetihlerini saklar. Diğer takımlar o oturumda oynar. Yeniden başlatmada her kale son kayıtlı takımına döner. Takım seçimi ve işletme bağlantısı bir üyelik doğrulaması sağlamaz.
+
+Haritadaki kayıt onayı hem `owners.json` hem de `owners.backup.json` yazıldığında görünür. Ana kayıt bozuksa sağlam yedek kullanılır. İkisi de okunamıyorsa oyun geçici olarak sürer ve dosyalara yazılmaz. Bu durumda sunucuyu durdurup dosyaları ayrı bir yerde koru, bilinen sağlam bir kopyayı geri yükle ve sunucuyu yeniden başlat. İki dosya da aynı diskte olduğu için disk kaybına karşı ayrı yedek gerekir.
+
+`node blok-adasi/territory.test.cjs` kendi geçici dizinlerini kullanır. `front.test.cjs` ve `conquest.test.cjs` için ayrı boş sunucular ve farklı boş kayıt dizinleri kullan. `front.test.cjs` bittikten sonra aynı dizinle test sunucusunu yeniden başlat ve aynı tarayıcı testini `RESTORED=1` ile çalıştır.
+
 ## Tur akışı
 
 - Oda sahibi haritayı ve 3, 5 veya 8 dakikalık süreyi seçer. İlk harita Yeşil Ada. Sırayla seçeneği her yeni turda haritayı değiştirir.

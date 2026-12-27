@@ -1,7 +1,7 @@
 (() => {
 // Sunucu ve tarayıcı aynı araziyi ve ekipman değerlerini kullanır.
 if (typeof window === 'undefined') {
-  module.exports={...frontierField(),...frontierGear()};
+  module.exports={...frontierField(),...frontierGear(),businesses:frontierBusinesses()};
   return;
 }
 // Blok Adası — bloklardan bir ada: kaz, topla, inşa et (NFC Dünyası Oyun)
@@ -1048,6 +1048,9 @@ html.ba-active,html.ba-active body{overscroll-behavior:none;overflow:hidden!impo
 #ky.ba .wf-career span{display:block;color:#d1e6ff;font-size:11px}
 @media(max-width:410px){#ky.ba .wf-title{font-size:16px}}
 #ky.ba .wf-chart strong{color:#ffdf8a;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ky.ba .wf-map-help{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:3px 12px;font-size:12px}
+#ky.ba .wf-save{font-weight:800;color:var(--mint)}
+#ky.ba .wf-save[data-state=error],#ky.ba .wf-save[data-state=session]{color:#ffb38e}
 @media(max-width:710px){
  #ky.ba .wf-name{font-size:12px;max-width:36vw}
  #ky.ba .wf-guide{top:calc(var(--t) + 65px);max-width:78%;font-size:13px}
@@ -2525,11 +2528,14 @@ function frontierGear() {
 }
 const {KITS,RANKS,rankOf}=frontierGear();
 const CHART_SCALE=FIELD_W/216;
-const realms={
-  'fried-chiko':['Fried Chiko','#ff5447'],'chicken-rice-crush':['Chicken Rice Crush','#16cfef'],
-  'los-bravos':['Los Bravos','#f49922'],springfield:['Springfield','#8de833'],
-  eliz:['Eliz','#e970c8'],'durum-max':['Dürüm Max','#b48dff'],'@guard':['Muhafız','#fb8a42']
-};
+function frontierBusinesses() {
+  return {
+    'fried-chiko':['Fried Chiko','#ff5447'],'chicken-rice-crush':['Chicken Rice Crush','#16cfef'],
+    'los-bravos':['Los Bravos','#f49922'],springfield:['Springfield','#8de833'],
+    eliz:['Eliz','#e970c8'],'durum-max':['Dürüm Max','#b48dff']
+  };
+}
+const realms={...frontierBusinesses(),'@guard':['Muhafız','#fb8a42']};
 function bannerInfo(team) {
   if(!team)return ['Tarafsız','#ffe185'];
   if(Object.hasOwn(realms,team))return realms[team];
@@ -2753,7 +2759,7 @@ function frontHTML(){
       <div class="wf-title"><b>Dünya Fethi</b><div class="wf-career"></div><button data-wf="close" aria-label="Haritayı kapat" class="icon">${icon('close')}</button></div>
       <canvas width="864" height="384" aria-label="Hedef bölge seç"></canvas>
       <strong></strong>
-      <span>Hedef seçmek için haritaya dokun. Bayrağın yanında 3 saniye kal.</span>
+      <div class="wf-map-help">Hedefe dokun · Sancağı 3 sn tut<span class="wf-save" role="status"></span></div>
     </div>
   </section>`;
 }
@@ -2796,7 +2802,8 @@ class Front {
     this.el.style.setProperty('--team',bannerInfo(this.me.team)[1]);
     this.bind();
     const start=closest(this.sites,this.me);
-    if(!start.threat)this.notify(start.owner===this.me.team?'Sıradaki sancağı pusulada izle':
+    const owned=this.sites.filter(s=>s.owner===this.me.team).length;
+    if(!start.threat)this.notify(start.owner===this.me.team?start.name+' · '+owned+' bölge sizde':
       start.name+' · Bayrağı 3 saniye koru',4);
     this.g.snd.play('portal','stone',.65);
   }
@@ -2806,6 +2813,16 @@ class Front {
     this.expiry=this.time+seconds;
   }
   sync(v) {
+    const territory=v.territory || 'session';
+    if(territory!==this.territory) {
+      this.territory=territory;
+      const badge=this.chart.querySelector('.wf-save');
+      badge.dataset.state=territory;
+      badge.textContent=({
+        ready:'',saving:'Kaydediliyor…',saved:'✓ Bölgeler kaydedildi',
+        session:'Takımın fetihleri geçici',error:'Kayıt yok · Fetihler geçici'
+      })[territory];
+    }
     if(v.kills>this.kills)this.notify('Rakibi yendin · '+v.kills);
     this.kills=v.kills;
     this.radius=v.radius;
@@ -6405,7 +6422,7 @@ class Game {
         (this.cpu?'<p>WebGL kullanılamıyor. Düşük çözünürlüklü uyumluluk modu açık.</p>':`<div class="mode">${presets.map((name,i)=>`<button data-quality="${i}" aria-pressed="${i===opt.quality}">${name}</button>`).join('')}</div>`)+
         Object.entries(prefs).filter(([k])=>k!=='quality' && (k!=='haptics' || typeof navigator.vibrate==='function') && !(this.cpu && k==='range')).map(([k,[label,min,max,,unit]])=>`<label class="setting"><span>${label} <output>${opt[k]}${unit}</output></span><input type="range" aria-label="${label}" data-opt="${k}" min="${min}" max="${max}" value="${opt[k]}"></label>`).join('')+
         '<p>Ses düzeyleri, masanın müzik ve efekt düğmeleri açıkken geçerlidir.</p>';
-      if (this.page==='help' && this.fort) content='<p><strong>Savaşa gir</strong> · Solda sürükleyerek yürü, daha uzağa sürükleyerek koş. Sağda sürükleyerek etrafına bak. Ok düğmesiyle zıpla. Klavyede Shift ile koş, J ile zıpla. Savaştan önce ekipmanını seç. Rakibe dönüp silah düğmesine bas. Mavi kalkanı veya F tuşunu basılı tutarak önden gelen darbeleri hafiflet. Denizi yüzerek geçebilirsin.</p><p>Haritaya dokun ve bir hedef seç. Bayrağın çevresini 3 saniye koru. Rakip girince ilerleme durur. Çemberden takımının son oyuncusu da çıkarsa ilerleme silinir. Çekişmede önce takımının, sonra rakiplerin sayısını görürsün. Kırmızı halka kendi kalene saldırı olduğunu gösterir. Savunmak için çembere gir.</p><p>İşletmenin ele geçirdiği bölgeler takım rengine döner ve sunucu yeniden başlayana kadar kalır.</p><p>Klavyede WASD ile yürü, yön tuşlarıyla dön, boşlukla saldır. M ile haritayı aç.</p><p><strong>Tatbikat</strong> · Haritadaki turkuaz kale senin. Kendi sınırındaki parlak bölgelere dokunarak ilerle. Rakip bot her hamlenden sonra bir bölge alır.</p><p>◆ işaretli madenler 2, diğer bölgeler 1 puan. Yedi hamlede veya takımlardan biri kuşatıldığında en yüksek puan kazanır. Tatbikat yalnızca bu cihazda oynanır.</p>';
+      if (this.page==='help' && this.fort) content='<p><strong>Savaşa gir</strong> · Solda sürükleyerek yürü, daha uzağa sürükleyerek koş. Sağda sürükleyerek etrafına bak. Ok düğmesiyle zıpla. Klavyede Shift ile koş, J ile zıpla. Savaştan önce ekipmanını seç. Rakibe dönüp silah düğmesine bas. Mavi kalkanı veya F tuşunu basılı tutarak önden gelen darbeleri hafiflet. Denizi yüzerek geçebilirsin.</p><p>Haritaya dokun ve bir hedef seç. Bayrağın çevresini 3 saniye koru. Rakip girince ilerleme durur. Çemberden takımının son oyuncusu da çıkarsa ilerleme silinir. Çekişmede önce takımının, sonra rakiplerin sayısını görürsün. Kırmızı halka kendi kalene saldırı olduğunu gösterir. Savunmak için çembere gir.</p><p>Fethettiğin kale takımının rengine döner. Haritada “Bölgeler kaydedildi” yazdığında, sunucu yeniden başlasa da kayıtlı kaleler takımında kalır. Tanımlı olmayan takımların fetihleri geçicidir. Rütbe ve yarım kalan fetihler kaydedilmez.</p><p>Klavyede WASD ile yürü, yön tuşlarıyla dön, boşlukla saldır. M ile haritayı aç.</p><p><strong>Tatbikat</strong> · Haritadaki turkuaz kale senin. Kendi sınırındaki parlak bölgelere dokunarak ilerle. Rakip bot her hamlenden sonra bir bölge alır.</p><p>◆ işaretli madenler 2, diğer bölgeler 1 puan. Yedi hamlede veya takımlardan biri kuşatıldığında en yüksek puan kazanır. Tatbikat yalnızca bu cihazda oynanır.</p>';
       else if (this.page==='help') content=`
         <p><strong>Hedef</strong> · Süre dolmadan en çok maden puanını topla. Taş, toprak ve ağaç puan vermez.</p>
         <p><strong>Maden pusulası</strong> · Ok yukarı bakana kadar dön ve ilerle. “5 blok · 3 aşağı” gördüğünde ok yönünde beş blok ilerle, ardından üç blok aşağı kaz. “Altında” yazınca doğrudan aşağı bak. Pusula, yakında maden kalmazsa sandıkları gösterir.</p>
