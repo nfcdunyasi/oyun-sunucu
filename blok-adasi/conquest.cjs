@@ -120,13 +120,41 @@ function move(ground,a,ms) {
 function createWorld(clock=Date.now) {
   const regions=sites.map(([name,lon,lat])=>({
     name,x:Math.floor((lon+180)*width/360)+.5,z:Math.floor((85-lat)*depth/160)+.5,
-    owner:'',claim:'',progress:0
+    owner:'',claim:'',progress:0,contested:false,occupants:[]
   }));
   const ground=groundAt(regions);
   const actors=new Set();
   let serial=0,last=0,timer=null,nextSend=0;
+  function spawnSite(a) {
+    if(a.bot)return a.home;
+    const owned=regions.find(r=>r.owner===a.team);
+    if(owned)return owned;
+    const start=regions[0];
+    if(!start.owner)return start;
+
+    // Üç savunmacı tek savuruşta 100 canı tüketebilir. Toprağı olmayan
+    // oyuncu avluda yalnız kalacaksa en yakın güvenli tarafsız kaleyi bul.
+    let defenders=0;
+    for(const p of actors) {
+      if(p===a || p.back || p.bot)continue;
+      const d=distance(p,start);
+      if(p.team===a.team && d<9)return start;
+      if(p.team===start.owner && d<=radius)defenders++;
+    }
+    if(defenders<3)return start;
+    let best=null;
+    for(const r of regions) {
+      if(r.owner || (best && distance(start,r)>=distance(start,best)))continue;
+      let safe=true;
+      for(const p of actors) {
+        if(!p.back && p.team!==a.team && distance(p,r)<9){safe=false;break;}
+      }
+      if(safe)best=r;
+    }
+    return best||start;
+  }
   function spawn(a,now) {
-    const home=a.bot?a.home:regions.find(r=>r.owner===a.team)||regions[0];
+    const home=spawnSite(a);
     // Herkes bayraktan aynı uzaklıkta başlar. Kalabalıkta en boş yönü seç.
     let angle=a.bot?1.5:(a.id%2?0:Math.PI),gap=-1;
     const nearby=[...actors].filter(b=>b!==a && !b.back && distance(b,home)<9);
@@ -168,7 +196,10 @@ function createWorld(clock=Date.now) {
       clearInterval(timer);
       timer=null;
       actors.clear();
-      for(const r of regions){r.claim='';r.progress=0;r.contested=false;}
+      for(const r of regions){r.claim='';r.progress=0;r.contested=false;r.occupants.length=0;}
+    } else {
+      // Kopma ile bir sonraki 50 ms adımı arasında gönderilen durum da güncel olsun.
+      for(const r of regions)if(r.occupants.includes(a))occupy(r,0);
     }
   }
   function input(a,p) {
@@ -227,13 +258,21 @@ function createWorld(clock=Date.now) {
     }
   }
   function occupy(r,dt) {
-    let team='';
+    let team='',claimantPresent=false;
+    r.contested=false;
+    r.occupants.length=0;
     for(const a of actors) {
       if(a.back || distance(a,r)>radius)continue;
-      if(team && team!==a.team){ r.contested=true; return; }
+      r.occupants.push(a);
+      if(a.team===r.claim)claimantPresent=true;
+      if(team && team!==a.team)r.contested=true;
       team=a.team;
     }
-    r.contested=false;
+    // Çekişme ilerlemeyi yalnızca saldıran takımdan biri hâlâ buradaysa dondurur.
+    if(r.contested) {
+      if(!claimantPresent){r.claim='';r.progress=0;}
+      return;
+    }
     if(!team || team===r.owner || team==='@guard') {
       r.claim='';r.progress=0;
       return;
@@ -242,7 +281,7 @@ function createWorld(clock=Date.now) {
     r.progress+=dt;
     if(r.progress>=captureMs) {
       r.owner=team;r.progress=0;r.claim='';
-      for(const a of actors)if(!a.back && a.team===team && distance(a,r)<=radius)award(a);
+      for(const a of r.occupants)award(a);
     }
   }
   function tick() {
@@ -287,7 +326,12 @@ function createWorld(clock=Date.now) {
   function view(me) {
     const now=clock();
     return {ticket:me.id,width,depth,radius,kills:me.kills,
-      sites:regions.map(r=>[r.name,r.x,r.z,r.owner,r.claim,Math.round(r.progress*100/captureMs),+!!r.contested]),
+      sites:regions.map(r=>{
+        const site=[r.name,r.x,r.z,r.owner,r.claim,Math.round(r.progress*100/captureMs),+r.contested];
+        // Yuvarlanmış konumlar çember sınırında iki farklı oyuncu sayısı vermesin.
+        if(r.contested)site.push(r.occupants.map(a=>a.id));
+        return site;
+      }),
       units:Array.from(actors,a=>[a.id,a.team,a.avatar,round(a.x),round(a.z),round(a.yaw),Math.ceil(a.hp),
         Math.max(0,a.back-now),a.swing,a.hit,Number(a.bot),round(a.y),Number(a.air),a.pace,
         +a.guard,+(now<a.protectedUntil),a.impact,a.kit,a.merit])};

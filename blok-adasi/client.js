@@ -1011,7 +1011,12 @@ html.ba-active,html.ba-active body{overscroll-behavior:none;overflow:hidden!impo
 #ky.ba .wf-guide,#ky.ba .wf-call{left:50%;transform:translateX(-50%);text-align:center;z-index:2}
 #ky.ba .wf-guide{top:var(--t);min-width:154px;max-width:34%;overflow:hidden;padding:5px 10px 9px}
 #ky.ba .wf-guide b{display:inline-block;margin-right:5px;color:#ffda58;font-size:19px}
-#ky.ba .wf-guide i{position:absolute;bottom:0;height:4px;left:0;background:#ffda58}
+#ky.ba .wf-guide i{position:absolute;bottom:0;height:4px;left:0;background:var(--signal,#ffda58)}
+#ky.ba .wf-guide[data-state]{border-color:var(--signal)}
+#ky.ba .wf-guide[data-state] span,#ky.ba .wf-guide[data-state] b{color:var(--signal)}
+#ky.ba .wf-guide[data-state=defend]{--signal:#ffac91;background:#43182af2}
+#ky.ba .wf-guide[data-state=capture]{--signal:#7effda;background:#06393af2}
+#ky.ba .wf-guide[data-state=contest]{--signal:#ffdd77;background:#392535f2}
 #ky.ba .wf-call{bottom:calc(var(--bt) + 10px);width:max-content;max-width:clamp(116px,100% - 2 * (var(--r) + 34px + var(--sword) + var(--shield)),42%);color:#ffdf8a;font-size:13px}
 #ky.ba .wf-call:empty{display:none}
 #ky.ba .wf-tags{inset:0;z-index:1}
@@ -2790,7 +2795,9 @@ class Front {
     this.name.querySelector('b').textContent=bannerInfo(this.me.team)[0];
     this.el.style.setProperty('--team',bannerInfo(this.me.team)[1]);
     this.bind();
-    this.notify('Bayrağa yaklaş ve 3 saniye koru',4);
+    const start=closest(this.sites,this.me);
+    if(!start.threat)this.notify(start.owner===this.me.team?'Sıradaki sancağı pusulada izle':
+      start.name+' · Bayrağı 3 saniye koru',4);
     this.g.snd.play('portal','stone',.65);
   }
   cell(x,z) {return this.terrain.cell(x,z);}
@@ -2860,8 +2867,11 @@ class Front {
       this.impactUntil=this.time+.56;
     }
     for(const [id,p] of this.people)if(!active.has(id)) {p.tag.remove();this.people.delete(id);}
-    v.sites.forEach(([, , ,owner,claim,progress,contested],i)=>{
+    v.sites.forEach(([, , ,owner,claim,progress,contested,occupants],i)=>{
       const site=this.sites[i];
+      const threat=owner===this.me.team && !!(claim || contested);
+      let allies=0;
+      if(occupants)for(const id of occupants)if(this.people.get(id)?.team===this.me.team)allies++;
       if(site.owner!==undefined && site.owner!==owner) {
         if(owner===this.me.team){
           this.g.snd.play('gold','ore',.6);
@@ -2869,7 +2879,9 @@ class Front {
           if(this.goal===site)this.goal=null;
         } else if(site.owner===this.me.team)this.notify(site.name+' kaybedildi');
       }
-      Object.assign(site,{owner,claim,progress,contested});
+      if(threat && !site.threat)this.notify(site.name+' saldırı altında');
+      if(site.threat && !threat && owner===this.me.team)this.notify(site.name+' güvende');
+      Object.assign(site,{owner,claim,progress,contested,threat,allies,enemies:(occupants?.length||0)-allies});
     });
     if(previous!==this.me.merit) {
       const {merit,rank,kit}=this.me,next=RANKS.find(r=>r.min>merit);
@@ -3062,8 +3074,8 @@ class Front {
       g.fillRect(x-r-.8,z-r-.8,r*2+1.6,r*2+1.6);
       g.fillStyle=bannerInfo(s.owner)[1];
       g.fillRect(x-r,z-r,r*2,r*2);
-      if(s===this.goal || s.contested) {
-        g.strokeStyle=s.contested?'#ff473c':'white';
+      if(s===this.goal) {
+        g.strokeStyle='white';
         g.lineWidth=large?.65:2;
         g.beginPath();g.arc(x,z,large?3.5:8,0,TAU);g.stroke();
       }
@@ -3071,6 +3083,27 @@ class Front {
     for(const p of this.people.values())if(!p.back && p!==this.me) {
       g.fillStyle=p.team===this.me.team?'#7ffffa':'#fa3e42';
       g.beginPath();g.arc(p.x*factor+ox,p.z*factor+oz,large?1.45:4,0,TAU);g.fill();
+    }
+    // Oyuncu noktaları ilerleme halkasını kapatmasın. Sınır rengi
+    // mevcut sahibin, canlı halka ise fetih veya savunmanın rengidir.
+    for(const site of this.sites) {
+      if(!site.contested && !site.claim)continue;
+      const x=site.x*factor+ox,z=site.z*factor+oz;
+      if(!large && (x< -18 || z< -18 || x>234 || z>114))continue;
+      const radius=large?4.3:this.radius*factor+2;
+      const color=site.threat?'#ff624d':site.contested?'#ffcf47':site.claim===this.me.team?'#48ffd3':'#ff9751';
+      g.lineWidth=large?2:4;
+      g.strokeStyle='#08192b';
+      g.beginPath();g.arc(x,z,radius,0,TAU);g.stroke();
+      g.lineWidth=large?1.2:2.5;
+      g.strokeStyle=color;
+      g.globalAlpha=site.contested?1:.48;
+      g.stroke();
+      g.globalAlpha=1;
+      if(site.progress) {
+        g.strokeStyle=site.contested?'white':color;
+        g.beginPath();g.arc(x,z,radius,-TAU/4,TAU*(site.progress/100-.25));g.stroke();
+      }
     }
     g.save();
     g.translate(this.me.x*factor+ox,this.me.z*factor+oz);
@@ -3083,8 +3116,11 @@ class Front {
   }
   hud() {
     const me=this.me,near=closest(this.sites,me);
-    const inside=fieldDist(me,near)<=this.radius;
-    const dest=inside && (near.owner!==me.team || near.contested)?near:
+    const distance=fieldDist(me,near);
+    const inside=distance<=this.radius;
+    // Yakındaki savunmayı göster, tehdit geçince seçilen rotaya dön.
+    const defend=near.threat && distance<=this.radius+24;
+    const dest=defend || (inside && near.owner!==me.team)?near:
       this.goal||closest(this.sites.filter(s=>s.owner!==me.team),me)||near;
     const owned=this.sites.filter(s=>s.owner===me.team).length;
     const delta=fieldDist(dest,me);
@@ -3092,8 +3128,16 @@ class Front {
     arrow.style.transform='rotate('+(this.yaw-Math.atan2(dest.x-me.x,dest.z-me.z))+'rad)';
     arrow.style.visibility=delta<this.radius?'hidden':'visible';
     this.guide.querySelector('strong').textContent=dest.name+(delta>this.radius?' · '+Math.ceil(delta)+' m':'');
-    this.guide.querySelector('span').textContent=dest.contested?'Çekişmeli · Rakibi durdur':
-      dest.claim? (dest.claim===me.team?'Fethediliyor ':'Rakip ilerliyor ')+dest.progress+'%':bannerInfo(dest.owner)[0];
+    const state=dest.threat?'defend':dest.contested?'contest':dest.claim===me.team?'capture':'';
+    if(state!==this.guideState) {
+      this.guideState=state;
+      if(state)this.guide.dataset.state=state;
+      else delete this.guide.dataset.state;
+    }
+    const status=dest.contested?(dest.threat?'Savun':'Çekişme')+' · '+dest.allies+'–'+dest.enemies:
+      dest.threat?'Savun · %'+dest.progress:
+      dest.claim?(dest.claim===me.team?'Fetih · %':'Rakip · %')+dest.progress:bannerInfo(dest.owner)[0];
+    this.guide.querySelector('span').textContent=status;
     this.guide.querySelector('i').style.width=dest.progress+'%';
     const pace=me.back || me.air?'':me.pace===PACE.swim?'YÜZ':me.pace===PACE.run?'KOŞ':'';
     if(pace!==this.shownPace) {
@@ -3102,8 +3146,8 @@ class Front {
       else delete this.stick.dataset.pace;
     }
     this.name.querySelector('i').style.width=me.hp+'%';
-    const state=me.protectedSpawn?'Koruma':me.guard?'Kalkan':owned+' bölge';
-    this.name.querySelector('small').textContent=me.hp+' can · '+state;
+    const health=me.protectedSpawn?'Koruma':me.guard?'Kalkan':owned+' bölge';
+    this.name.querySelector('small').textContent=me.hp+' can · '+health;
     if(!this.impact.hidden && this.time>=this.impactUntil)this.impact.hidden=true;
     this.el.classList.toggle('hurt',!this.g.reduced && this.time-me.flash<.18);
     if(this.time>this.expiry && this.note.textContent)this.note.textContent='';
@@ -6361,7 +6405,7 @@ class Game {
         (this.cpu?'<p>WebGL kullanılamıyor. Düşük çözünürlüklü uyumluluk modu açık.</p>':`<div class="mode">${presets.map((name,i)=>`<button data-quality="${i}" aria-pressed="${i===opt.quality}">${name}</button>`).join('')}</div>`)+
         Object.entries(prefs).filter(([k])=>k!=='quality' && (k!=='haptics' || typeof navigator.vibrate==='function') && !(this.cpu && k==='range')).map(([k,[label,min,max,,unit]])=>`<label class="setting"><span>${label} <output>${opt[k]}${unit}</output></span><input type="range" aria-label="${label}" data-opt="${k}" min="${min}" max="${max}" value="${opt[k]}"></label>`).join('')+
         '<p>Ses düzeyleri, masanın müzik ve efekt düğmeleri açıkken geçerlidir.</p>';
-      if (this.page==='help' && this.fort) content='<p><strong>Savaşa gir</strong> · Solda sürükleyerek yürü, daha uzağa sürükleyerek koş. Sağda sürükleyerek etrafına bak. Ok düğmesiyle zıpla. Klavyede Shift ile koş, J ile zıpla. Savaştan önce ekipmanını seç. Rakibe dönüp silah düğmesine bas. Mavi kalkanı veya F tuşunu basılı tutarak önden gelen darbeleri hafiflet. Denizi yüzerek geçebilirsin.</p><p>Haritaya dokun ve bir hedef seç. Bayrağın çevresini 3 saniye koru. Rakip girince fetih durur. İşletmenin ele geçirdiği bölgeler takım rengine döner ve sunucu yeniden başlayana kadar kalır.</p><p>Klavyede WASD ile yürü, yön tuşlarıyla dön, boşlukla saldır. M ile haritayı aç.</p><p><strong>Tatbikat</strong> · Haritadaki turkuaz kale senin. Kendi sınırındaki parlak bölgelere dokunarak ilerle. Rakip bot her hamlenden sonra bir bölge alır.</p><p>◆ işaretli madenler 2, diğer bölgeler 1 puan. Yedi hamlede veya takımlardan biri kuşatıldığında en yüksek puan kazanır. Tatbikat yalnızca bu cihazda oynanır.</p>';
+      if (this.page==='help' && this.fort) content='<p><strong>Savaşa gir</strong> · Solda sürükleyerek yürü, daha uzağa sürükleyerek koş. Sağda sürükleyerek etrafına bak. Ok düğmesiyle zıpla. Klavyede Shift ile koş, J ile zıpla. Savaştan önce ekipmanını seç. Rakibe dönüp silah düğmesine bas. Mavi kalkanı veya F tuşunu basılı tutarak önden gelen darbeleri hafiflet. Denizi yüzerek geçebilirsin.</p><p>Haritaya dokun ve bir hedef seç. Bayrağın çevresini 3 saniye koru. Rakip girince ilerleme durur. Çemberden takımının son oyuncusu da çıkarsa ilerleme silinir. Çekişmede önce takımının, sonra rakiplerin sayısını görürsün. Kırmızı halka kendi kalene saldırı olduğunu gösterir. Savunmak için çembere gir.</p><p>İşletmenin ele geçirdiği bölgeler takım rengine döner ve sunucu yeniden başlayana kadar kalır.</p><p>Klavyede WASD ile yürü, yön tuşlarıyla dön, boşlukla saldır. M ile haritayı aç.</p><p><strong>Tatbikat</strong> · Haritadaki turkuaz kale senin. Kendi sınırındaki parlak bölgelere dokunarak ilerle. Rakip bot her hamlenden sonra bir bölge alır.</p><p>◆ işaretli madenler 2, diğer bölgeler 1 puan. Yedi hamlede veya takımlardan biri kuşatıldığında en yüksek puan kazanır. Tatbikat yalnızca bu cihazda oynanır.</p>';
       else if (this.page==='help') content=`
         <p><strong>Hedef</strong> · Süre dolmadan en çok maden puanını topla. Taş, toprak ve ağaç puan vermez.</p>
         <p><strong>Maden pusulası</strong> · Ok yukarı bakana kadar dön ve ilerle. “5 blok · 3 aşağı” gördüğünde ok yönünde beş blok ilerle, ardından üç blok aşağı kaz. “Altında” yazınca doğrudan aşağı bak. Pusula, yakında maden kalmazsa sandıkları gösterir.</p>

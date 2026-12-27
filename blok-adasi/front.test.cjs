@@ -152,7 +152,7 @@ async function run() {
     await p.mouse.move(x,y-14);
     await p.waitForFunction(()=>{
       const f=window.__BA._dbg().G.front;
-      return Math.abs(f.me.tz-f.sites[0].z)<1.1;
+      return Math.hypot(f.me.tx-f.sites[0].x,f.me.tz-f.sites[0].z)<1.1;
     });
     await p.mouse.up();
   }
@@ -279,8 +279,33 @@ async function run() {
     }));
     await a.tap('[data-wf=map]');
     assert.match(await a.locator('.wf-career').textContent(),/Onbaşı.*2\/3 puan/);
-    await a.tap('[data-wf=close]');
+    const atlas=a.locator('.wf-chart canvas'),box=await atlas.boundingBox();
+    await atlas.tap({position:{x:box.width*.86,y:box.height*.69}});
+    await a.waitForFunction(()=>window.__BA._dbg().G.front.goal?.name==='Avustralya');
     console.log('PASS respawn, capture, gate allegiance and rank, unguarded damage',damage);
+
+    // Yeniden doğan oyuncu çembere dönsün. İlk sahibi uzak bir hedef
+    // seçmiş olsa da yakındaki savunmayı ve iki takımın sayısını görmeli.
+    await advance(b);
+    await Promise.all([a,b].map(page=>page.waitForFunction(defender=>{
+      const f=window.__BA._dbg().G.front;
+      return f.sites[0].contested && f.guide.dataset.state===(defender?'defend':'contest') &&
+        f.guide.querySelector('span').textContent.endsWith('1–1');
+    },page===a)));
+    // Yavaş çizimde de koşu sürerken 3 saniyelik savunma uyarısını örnekle.
+    await a.evaluate(()=>{
+      const f=window.__BA._dbg().G.front,original=f.hud;
+      f.hud=function(){
+        original.call(this);
+        const s=this.sites[0];
+        if(s.claim && !s.contested && this.guide.dataset.state==='defend' &&
+           this.guide.querySelector('strong').textContent.startsWith('Anadolu') &&
+           this.guide.querySelector('span').textContent==='Savun · %'+s.progress) {
+          this.observedDefense=true;
+          delete this.hud;
+        }
+      };
+    });
     // Anadolu'dan kuzeye koş. Kıyıdan denize atlayınca çubuğu
     // bırakmadan yüzmeye geç. İki oyuncu aynı hareketi görmeli.
     const id=await a.evaluate(()=>window.__BA._dbg().G.front.me.id);
@@ -301,6 +326,19 @@ async function run() {
       return !f.move && f.me.tz<310 && (f.me.f&8) && f.lastZ===0;
     });
     console.log('PASS sprint, shoreline, swim and remote pace');
+    assert(await a.evaluate(()=>window.__BA._dbg().G.front.observedDefense));
+    for(const page of [a,b]) {
+      await page.waitForFunction(()=>window.__BA._dbg().G.front.sites[0].owner==='chicken-rice-crush');
+      await page.waitForFunction(()=>window.__BA._dbg().G.front.guide.textContent.includes('Avustralya'));
+      await page.tap('[data-wf=map]');
+      await page.waitForFunction(()=>{
+        const f=window.__BA._dbg().G.front,s=f.sites[0];
+        return f.ink?.startsWith('chicken-rice-crush|') && f.cell(s.x+3,s.z+7).gate.owner===s.owner &&
+          f.chart.querySelector('strong').textContent.includes('Chicken Rice Crush 1');
+      });
+      await page.tap('[data-wf=close]');
+    }
+    console.log('PASS nearby defense overrides distant target, then shared recapture on gates and both maps');
     await controls(a);
     await controls(b);
     // Dar ekranda bildirim hiçbir dövüş düğmesinin üstüne gelmesin.
