@@ -11,14 +11,31 @@ async function run() {
     args:cpu?['--disable-webgl']:['--enable-unsafe-swiftshader','--use-angle=swiftshader']
   });
   const errors=[];
-  async function lobby(source,width,height) {
+  async function lobby(source,width,height,link) {
     const p=await browser.newPage({viewport:{width,height},hasTouch:true,isMobile:true});
     p.setDefaultTimeout(30000);
     p.on('pageerror',e=>errors.push(e.message));
     p.on('console',m=>{if(/\[blok\]|GL_INVALID|GL_ERROR/.test(m.text()))errors.push(m.text());});
     await p.route('**/*',r=>r.request().url().startsWith(new URL(url).origin+'/')?r.continue():r.abort());
     // Oda isteği ilk Socket.IO bağlantısından önce kaybolmasın.
-    const connected=p.waitForEvent('websocket',{predicate:s=>s.url().includes('/socket.io/')})
+    let connected;
+    if(link) {
+      let ready;
+      connected=new Promise((resolve,reject)=>{
+        const deadline=setTimeout(()=>reject(new Error('Socket.IO timeout')),30000);
+        ready=()=>{clearTimeout(deadline);resolve();};
+      });
+      await p.routeWebSocket(/\/socket\.io\//,socket=>{
+        const peer=socket.connectToServer();
+        peer.onMessage(data=>{
+          if(typeof data==='string') {
+            if(data.startsWith('40'))ready();
+            if(link.paused && data.includes('game:state')){link.dropped++;return;}
+          }
+          socket.send(data);
+        });
+      });
+    } else connected=p.waitForEvent('websocket',{predicate:s=>s.url().includes('/socket.io/')})
       .then(s=>s.waitForEvent('framereceived',{predicate:e=>typeof e.payload==='string' && e.payload.startsWith('40')}));
     await p.goto(url+source,{waitUntil:'domcontentloaded'});
     await connected;
@@ -239,6 +256,119 @@ async function run() {
     for(let i=0;i<3;i++)assert.equal(new Set(result.colors.map(c=>c[i])).size,4);
     console.log('PASS flag visibility, enemy labels, reduced motion, four climates',result.views);
   }
+  // Dünya paketlerini tek yönde kes. Socket açık ve komut gönderebiliyor.
+  async function linkLoss(p,link) {
+    await p.waitForFunction(()=>window.__BA._dbg().G.front.people.size===2);
+    await p.evaluate(()=>{
+      const f=window.__BA._dbg().G.front;
+      const send=f.send;
+      const events=window.commands=[];
+      f.send=function(action,data) {
+        if(action==='frontMove')events.push({age:performance.now()-this.lastPacket,
+          active:!!(data.x||data.z||data.attack||data.guard||data.jump)});
+        return send.call(this,action,data);
+      };
+    });
+    const touch=safari?null:await p.context().newCDPSession(p);
+    if(touch) {
+      const stick=await p.locator('.wf-stick').boundingBox();
+      const point={id:1,x:stick.x+stick.width/2,y:stick.y+stick.height/2};
+      await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+      point.y-=24;
+      await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[point]});
+      await p.waitForFunction(()=>window.__BA._dbg().G.front.move?.v>0);
+    }
+    await p.keyboard.down('w');
+    await p.waitForFunction(()=>window.commands.some(c=>c.active));
+    link.paused=true;
+    await p.waitForTimeout(2700);
+    const stalled=await p.evaluate(()=>{
+      const g=window.__BA._dbg().G,f=g.front;
+      g.panel();
+      return {late:window.commands.filter(c=>c.age>1600 && c.active).length,
+        stopped:!f.lastX && !f.lastZ && !f.keys.size && !f.move && !g.offline,notice:f.note.textContent};
+    });
+    await p.keyboard.down('f');
+    link.paused=false;
+    await p.waitForFunction(()=>performance.now()-window.__BA._dbg().G.front.lastPacket<400);
+    await p.waitForTimeout(500);
+    const held=await p.evaluate(()=>{
+      const f=window.__BA._dbg().G.front;
+      return !!(f.lastGuard || f.lastX || f.lastZ || f.me.guard);
+    });
+    if(touch)await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await p.keyboard.up('f');
+    await p.keyboard.up('w');
+    console.log('one-way stall',link.dropped,'dropped',stalled,'old input resumed',held);
+    assert(link.dropped>0);
+    assert(stalled.stopped && !stalled.late && /Bağlantı/.test(stalled.notice));
+    assert(!held);
+    await p.keyboard.down('f');
+    await p.waitForFunction(()=>window.__BA._dbg().G.front.me.guard);
+    await p.keyboard.up('f');
+    await p.waitForFunction(()=>!window.__BA._dbg().G.front.me.guard);
+    console.log('PASS new press after recovery');
+  }
+
+  // Aynı 12 kişilik sahnede dört bakış açısı. Okuma, çizimin bitmesini bekler.
+  async function bench(p) {
+    await p.evaluate(()=>{
+      const g=window.__BA._dbg().G,f=g.front;
+      cancelAnimationFrame(g.raf);
+      g.reduced=true;g.time=f.time=3;g.level=1;g.pixelStep=0;
+      const v=structuredClone(g.view.front);
+      const x=v.sites[0][1],z=v.sites[0][2]+4.3;
+      v.units=Array.from({length:12},(_,i)=>{
+        const r=i*2*Math.PI/11;
+        const px=i?x+Math.sin(r)*14:x,pz=i?z+Math.cos(r)*14:z;
+        return [i?100+i:v.ticket,i?'chicken-rice-crush':'fried-chiko',i%4,px,pz,r,100,0,0,0,0,
+          f.cell(px,pz).y,0,0,0,0,null,0,0];
+      });
+      f.sync(v);
+      f.sync=()=>{};
+      for(const a of f.people.values())Object.assign(a,{
+        x:a.tx,y:a.ty,z:a.tz,c:a===f.me?0:a.c,f:0,ph:0,slash:0,walk:false,flash:-99,stroke:-99
+      });
+      for(const tile of f.terrain.tiles.values())f.releaseTile(tile);
+      f.regionKey=null;
+      do { f.stream(); } while(f.pending.length);
+    });
+    for(const [width,height] of [[640,360],[360,640]]) {
+      await p.setViewportSize({width,height});
+      await p.waitForFunction(w=>window.__BA._dbg().G.el.wrap.clientWidth===w,width);
+      const result=await p.evaluate(()=>{
+        const g=window.__BA._dbg().G,f=g.front,gl=g.X.gl;
+        g.vw=g.el.wrap.clientWidth;g.vh=g.el.wrap.clientHeight;
+        const times=[],frames=[],draw=gl.drawArrays,buf=new Uint8Array(4);
+        let calls=0,vertices=0;
+        gl.drawArrays=function(mode,start,n){calls++;vertices+=n;draw.call(this,mode,start,n);};
+        for(let i=0;i<4;i++) {
+          Object.assign(f,{yaw:Math.PI+i*Math.PI/2,pitch:.36,boom:null,cameraY:f.me.y,sunAt:null});
+          for(let j=0;j<8;j++){
+            calls=vertices=0;
+            const start=performance.now();
+            f.drawGL();
+            gl.readPixels(5,5,1,1,gl.RGBA,gl.UNSIGNED_BYTE,buf);
+            if(j>=2)times.push(performance.now()-start);
+          }
+          const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;
+          const pixels=new Uint8Array(w*h*4);
+          gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+          let hash=2166136261;
+          for(const b of pixels)hash=Math.imul(hash^b,16777619);
+          frames.push({calls,vertices,hash});
+        }
+        gl.drawArrays=draw;
+        times.sort((a,b)=>a-b);
+        return {size:[g.vw,g.vh],frames,p50:times[11],p90:times[21]};
+      });
+      console.log(width,height,JSON.stringify(result));
+      assert.deepEqual(result.size,[width,height]);
+      assert.equal(new Set(result.frames.map(v=>v.hash)).size,4);
+      assert(result.frames.every(v=>v.calls>0 && v.calls<140 && v.vertices<130000));
+    }
+  }
+
   async function controls(p) {
     const {width,height}=p.viewportSize();
     const [ticket,yaw]=await p.evaluate(()=>{
@@ -356,6 +486,15 @@ async function run() {
     const red='fried-chiko',blue='chicken-rice-crush';
     // WebKit'te iki form aynı anda odaklanınca ikinci giriş kaybolabiliyor.
     // Ortak dünyaya katılmadan önce iki ayrı odayı sırayla hazırla.
+    if(process.env.FRONT_LINK || process.env.FRONT_BENCH) {
+      const link=process.env.FRONT_LINK?{dropped:0}:null;
+      const p=await lobby(red,640,360,link);
+      await join(p,red);
+      if(link)await linkLoss(p,link);
+      else await bench(p);
+      assert.deepEqual(errors,[]);
+      return;
+    }
     if(process.env.FRONT_VISUAL) {
       const p=await lobby(red,667,375);
       await join(p,red);

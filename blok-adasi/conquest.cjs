@@ -127,6 +127,7 @@ function createWorld(clock=Date.now,directory) {
   const ground=groundAt(regions);
   const actors=new Set();
   let serial=0,last=0,timer=null,nextSend=0;
+  let lastState='',lastSent=0,broadcast=null;
   function spawnSite(a) {
     if(a.bot)return a.home;
     const owned=regions.find(r=>r.owner===a.team);
@@ -197,6 +198,8 @@ function createWorld(clock=Date.now,directory) {
     if(![...actors].some(p=>!p.bot)) {
       clearInterval(timer);
       timer=null;
+      lastState='';
+      nextSend=0;
       actors.clear();
       for(const r of regions){r.claim='';r.progress=0;r.contested=false;r.occupants.length=0;}
     } else {
@@ -324,13 +327,28 @@ function createWorld(clock=Date.now,directory) {
     territory?.flush(now);
     if(now>=nextSend) {
       nextSend=now+100;
-      for(const notify of new Set(humans.map(p=>p.notify)))notify();
+      // Yalnız ağdaki görünümü karşılaştır. Fizik ve kayıt 50 ms'de bir sürer.
+      // Durağan kalkan da yavaş çizim sırasında dünya paketleriyle yenilenir.
+      const frame=snapshot(now);
+      const state=JSON.stringify([frame,humans.map(a=>[a.kills,territory?.status(a.team)])]);
+      if(state===lastState && now-lastSent<500 && !humans.some(a=>a.guard))return;
+      lastState=state;
+      lastSent=now;
+      broadcast=frame;
+      try {
+        for(const notify of new Set(humans.map(p=>p.notify)))notify();
+      } finally {
+        broadcast=null;
+      }
     }
   }
   function view(me) {
-    const now=clock();
     return {ticket:me.id,width,depth,radius,kills:me.kills,
       territory:territory?.status(me.team) ?? 'session',
+      ...(broadcast || snapshot(clock()))};
+  }
+  function snapshot(now) {
+    return {
       sites:regions.map(r=>{
         const site=[r.name,r.x,r.z,r.owner,r.claim,Math.round(r.progress*100/captureMs),+r.contested];
         // Yuvarlanmış konumlar çember sınırında iki farklı oyuncu sayısı vermesin.

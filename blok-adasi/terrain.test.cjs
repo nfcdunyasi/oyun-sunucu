@@ -304,8 +304,22 @@ function reach() {
       route.push(i);
     }
     route.push(home);
+    // En uzak kalelerden birine gidip dönerken on ek gözlemci de bağlı.
+    // Her 12 blokta konum ve canı sunucudaki oyuncuyla, sahipliği diğer
+    // odalarla karşılaştır. İki uçta da sancağın alınmasını bekle.
+    const viewers=[player,other];
+    let samples=0;
+    if(name==='Alaska') {
+      for(let i=0;i<10;i++)viewers.push(world.join('direkt',i%2,0,()=>{}));
+      Object.assign(other,{x,z:z+4.3});
+    }
     Object.assign(player,{x:sx,z:sz});
     for(const path of [route,route.slice().reverse()]) {
+      if(viewers.length===12) {
+        walk(0,0,65);
+        const site=path===route?name:'Anadolu';
+        for(const a of viewers)assert.equal(world.view(a).sites.find(s=>s[0]===site)[3],player.team);
+      }
       for(let j=1;j<path.length;j++) {
         const dx=path[j]%width-path[j-1]%width;
         const dz=Math.floor(path[j]/width)-Math.floor(path[j-1]/width);
@@ -317,8 +331,24 @@ function reach() {
         walk((x-player.x)/(.1*speed),(z-player.z)/(.1*speed),2);
         assert(Math.hypot(x-player.x,z-player.z)<1e-6,name+' centre / '+j);
         assert.equal(key(player.x,player.z),path[j],name+' / '+j);
+        if(viewers.length===12 && j%12===0) {
+          const reference=world.view(player);
+          const unit=reference.units.find(u=>u[0]===player.id);
+          assert.deepEqual([unit[3],unit[4],unit[6]],[x,z,Math.ceil(player.hp)]);
+          for(const a of viewers.slice(1)) {
+            const v=world.view(a);
+            assert.deepEqual(v.units,reference.units);
+            assert.deepEqual(v.sites,reference.sites);
+          }
+          samples++;
+        }
         travelled++;
       }
+    }
+    if(viewers.length===12) {
+      assert(samples>200);
+      console.log('PASS 12 players, Alaska–Anadolu return trip',2*(route.length-1),'blocks, samples',samples);
+      for(const a of viewers.slice(2))world.leave(a);
     }
   }
   console.log('PASS',sites.length,'flags,',end,'connected cells,',travelled,'server steps of one block');

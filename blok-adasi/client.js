@@ -2628,6 +2628,19 @@ class FrontierTerrain extends FrontierField {
 // yüzleri ve komşusundan yüksek kalan duvarları oluştur.
 const fieldChannels=['top','hor','fog','sunC','light','cloud','shallow','deep'];
 const fieldUV=Array.from({length:64},(_,t)=>UV(t));
+// Kutu bütünüyle ekranın bir kenarını aşıyorsa çizimi atla. Köşeleri
+// tek tek yansıtmak yerine dört kırpma düzleminde kutu yarıçapını ölç.
+function fieldInView(t,x,y,z,r,h) {
+  const w=t[3]*x+t[7]*y+t[11]*z+t[15];
+  for(let i=0;i<2;i++) {
+    const d=t[i]*x+t[i+4]*y+t[i+8]*z+t[i+12];
+    for(let s=-1;s<=1;s+=2) {
+      const span=r*(Math.abs(t[3]+s*t[i])+Math.abs(t[11]+s*t[i+8]))+h*Math.abs(t[7]+s*t[i+4]);
+      if(w+s*d+span<-.01)return false;
+    }
+  }
+  return true;
+}
 const quadOrder=[0,1,2,0,2,3];
 function fieldFace(buf,x,y,z,f,tile,light,kind=0,corners=null) {
   const face=FACES[f],uv=fieldUV[tile];
@@ -2674,6 +2687,14 @@ function sideLight(out,cells,i,f,h,low) {
 
 function fieldMesh(tile) {
   const op=[],wa=[],pl=[],trees=[],cells=tile.cells,ao=[1,1,1,1];
+  // Komşu parçaya inen duvar dipleri, otlar ve su da kutuda kalmalı.
+  let lowY=Infinity,highY=-Infinity;
+  for(const c of cells) {
+    lowY=Math.min(lowY,c.floor);
+    highY=Math.max(highY,c.water?SEA+1:c.floor+1);
+  }
+  tile.midY=(lowY+highY)/2;
+  tile.halfHeight=(highY-lowY)/2;
   const steps=[1,-1,0,0,STRIDE,-STRIDE],sides=[0,1,4,5];
   for(let dz=1;dz<=TILE;dz++)for(let dx=1;dx<=TILE;dx++) {
     const i=dz*STRIDE+dx,c=cells[i],{x,z,floor:y,type,n}=c;
@@ -2968,7 +2989,26 @@ class Front {
     this.note.textContent=line;
     this.expiry=this.time+seconds;
   }
+  // Soket açıkken de sunucudan telefona veri akışı durabilir. Boş dünyada
+  // 500 ms'de bir gelen iki güncellemeyi kaçırmaya izin ver.
+  checkLink(now) {
+    if(!this.stalled && this.lastPacket!=null && now-this.lastPacket>1400) {
+      this.stalled=true;
+      this.clear();
+    }
+    return !this.stalled;
+  }
   sync(v) {
+    if(this.packet!==v) {
+      this.packet=v;
+      const at=performance.now();
+      if(!this.checkLink(at)) {
+        this.stalled=false;
+        this.inputSince=at;
+        this.notify('Bağlantı kuruldu',1);
+      }
+      this.lastPacket=at;
+    }
     const territory=v.territory || 'session';
     if(territory!==this.territory) {
       this.territory=territory;
@@ -2982,7 +3022,6 @@ class Front {
     if(v.kills>this.kills)this.notify('Rakibi yendin · '+v.kills);
     this.kills=v.kills;
     this.radius=v.radius;
-    this.lastPacket=performance.now();
     const active=new Set(),previous=this.me?.merit;
     let dealt='',blockedStrike=false,received=0,guarded=true,attacker;
     for(const [id,team,c,x,z,r,hp,back,swing,hit,bot,y,air,pace,guard,protectedSpawn,impact,kit=0,merit=0] of v.units) {
@@ -3130,7 +3169,8 @@ class Front {
     };
     root.onpointerdown=e=>{
       if(!this.chart.hidden || this.me.back || e.button!==0 || document.hidden ||
-        (e.timeStamp && e.timeStamp<this.g.resumedAt))return;
+        this.g.offline || !this.checkLink(performance.now()) ||
+        (e.timeStamp && (e.timeStamp<this.g.resumedAt || e.timeStamp<this.inputSince)))return;
       const button=e.target.closest('button');
       if(button?.dataset.wf==='jump') {
         if(this.jumper!=null || this.me.back || this.me.air)return;
@@ -3204,7 +3244,8 @@ class Front {
       if(!e.repeat)this.toggleMap();
       return;
     }
-    if(!this.chart.hidden || this.me.back)return;
+    if(!this.chart.hidden || this.me.back || this.g.offline || !this.checkLink(performance.now()) ||
+       (e.timeStamp && e.timeStamp<this.inputSince))return;
     if(k==='j') {
       if(!e.repeat && !this.me.back && !this.me.air)this.jump=true;
       e.preventDefault();
@@ -3222,7 +3263,7 @@ class Front {
     this.mapAt=0;
   }
   controls(dt,now) {
-    if(this.me.back)return;
+    if(!this.checkLink(now) || this.me.back)return;
     const has=k=>Number(this.keys.has(k));
     this.yaw+=dt*2.5*(has('arrowleft')-has('arrowright'));
     const u=(this.move?.u||0)+has('d')-has('a');
@@ -3366,7 +3407,7 @@ class Front {
     this.el.classList.toggle('hurt',!this.g.reduced && this.time-me.flash<.18);
     if(this.time>this.expiry && this.note.textContent)this.note.textContent='';
     if(me.back)this.notify('Yeniden doğuş · '+Math.ceil(me.back/1000),.15);
-    if(this.g.offline || performance.now()-this.lastPacket>2400)this.notify('Bağlantı bekleniyor…',.25);
+    if(this.g.offline || this.stalled)this.notify('Bağlantı bekleniyor…',.25);
     if(this.time>=(this.mapAt||0)) {
       this.mapAt=this.time+.14;
       this.map(this.small,false);
@@ -3502,25 +3543,27 @@ class Front {
     gl.enable(gl.CULL_FACE);
     gl.cullFace(gl.BACK);
     gl.frontFace(gl.CCW);
-    for(const t of this.visible)voxDraw(X,t.op);
+    for(const t of this.visible)if(t.landVisible)voxDraw(X,t.op);
+    // Arazi ekran dışında olsa bile ağacın tepesi görünebilir.
     for(const t of this.visible)for(const tree of t.trees) {
       const x=tree.x+.5-f.cx,z=tree.z+.5-f.cz;
       const forward=x*this.fx+z*this.fz;
-      if(forward< -3 || x*x+z*z>this.far*this.far)continue;
+      if(forward< -3 || x*x+z*z>this.far*this.far ||
+         !fieldInView(f.VP,tree.x+.5,tree.y+4,tree.z+.5,3.6,4.2))continue;
       const view=this.treeView(tree,f.cx,f.cy,f.cz);
       if(!view)continue;
       M.set(m.a,tree.x,tree.y,tree.z);
       voxDraw(X,this.treeMesh(tree,view===1),m.a);
     }
     gl.disable(gl.CULL_FACE);
-    for(const t of this.visible)if(t.d<32)voxDraw(X,t.pl);
+    for(const t of this.visible)if(t.landVisible && t.d<32)voxDraw(X,t.pl);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
     gl.uniform1f(u.uCut,0);
     gl.uniform1f(u.uWater,1);
     gl.uniform1f(u.uAlpha,.85);
-    for(const t of this.visible)voxDraw(X,t.wa);
+    for(const t of this.visible)if(t.landVisible)voxDraw(X,t.wa);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     gl.uniform1f(u.uWater,0);
@@ -3755,6 +3798,7 @@ class Front {
       const forward=dx*sx+dz*sz;
       tile.d=Math.hypot(dx,dz);
       if(tile.d>this.far+10 || forward< -13 || Math.abs(dx*sz-dz*sx)>(forward+19)*aspect+11)continue;
+      tile.landVisible=fieldInView(m.VP,tile.x+TILE/2,tile.midY,tile.z+TILE/2,TILE/2+.1,tile.halfHeight+.1);
       this.visible.push(tile);
     }
     const drift=cloudOffset(this.time,game.reduced);
@@ -3782,9 +3826,11 @@ class Front {
     gl.uniform4f(X.lit.u.uRim,.59,.79,1,.18);
     for(const a of this.people.values()) {
       if(a.back || fieldDist(a,p)>29) {a.tag.hidden=true;continue;}
+      const floor=this.cell(a.x,a.z).y;
+      if(!fieldInView(m.VP,a.x,a.y+1,a.z,2.5,2.5+Math.abs(a.y-floor))) {a.tag.hidden=true;continue;}
       gl.uniform3f(X.lit.u.uAO,a.y,1.15,.28);
       if(!(a.f&8)) {
-        M.set(m.a,a.x,this.cell(a.x,a.z).y+.035,a.z,a.r);
+        M.set(m.a,a.x,floor+.035,a.z,a.r);
         drawMesh(X,this.structure('shadow'),m.a);
       }
       const body=game.drawChar(X,a,a.id,a===p,false,this.structure(a.kit?'hammer':'blade'));

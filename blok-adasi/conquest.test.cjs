@@ -67,7 +67,10 @@ function crowd() {
     world.tick();
     if(i%2===0) {
       const views=players.map(p=>world.view(p));
-      for(const v of views)assert.deepEqual(v.sites,views[0].sites);
+      for(const v of views) {
+        assert.deepEqual(v.sites,views[0].sites);
+        assert.deepEqual(v.units,views[0].units);
+      }
       if(views[0].units.some(u=>u[6]<100))hits++;
     }
   }
@@ -132,8 +135,101 @@ async function room(source,session) {
   s.unit=()=>s.v.front.units.find(u=>u[0]===s.v.front.ticket);
   return s;
 }
+function cadence() {
+  let now=10000,packets=0;
+  const world=createWorld(()=>now);
+  const players=Array.from({length:12},(_,i)=>world.join('direkt',i%2,i,()=>packets++));
+  const tick=n=>{for(let i=0;i<n;i++){now+=50;world.tick();}};
+  try {
+    tick(80);
+    packets=0;
+    tick(1200);
+    assert.equal(packets,1440);
+    const a=players[0];
+    packets=0;
+    for(let i=0;i<10;i++) {
+      world.input(a,{ticket:a.id,x:0,z:0,yaw:0,guard:true});
+      tick(4);
+    }
+    assert.equal(packets,240);
+    assert(a.guard);
+    tick(6);
+    assert(!a.guard);
+    packets=0;
+    world.input(a,{ticket:a.id,x:1,z:0,yaw:0});
+    tick(2);
+    assert.equal(packets,12);
+    console.log('PASS 12 clients, 1440 idle updates/min, guard 10 Hz, movement within 100 ms');
+  } finally { for(const p of players)world.leave(p); }
+}
+
+// 12 ayrı işletme oturumunda ağ gecikmesini giriş ve görünümde ayrı uygula.
+async function stress() {
+  const group=[];
+  let packets=0,bytes=0;
+  async function enter(i,session) {
+    const s=await room(i%2?'chicken-rice-crush':'fried-chiko',session);
+    group[i]=s;
+    const delay=i%3*80;
+    s.on('game:state',({view})=>{
+      if(!view.front)return;
+      packets++;
+      bytes+=Buffer.byteLength(JSON.stringify(view.front));
+      setTimeout(()=>{s.seen=view.front;},delay);
+    });
+    s.move=async(z,attack=false,ticket=s.v.front.ticket)=>{
+      await wait(delay);
+      await s.act('frontMove',{ticket,x:0,z,yaw:i%2?0:Math.PI,attack});
+    };
+    return s;
+  }
+  for(let i=0;i<12;i++)await enter(i);
+  const [a,b]=group;
+  const same=()=>{
+    const {units,sites}=a.seen;
+    for(const s of group) {
+      assert.deepEqual(s.seen.units,units);
+      assert.deepEqual(s.seen.sites,sites);
+    }
+  };
+  await until(()=>group.every(s=>s.seen?.units.length===12 && s.seen.units.every(u=>!u[15])));
+  same();
+  packets=bytes=0;
+  await wait(3000);
+  console.log('12 idle clients, 3 s',packets,'packets',bytes,'front JSON bytes');
+  assert(packets>=12 && packets<=96);
+  // İki oyuncu merkeze yürür. İkinci istemci ilkine kılıçla vurur.
+  await Promise.all([a.move(-1),b.move(1)]);
+  await wait(150);
+  await Promise.all([a.move(-1),b.move(1)]);
+  await until(()=>a.v.front.sites[0][6] && a.unit()[4]-b.unit()[4]<2.8);
+  await Promise.all([a.move(0),b.move(0,true)]);
+  await until(()=>a.unit()[6]<100);
+  await b.move(0);
+  await wait(500);
+  same();
+  const hit=a.unit()[6],old=b.v.front.ticket;
+  const {code,token}=b.session;
+  b.disconnect();
+  group.splice(1,1);
+  await until(()=>group.every(s=>s.seen.units.length===11 && s.seen.sites[0][3]==='fried-chiko'));
+  const resumed=await enter(11,{code,token});
+  await until(()=>group.every(s=>s.seen?.units.length===12));
+  assert.notEqual(resumed.v.front.ticket,old);
+  assert.equal(resumed.unit()[1],'chicken-rice-crush');
+  const z=resumed.unit()[4];
+  await resumed.move(1,true,old);
+  await until(()=>group.every(s=>s.seen.units.every(u=>!u[15] && u[6]===100)));
+  assert.equal(resumed.unit()[4],z);
+  assert(!a.seen.units.some(u=>u[0]===old));
+  assert.equal(a.seen.sites[0][3],'fried-chiko');
+  same();
+  console.log('PASS 12 clients, 0/80/160 ms each way, hit',hit,'capture, disconnect, resume, old ticket');
+}
+
 async function test(){
-  rules();singleTeam();crowd();
+  if(process.env.FRONT_STRESS)return stress();
+  rules();singleTeam();crowd();cadence();
   const a=await room('fried-chiko'),b=await room('chicken-rice-crush');
   await until(()=>a.v.front.units.length===2);
   assert.equal(a.unit()[1],'fried-chiko');
