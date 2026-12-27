@@ -207,10 +207,18 @@ async function run() {
         gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
         return pixels;
       }
-      const views=[1,4].map(level=>{
+      const views=[1,2,4].map(level=>{
         g.level=level;
         do {f.stream();}while(f.pending.length);
         const full=render(),count=banner.n;
+        let identical=true;
+        if(level<3) {
+          const pass=f.landPass;
+          f.landPass=null;
+          const fallback=render();
+          f.landPass=pass;
+          identical=!!pass && fallback.every((v,i)=>v===full[i]);
+        }
         const tag=b.tag.getBoundingClientRect();
         const readable=!b.tag.hidden && b.tag.lastChild.textContent==='100' &&
           b.tag.scrollWidth<=b.tag.clientWidth && tag.top>=bottom;
@@ -227,7 +235,7 @@ async function run() {
           const x=(i/4%w+.5)*g.vw/w,y=(h-Math.floor(i/4/w)-.5)*g.vh/h;
           if(x>=left && x<right && y>=top && y<bottom)covered++;
         }
-        return {level,flag,covered,readable,stable:repeat.every((v,i)=>v===full[i])};
+        return {level,flag,covered,readable,identical,stable:repeat.every((v,i)=>v===full[i])};
       });
       place(p,0,3,Math.PI,0);
       place(b,5,-9,-.82,4);
@@ -251,7 +259,7 @@ async function run() {
     assert(result.hidden,'enemy behind wall');
     assert.deepEqual(result.quality,[[3,0],[1,2],[3,0],[2,0]]);
     for(const view of result.views) {
-      assert(view.flag>0 && !view.covered && view.readable && view.stable,JSON.stringify(view));
+      assert(view.flag>0 && !view.covered && view.readable && view.identical && view.stable,JSON.stringify(view));
     }
     for(let i=0;i<3;i++)assert.equal(new Set(result.colors.map(c=>c[i])).size,4);
     console.log('PASS flag visibility, enemy labels, reduced motion, four climates',result.views);
@@ -327,7 +335,8 @@ async function run() {
       f.sync(v);
       f.sync=()=>{};
       for(const a of f.people.values())Object.assign(a,{
-        x:a.tx,y:a.ty,z:a.tz,c:a===f.me?0:a.c,f:0,ph:0,slash:0,walk:false,flash:-99,stroke:-99
+        x:a.tx,y:a.ty??f.cell(a.tx,a.tz).y,z:a.tz,c:a===f.me?0:a.c,
+        f:0,ph:0,slash:0,walk:false,flash:-99,stroke:-99
       });
       for(const tile of f.terrain.tiles.values())f.releaseTile(tile);
       f.regionKey=null;
@@ -365,7 +374,11 @@ async function run() {
       console.log(width,height,JSON.stringify(result));
       assert.deepEqual(result.size,[width,height]);
       assert.equal(new Set(result.frames.map(v=>v.hash)).size,4);
-      assert(result.frames.every(v=>v.calls>0 && v.calls<140 && v.vertices<130000));
+      assert(result.frames.every(v=>v.calls>0 && v.vertices>0));
+      // Yalnızca eski sunucuyu ölçerken yeni çizim sınırını arama.
+      if(process.env.FRONT_BASELINE==='0136ab3') {
+        assert.equal(await p.locator('[data-wf=jump]').count(),0);
+      } else assert(result.frames.every(v=>v.calls<140 && v.vertices<130000));
     }
   }
 
@@ -762,6 +775,18 @@ async function run() {
     console.log('PASS unobstructed shield, sword and jump at 320 × 568 and 568 × 320');
     await a.tap('[data-wf=back]');
     await b.waitForFunction(()=>!Array.from(window.__BA._dbg().G.front.people.values()).some(p=>p.team==='fried-chiko'));
+    // Aynı işletme bağlantısından kaleye dön. Sancak karşı takımda kalmalı.
+    await join(a,red);
+    const next=await a.evaluate(()=>window.__BA._dbg().G.front.ticket);
+    assert.notEqual(next,id);
+    for(const page of [a,b])await page.waitForFunction(({id,next,red,blue})=>{
+      const f=window.__BA._dbg().G.front,p=f.people.get(next);
+      return p?.team===red && p.hp===100 && p.merit===0 && !f.people.has(id) &&
+        f.sites[0].owner===blue && f.territory==='saved';
+    },{id,next,red,blue});
+    console.log('PASS fresh ticket and rank on return, both rooms retain the captured flag');
+    await a.tap('[data-wf=back]');
+    await b.waitForFunction(ticket=>!window.__BA._dbg().G.front.people.has(ticket),next);
     await a.tap('[data-hub=mine]');
     await a.tap('[data-ba=go]');
     await a.waitForFunction(()=>window.__BA._dbg().G.playing());

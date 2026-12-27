@@ -2627,6 +2627,38 @@ class FrontierTerrain extends FrontierField {
 // Maden Avı'nın atlası ve yedi bileşenli köşe düzeni. Yalnızca üst
 // yüzleri ve komşusundan yüksek kalan duvarları oluştur.
 const fieldChannels=['top','hor','fog','sunC','light','cloud','shallow','deep'];
+// Düşük iki kalite düzeyinde kale ve zemin sabittir. Gölge haritası,
+// su, bitki hareketi, lamba ve cevher hesapları bu yüzlerde kullanılmaz.
+const LAND_V=`attribute vec3 aP;
+attribute vec2 aT,aL;
+uniform mat4 uVP,uM;
+varying vec2 vT;
+varying vec3 vP;
+varying float vAO;
+void main(){
+  vP=(uM*vec4(aP,1.)).xyz;
+  vT=aT;
+  vAO=aL.x;
+  gl_Position=uVP*vec4(vP,1.);
+}`;
+const LAND_F=`#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec2 vT;
+varying vec3 vP;
+varying float vAO;
+uniform sampler2D uTex;
+uniform vec3 uCam,uLight,uFog;
+uniform vec2 uFogR;
+void main(){
+  vec4 tex=texture2D(uTex,vT);
+  if(tex.a<.5)discard;
+  vec3 color=tex.rgb*(vAO*uLight*vec3(1.12,1.07,.99));
+  float fog=smoothstep(uFogR.x,uFogR.y,length(vP-uCam));
+  gl_FragColor=vec4(mix(color,uFog,fog),tex.a);
+}`;
 const fieldUV=Array.from({length:64},(_,t)=>UV(t));
 // Kutu bütünüyle ekranın bir kenarını aşıyorsa çizimi atla. Köşeleri
 // tek tek yansıtmak yerine dört kırpma düzleminde kutu yarıçapını ölç.
@@ -3543,7 +3575,30 @@ class Front {
     gl.enable(gl.CULL_FACE);
     gl.cullFace(gl.BACK);
     gl.frontFace(gl.CCW);
-    for(const t of this.visible)if(t.landVisible)voxDraw(X,t.op);
+    if(this.g.level<3 && this.landPass===undefined) {
+      try {
+        const vox=X.mkProg(LAND_V,LAND_F,['aP','aT','aL']);
+        for(const shader of gl.getAttachedShaders(vox.p) || [])gl.deleteShader(shader);
+        this.landPass={gl,vox};
+      } catch {
+        // Bu sürücü ek programı derleyemezse hazır blok programıyla devam et.
+        this.landPass=null;
+      }
+    }
+    const pass=this.g.level<3 && this.landPass;
+    if(pass) {
+      const land=pass.vox.u;
+      gl.useProgram(pass.vox.p);
+      pass.lastBuf=null;
+      gl.uniformMatrix4fv(land.uVP,false,m.VP);
+      gl.uniform3f(land.uCam,f.cx,f.cy,f.cz);
+      gl.uniform3fv(land.uLight,E.light);
+      gl.uniform3fv(land.uFog,E.fog);
+      gl.uniform2f(land.uFogR,this.far*.52,this.far);
+      gl.uniform1i(land.uTex,0);
+    }
+    for(const t of this.visible)if(t.landVisible)voxDraw(pass || X,t.op);
+    if(pass)gl.useProgram(prog.p);
     // Arazi ekran dışında olsa bile ağacın tepesi görünebilir.
     for(const t of this.visible)for(const tree of t.trees) {
       const x=tree.x+.5-f.cx,z=tree.z+.5-f.cz;
@@ -4024,6 +4079,7 @@ class Front {
     const X=this.g.X;
     for(const tile of this.terrain.tiles.values())this.releaseTile(tile);
     this.pending.length=this.visible.length=0;
+    if(this.landPass)this.landPass.gl.deleteProgram(this.landPass.vox.p);
     if(X)for(const mesh of this.meshes.values())freeMesh(X,mesh);
     this.meshes.clear();
     this.g.shadowDirty=true;
