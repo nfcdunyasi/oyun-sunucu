@@ -4,7 +4,17 @@
 
 ### Dünya Fethi · 12 aşamalı geliştirme planı
 
-**Durum — İlk sekiz aşama tamamlandı, 9. aşama açık.** Başlangıç sürümü `0136ab3`. V2 tamamlandı. Geçmiş kayıtları koru. Her çalışmada ilk açık aşamadan devam et. Bu bölümde durumu ve sıradaki işi güncelle. Her aşamada oyuncunun gördüğü farkı, önceki ve yeni ölçümü, testleri ve kalan sınırları kaydet. Bir aşama birden çok çalışmaya yayılabilir.
+**Durum — İlk dokuz aşama tamamlandı, 10. aşama açık.** Başlangıç sürümü `0136ab3`. V2 tamamlandı. Geçmiş kayıtları koru. Her çalışmada ilk açık aşamadan devam et. Bu bölümde durumu ve sıradaki işi güncelle. Her aşamada oyuncunun gördüğü farkı, önceki ve yeni ölçümü, testleri ve kalan sınırları kaydet. Bir aşama birden çok çalışmaya yayılabilir.
+
+**9. aşama tamamlandı · Türkçe duyurular, savaş ve çevre sesleri.**
+
+- `ffc0128` ve yeni sürümde aynı durum paketlerini mobil Chromium'a verdim. Anadolu saldırı altındayken aynı pakette Avrupa alındığında son bildirim “Avrupa fethedildi!” oluyordu. Artık Anadolu için sesli ve yazılı savunma uyarısı önce geliyor. Çember kenarından beş kez çıkıp girince ek bildirim sayısı **10 → 0**. Saldırı uyarısı 1,9 saniye korunuyor. Tehlike en az 900 ms kesilirse ve uyarı süresi dolarsa “Kale güvende” bir kez görünüyor. Kaleyi kaybetmek bekleyen güven mesajını iptal ediyor.
+- Lobi anlatıcısının üç yeni kaydı “Kalemiz saldırı altında!”, “Sancağı aldık!” ve “Kaleyi kaybettik.” Haritadaki hoparlör düğmesi konuşmayı ayrı kapatıyor. Bölge adıyla yazılı bildirimler ve efektler sürüyor. Savunmanın bittiği kayıt net telaffuz edilmediği için bu mesaj yalnız yazılı. Aynı uyarı için ses aralığı saldırıda 5,5, fetih ve kayıpta 3 saniye.
+- Kalkanlı iki düelloda da eskiden taş kırma sesi geliyordu. Savurma, kılıç, çekiç ve kalkan artık ayrı duyuluyor. Ağır silah kalkana daha pes vuruyor. Konuşma sırasında darbe ve müzik düzeyi %24'e iniyor. Karada rüzgâr, kıyıda ve yüzerken dalga duyuluyor. Varsayılan ayarda ortam düzeyi karada 0,221, yüzerken 0,340, konuşurken 0,0765. Yerel hareket örneğinde yürüyüş ve yüzme birer ses üretti, havada, doğuşta ve ani konum düzeltmesinde adım çalmadı.
+- Yedi ses tek 53.996 baytlık mono MP3 olarak istemcide gömülü. Çözme yalnız Dünya Fethi'nde ses açıkken başlıyor. Aynı kayıtta ilk sinyal Chromium'da 56,5, WebKit'te 102,5 ms'de başlıyordu. Çözücü farkı giderilince iki tarayıcıda da 56 ms ölçüldü. `front.test.cjs` içinde `FRONT_AUDIO=1` ile 390 × 844 ve 844 × 390'da öncelik, sessize alma, altyazı, arka plan ve dönüş geçti. Saldırı uyarısı ile ağır kalkan darbesinin çevrimdışı karışımında tepe 0,519 ve 0,514 oldu (tam ölçek 1).
+- Boş yerel sunucularda mobil Chromium 2B, Chromium WebGL ve WebKit karşılıklı çatışma, fetih, savunma, geri alma ve Maden Avı'na dönüşü geçti. İki odada kalkan ve isabet duyuldu. İlk takımda fetih → saldırı → kayıp, ikinci takımda fetih kaydı birer kez başladı. 320 × 568 ve 568 × 320 kontrolleri de geçti. `capture`, `territory`, `gear`, `melee`, `terrain` (41.052 adım), `streaming`, `conquest` (12 oyuncu, 600 ortak durum), `feedback`, `movement`, `texture`, `water`, `lobby` ve iki tarayıcıda `audio` geçti.
+- Maden Avı'nın standart ve `WIDE_STARTS=1 EXTRA_SEEDS=1` çıktıları önceki sürümle aynı. Beş haritada **1.040/1.040** deneme puan aldı. İlk 80'er oyuncunun puanları 3.152, 3.342, 2.769, 3.010 ve 2.561. Gerçek telefon hoparlörü, işletim sistemi ses kesintisi, donanım gecikmesi ve WebKit'te çoklu dokunma sınanmadı. Canlıya yayınlanmadı.
+- **Sıradaki iş · 10. aşama** — Aynı kamera konumlarından düşük ve yüksek kalitede sancak, rakip ve kapı geçişlerinin okunabilirliğini ölç. Doku, ışık, gölge, su ve atmosferi önceki görüntülerle karşılaştır. Azaltılmış hareketi ve mobil kare süresini koru.
 
 **8. aşama tamamlandı · kalıcı bölge sahipliği.**
 
@@ -14,7 +24,7 @@
 - Boş sunucularda `front.test.cjs` ve her birini aynı test dizininde yeniden başlattıktan sonra `RESTORED=1` geçti. Mobil Chromium 2B, Chromium WebGL ve WebKit'te 390 × 844 ve 844 × 390 iki yeni oda Chicken Rice Crush'ın geri aldığı Anadolu'yu, kapı rengini ve bölge sayısını doğruladı. İki oyuncunun da canı 100, rütbe puanı 0. 320 × 568 ve 568 × 320'de kayıt bilgisi ekrana sığdı.
 - `capture`, `gear`, `melee`, `terrain` (41.052 adım), `streaming`, `conquest` (12 oyuncu, 600 ortak durum), `feedback`, `movement`, `texture`, `water` ve `lobby` geçti. Standart ve `WIDE_STARTS=1 EXTRA_SEEDS=1` Maden Avı çıktıları önceki sürümle birebir aynı. Beş haritada 1.040/1.040 deneme puan aldı. İlk 80'er oyuncu 3.152, 3.342, 2.769, 3.010 ve 2.561 puan topladı.
 - Sınır tek sunucu süreci ve korunmuş yerel disk. Kayıt tamamlanmadan ani güç kesintisi, disk kaybı, birden fazla sunucunun ortak yazması, fiziksel telefon ve gerçek ağ gecikmesi sınanmadı. Canlıya yayınlanmadı.
-- **Sıradaki iş · 9. aşama** — Aynı fetih ve savunma akışında Türkçe anlatımı, darbe ve çevre seslerini ölç. Yinelenen duyuruları, uyarıların duyulmasını, altyazıyı, sessize almayı ve mobilde arka plandan dönüşü sına. Ücretli kaynak kullanma.
+- **Önceki hedef · 9. aşama** — Aynı fetih ve savunma akışında Türkçe anlatımı, darbe ve çevre seslerini ölç. Yinelenen duyuruları, uyarıların duyulmasını, altyazıyı, sessize almayı ve mobilde arka plandan dönüşü sına. Ücretli kaynak kullanma.
 
 **7. aşama tamamlandı · fetih, savunma ve geri alma.**
 

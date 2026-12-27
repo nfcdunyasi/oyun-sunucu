@@ -43,6 +43,110 @@ async function run() {
     });
     assert.deepEqual(state,[team,28,safari?state[2]:!cpu,true]);
   }
+  // FRONT_AUDIO=1 ile boş sunucuda iki ekranda aynı bildirimleri üst üste getir.
+  async function checkAudio(page) {
+    await page.waitForFunction(()=>window.__BA._dbg().G.snd.frontBank);
+    const mix=await page.evaluate(async()=>{
+      const {front:f,snd:s}=window.__BA._dbg().G;
+      const b=s.frontBank,pcm=b.getChannelData(0);
+      const onset=pcm.findIndex(x=>Math.abs(x)>.03)/b.sampleRate-s.frontOffset;
+      const ctx=new OfflineAudioContext(1,96000,48000);
+      const radio=Object.create(f.radio);
+      radio.snd={k:{ctx},frontBank:b,frontOffset:s.frontOffset,fx:1,on:()=>true,out:()=>ctx.destination};
+      radio.voice=radio.clip('alarm',.88);
+      radio.strike(1,true,true);
+      const samples=(await ctx.startRendering()).getChannelData(0);
+      let peak=0;
+      for(const value of samples)peak=Math.max(peak,Math.abs(value));
+      return {onset,offset:s.frontOffset,peak};
+    });
+    assert(Math.abs(mix.onset-.056)<.001);
+    assert(mix.peak>.05 && mix.peak<1);
+    await page.tap('[data-wf=map]');
+    const button=page.locator('[data-wf=voice]');
+    assert((await button.boundingBox()).width>=44);
+    const events=await page.evaluate(swim=>{
+      const g=window.__BA._dbg().G,f=g.front,s=g.snd,r=f.radio;
+      const v=structuredClone(g.view.front),team=f.me.team;
+      const other=v.units.find(u=>u[1]!==team)[1];
+      const calls=[],notes=[],clip=r.clip,notify=f.notify;
+      r.clip=function(...args){calls.push(args);return clip.apply(this,args);};
+      f.notify=function(...args){notes.push(args[0]);return notify.apply(this,args);};
+      const claim=(i,owner,rival='')=>v.sites[i].splice(3,4,owner,rival,rival?10:0,0);
+      claim(0,team);f.sync(v);
+      r.stopVoice();
+      r.ambient();
+      const land=[s.ab.kind,s.ab.vol];
+      claim(0,team,other);claim(1,team);f.sync(v);
+      for(let i=0;i<5;i++){
+        claim(0,team);f.sync(v);
+        claim(0,team,other);f.sync(v);
+      }
+      r.ambient();
+      const duck=s.ab.vol;
+      r.strike(1,true,true);
+      claim(0,other);f.sync(v);
+      r.stopVoice();
+      r.say('alarm');
+      const repeated=!!r.voice;
+      f.me.pace=swim;r.ambient();
+      const sea=[s.ab.kind,s.ab.vol];
+      r.strike(0,true,true);
+      r.clip=clip;f.notify=notify;
+      // Gerçek durum gelince yapay fetihlerin tersi yeni bir uyarı üretmesin.
+      f.sync(g.view.front);
+      r.recent={};r.say('alarm');
+      return {calls,notes,land,duck,sea,repeated,active:!!r.voice};
+    },PACE.swim);
+    assert.deepEqual(events.notes,['Anadolu · Sancağı aldık!','Anadolu · Kalemiz saldırı altında!','Anadolu · Kaleyi kaybettik.']);
+    assert.deepEqual(events.calls.map(c=>c[0]),['win','alarm','swing','shield','loss','swing','shield']);
+    assert(events.calls[3][1]<events.calls[6][1] && events.calls[3][2]<events.calls[6][2]);
+    assert(!events.repeated && events.active);
+    assert.equal(events.land[0],'wind');
+    assert.equal(events.sea[0],'wind+sea');
+    assert(events.duck<events.land[1] && events.land[1]<events.sea[1]);
+    await button.tap();
+    assert.equal(await button.getAttribute('aria-pressed'),'false');
+    assert.deepEqual(await page.evaluate(()=>{
+      const g=window.__BA._dbg().G,f=g.front,r=f.radio;
+      let effects=0;
+      const clip=r.clip;
+      r.clip=function(...args){effects++;return clip.apply(this,args);};
+      const v=structuredClone(g.view.front);
+      v.sites[0][3]=f.me.team;
+      r.recent={};f.sync(v);r.strike(0,false,false);
+      r.clip=clip;
+      return [!!r.voice,f.note.textContent,effects];
+    }),[false,'Anadolu · Sancağı aldık!',1]);
+    await button.tap();
+    assert.equal(await button.getAttribute('aria-pressed'),'true');
+    assert.deepEqual(await page.evaluate(()=>{
+      const g=window.__BA._dbg().G,s=g.snd,r=g.front.radio;
+      s.levels({...g.opts,sounds:0});
+      r.say('win');r.strike(0,true,false);
+      const silent=!s.fxOut && !r.voice;
+      s.levels(g.opts);
+      r.recent={};r.say('alarm');
+      const playing=!!r.voice;
+      Object.defineProperty(document,'hidden',{configurable:true,value:true});
+      document.dispatchEvent(new Event('visibilitychange'));
+      const paused=!r.voice && !s.ab && !s.fxOut;
+      delete document.hidden;
+      document.dispatchEvent(new Event('visibilitychange'));
+      return [silent,playing,paused];
+    }),[true,true,true]);
+    await page.waitForFunction(()=>{
+      const g=window.__BA._dbg().G;
+      return g.snd.ab && g.snd.on() && !g.front.radio.voice;
+    });
+    assert(await page.evaluate(()=>{
+      const r=window.__BA._dbg().G.front.radio;
+      r.recent={};r.say('loss');
+      return !!r.voice;
+    }));
+    await page.waitForFunction(()=>!window.__BA._dbg().G.front.radio.voice);
+    console.log('PASS announcement priority, levels, captions, mute, resume',page.viewportSize(),mix);
+  }
   async function controls(p) {
     const {width,height}=p.viewportSize();
     const [ticket,yaw]=await p.evaluate(()=>{
@@ -177,6 +281,12 @@ async function run() {
       assert.deepEqual(kits,[[red,+hammer,0],[blue,+!hammer,0]]);
     }
     console.log('PASS separate rooms, two businesses and both kits in one world');
+    if(process.env.FRONT_AUDIO) {
+      await checkAudio(a);
+      await checkAudio(b);
+      assert.deepEqual(errors,[]);
+      return;
+    }
     // Önce normal akışı tamamla, aynı kayıt diziniyle sunucuyu yeniden
     // başlat ve RESTORED=1 ile iki taze odadan önceki sonucu doğrula.
     if(process.env.RESTORED) {
@@ -195,6 +305,18 @@ async function run() {
       assert.deepEqual(errors,[]);
       console.log('PASS restored owner, map, gates and fresh ranks after server restart');
       return;
+    }
+    for(const page of [a,b]) {
+      await page.waitForFunction(()=>window.__BA._dbg().G.snd.frontBank);
+      await page.evaluate(()=>{
+        const f=window.__BA._dbg().G.front,r=f.radio,clip=r.clip;
+        f.heard=[];
+        r.clip=function(...args) {
+          const result=clip.apply(this,args);
+          f.heard.push(args[0]);
+          return result;
+        };
+      });
     }
     // Sancağın çevresindeki yüklü parçalar ve uzaktaki Himalaya ile Amazon.
     const survey=page=>page.evaluate(()=>{
@@ -238,6 +360,11 @@ async function run() {
     }
     console.log('PASS portrait and landscape jumps, both players see liftoff and landing');
     await b.tap('[data-wf=map]');
+    const voice=b.locator('[data-wf=voice]');
+    await voice.tap();
+    assert.equal(await voice.getAttribute('aria-pressed'),'false');
+    await voice.tap();
+    assert.equal(await voice.getAttribute('aria-pressed'),'true');
     const map=b.locator('.wf-chart canvas');
     assert.equal(await b.locator('.wf-save').getAttribute('data-state'),'ready');
     const rect=await map.boundingBox();
@@ -361,6 +488,13 @@ async function run() {
       await page.tap('[data-wf=close]');
     }
     console.log('PASS nearby defense overrides distant target, then shared recapture on gates and both maps');
+    for(const page of [a,b]) {
+      const heard=await page.evaluate(()=>window.__BA._dbg().G.front.heard);
+      assert(heard.includes('shield') && heard.includes(hammer?'smash':'slice'),JSON.stringify(heard));
+      const speech=heard.filter(s=>['alarm','win','loss'].includes(s));
+      assert.deepEqual(speech,page===a?['win','alarm','loss']:['win']);
+      console.log('PASS battle effects and voice',heard.join(' '));
+    }
     await controls(a);
     await controls(b);
     // Dar ekranda bildirim hiçbir dövüş düğmesinin üstüne gelmesin.
