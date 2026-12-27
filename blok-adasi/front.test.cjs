@@ -162,10 +162,21 @@ async function run() {
     // Ortak dünyaya katılmadan önce iki ayrı odayı sırayla hazırla.
     const a=await lobby(red,844,390);
     const b=await lobby(blue,390,844);
+    const hammer=!!process.env.HAMMER;
+    const heavy=hammer?a:b;
+    await heavy.tap('[data-page=gear]');
+    await heavy.tap('[data-kit="1"]');
+    assert.match(await heavy.locator('.wf-kit').textContent(),/Zırhlı/);
     await join(a,red);
     await join(b,blue);
+    assert.equal(await heavy.locator('[data-wf=attack]').getAttribute('aria-label'),'Çekiçle saldır');
     await a.waitForFunction(()=>window.__BA._dbg().G.front.people.size===2);
-    console.log('PASS separate rooms, two businesses in one world');
+    for(const page of [a,b]) {
+      await page.waitForFunction(()=>window.__BA._dbg().G.front.people.size===2);
+      const kits=await page.evaluate(()=>[...window.__BA._dbg().G.front.people.values()].map(p=>[p.team,p.kit,p.merit]));
+      assert.deepEqual(kits,[[red,+hammer,0],[blue,+!hammer,0]]);
+    }
+    console.log('PASS separate rooms, two businesses and both kits in one world');
     // Sancağın çevresindeki yüklü parçalar ve uzaktaki Himalaya ile Amazon.
     const survey=page=>page.evaluate(()=>{
       const terrain=window.__BA._dbg().G.front.terrain,rows=[];
@@ -225,6 +236,8 @@ async function run() {
         if(!p)return;
         if(p.guard && p.hit && !this.firstBlock)
           this.firstBlock=[p.hit,p.hp,this.impact.textContent];
+        if(this.firstBlock && p.hit>this.firstBlock[0] && !this.nextHit)
+          this.nextHit=[p.hp,this.impact.textContent];
         if(p.back)this.sawDeath=true;
         if(this.sawDeath && !p.back && p.protectedSpawn) {
           this.respawn=[p.hp,p.hit,p.swing,p.flash,p.stroke,!!p.guard];
@@ -243,12 +256,16 @@ async function run() {
     await b.mouse.up();
     const [dealt,received]=await Promise.all([a,b].map(page=>page.evaluate(()=>window.__BA._dbg().G.front.firstBlock)));
     assert.equal(dealt[0],received[0]);
-    assert.deepEqual(dealt.slice(1),[90,'Kalkan · 10 hasar']);
-    assert.deepEqual(received.slice(1),[90,'Kalkan · −10 can']);
-    console.log('PASS same guarded strike, 90 HP and both damage indicators');
+    const shieldDamage=hammer?17:10;
+    assert.deepEqual(dealt.slice(1),[100-shieldDamage,'Kalkan · '+shieldDamage+' hasar']);
+    assert.deepEqual(received.slice(1),[100-shieldDamage,'Kalkan · −'+shieldDamage+' can']);
+    console.log('PASS same guarded strike and both damage indicators',shieldDamage);
     await b.waitForFunction(()=>window.__BA._dbg().G.front.me.back>0);
     await a.mouse.up();
+    const damage=hammer?38:28;
     for(const page of [a,b]) {
+      const next=await page.evaluate(()=>window.__BA._dbg().G.front.nextHit);
+      assert.deepEqual(next,[100-shieldDamage-damage,page===a?damage+' hasar':(hammer?'':'Zırh · ')+'−'+damage+' can']);
       await page.waitForFunction(()=>window.__BA._dbg().G.front.respawn);
       assert.deepEqual(await page.evaluate(()=>window.__BA._dbg().G.front.respawn),[100,0,0,undefined,undefined,false]);
     }
@@ -256,9 +273,14 @@ async function run() {
     await b.waitForFunction(()=>{const f=window.__BA._dbg().G.front;return f.me.hp===100 && f.sites[0].owner==='fried-chiko';});
     for(const page of [a,b])assert(await page.evaluate(()=>{
       const f=window.__BA._dbg().G.front,s=f.sites[0];
-      return f.cell(s.x+3,s.z+7).gate.owner==='fried-chiko';
+      const players=[...f.people.values()];
+      return f.cell(s.x+3,s.z+7).gate.owner==='fried-chiko' &&
+        players[0].merit===2 && players[0].rank.name==='Onbaşı' && !players[1].merit;
     }));
-    console.log('PASS sword, respawn, shared capture and gate allegiance');
+    await a.tap('[data-wf=map]');
+    assert.match(await a.locator('.wf-career').textContent(),/Onbaşı.*2\/3 puan/);
+    await a.tap('[data-wf=close]');
+    console.log('PASS respawn, capture, gate allegiance and rank, unguarded damage',damage);
     // Anadolu'dan kuzeye koş. Kıyıdan denize atlayınca çubuğu
     // bırakmadan yüzmeye geç. İki oyuncu aynı hareketi görmeli.
     const id=await a.evaluate(()=>window.__BA._dbg().G.front.me.id);

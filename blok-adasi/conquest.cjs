@@ -2,7 +2,7 @@
 
 // Bir sunucu sürecindeki bütün Blok Adası odaları aynı cepheyi paylaşır.
 // Eşit aralıklı silindirik izdüşüm. 180°B–180°D, 85°K–75°G.
-const {FrontierField,FIELD_W:width,FIELD_D:depth,PACE}=require('./client.js');
+const {FrontierField,FIELD_W:width,FIELD_D:depth,PACE,KITS,RANKS}=require('./client.js');
 const sites=[
   ['Anadolu',33,39],['Avrupa',8,49],['Kuzey',20,65],['İberya',-5,39],
   ['Atlas',-6,26],['Nil',30,24],['Kongo',21,-3],['Güney Afrika',25,-27],
@@ -145,16 +145,16 @@ function createWorld(clock=Date.now) {
       born:now,swing:0,protectedUntil:now+(a.bot?0:1400),inputAt:now});
     a.y=ground(Math.floor(a.x),Math.floor(a.z)).y;
   }
-  function add(team,avatar,notify,home=null) {
-    const a={team,id:++serial,avatar,notify,home,bot:!!home,kills:0};
+  function add(team,avatar,notify,home=null,kit=0) {
+    const a={team,id:++serial,avatar,notify,home,bot:!!home,kills:0,kit,merit:0};
     spawn(a,clock());
     actors.add(a);
     return a;
   }
-  function join(source,choice,avatar,notify) {
+  function join(source,choice,avatar,notify,kit) {
     if(actors.size>=32)return null;
     const team=source && source!=='direkt'?source:DEMO[choice===1?1:0];
-    const a=add(team,avatar,notify);
+    const a=add(team,avatar,notify,null,kit===1?1:0);
     if(!timer) {
       last=clock();
       timer=setInterval(tick,50);
@@ -184,11 +184,17 @@ function createWorld(clock=Date.now) {
     a.jumpHeld=p.jump===true;
     a.inputAt=clock();
   }
-  function swing(a,now) {
-    if(!a.attack || (a.swing && now-a.swing<(a.bot?1150:520)))return;
+  function award(a) {
+    if(!a.bot && a.merit<RANKS[RANKS.length-1].min)a.merit++;
+  }
+  function startSwing(a,now) {
+    if(a.back || !a.attack || (a.swing && now-a.swing<(a.bot?1150:KITS[a.kit].interval)))return false;
     a.swing=now;
     a.impact=null;
     a.protectedUntil=0;
+    return true;
+  }
+  function aim(a,now) {
     let target=null,range=a.bot?2.2:2.85;
     for(const b of actors) {
       if(b.team===a.team || b.back || now<b.protectedUntil)continue;
@@ -197,20 +203,26 @@ function createWorld(clock=Date.now) {
       // Ondalık koordinat farkında tam menzildeki darbe kaybolmasın.
       if(d<=range+1e-9 && dot>=d*.28 && clearStrike(ground,a,b)){range=d;target=b;}
     }
-    if(!target)return;
+    return target;
+  }
+  function strike(a,target,now) {
+    if(!target || target.back)return;
     // Kalkan yalnız öndeki 120 dereceyi kapatır. Hasarı iki tarayıcıya
     // aynı vuruşla birlikte, can göstergesindeki gerçek düşüş olarak gönder.
     const dx=a.x-target.x,dz=a.z-target.z;
     const facing=dx*Math.sin(target.yaw)+dz*Math.cos(target.yaw);
     const blocked=target.guard && facing>0 && facing+1e-9>=Math.hypot(dx,dz)*.5;
     const before=Math.ceil(target.hp);
-    const damage=a.bot?(blocked?5:15):(blocked?10:34);
+    const kit=KITS[a.kit];
+    // Kalkana gelen darbeden bir de gövde zırhı düşülmez.
+    const damage=blocked?(a.bot?5:kit.guarded):(a.bot?15:kit.damage)-KITS[target.kit].armor;
     target.hp=Math.max(0,target.hp-damage);
     a.impact=[target.id,before-Math.ceil(target.hp),+blocked];
     target.hit=now;
     if(!target.hp) {
       target.guard=false;
       a.kills++;
+      award(a);
       target.back=now+(target.bot?14000:3400);
     }
   }
@@ -228,7 +240,10 @@ function createWorld(clock=Date.now) {
     }
     if(r.claim!==team) { r.claim=team; r.progress=0; }
     r.progress+=dt;
-    if(r.progress>=captureMs){r.owner=team;r.progress=0;r.claim='';}
+    if(r.progress>=captureMs) {
+      r.owner=team;r.progress=0;r.claim='';
+      for(const a of actors)if(!a.back && a.team===team && distance(a,r)<=radius)award(a);
+    }
   }
   function tick() {
     const now=clock(),dt=Math.max(0,Math.min(now-last,150));
@@ -251,11 +266,18 @@ function createWorld(clock=Date.now) {
         a.dz=d>1.5 && enemy?Math.cos(a.yaw):0;
       } else if(now-a.inputAt>420) { a.dx=a.dz=0; a.attack=a.run=a.guardHeld=false; }
       // Hamle bitmeden kalkan açılmaz. Tüm savunmalar isabetten önce güncellenir.
-      a.guard=a.guardHeld && (!a.swing || now-a.swing>=350);
+      a.guard=a.guardHeld && (!a.swing || now-a.swing>=KITS[a.kit].recovery);
       move(ground,a,dt);
       if(!a.bot && a.hp<100 && now-a.hit>4500)a.hp=Math.min(100,a.hp+dt*.009);
     }
-    for(const a of actors)if(!a.back)swing(a,now);
+    // Aynı adımda savrulan iki silah da hedefini ölümden önce belirler.
+    // Böylece eşzamanlı son vuruşu odaya giriş sırası engellemez.
+    const swings=[];
+    for(const a of actors)if(startSwing(a,now))swings.push(a);
+    if(swings.length) {
+      const targets=swings.map(a=>aim(a,now));
+      swings.forEach((a,i)=>strike(a,targets[i],now));
+    }
     for(const r of regions)occupy(r,dt);
     if(now>=nextSend) {
       nextSend=now+100;
@@ -268,7 +290,7 @@ function createWorld(clock=Date.now) {
       sites:regions.map(r=>[r.name,r.x,r.z,r.owner,r.claim,Math.round(r.progress*100/captureMs),+!!r.contested]),
       units:Array.from(actors,a=>[a.id,a.team,a.avatar,round(a.x),round(a.z),round(a.yaw),Math.ceil(a.hp),
         Math.max(0,a.back-now),a.swing,a.hit,Number(a.bot),round(a.y),Number(a.air),a.pace,
-        +a.guard,+(now<a.protectedUntil),a.impact])};
+        +a.guard,+(now<a.protectedUntil),a.impact,a.kit,a.merit])};
   }
   return {join,leave,input,view,tick};
 }

@@ -4,7 +4,17 @@
 
 ### Dünya Fethi · 12 aşamalı geliştirme planı
 
-**Durum — İlk beş aşama tamamlandı, 6. aşama açık.** Başlangıç sürümü `0136ab3`. V2 tamamlandı. Geçmiş kayıtları koru. Her çalışmada ilk açık aşamadan devam et. Bu bölümde durumu ve sıradaki işi güncelle. Her aşamada oyuncunun gördüğü farkı, önceki ve yeni ölçümü, testleri ve kalan sınırları kaydet. Bir aşama birden çok çalışmaya yayılabilir.
+**Durum — İlk altı aşama tamamlandı, 7. aşama açık.** Başlangıç sürümü `0136ab3`. V2 tamamlandı. Geçmiş kayıtları koru. Her çalışmada ilk açık aşamadan devam et. Bu bölümde durumu ve sıradaki işi güncelle. Her aşamada oyuncunun gördüğü farkı, önceki ve yeni ölçümü, testleri ve kalan sınırları kaydet. Bir aşama birden çok çalışmaya yayılabilir.
+
+**6. aşama tamamlandı · ekipman ve savaş içi rütbeler.**
+
+- `b79a497` sürümünde Anadolu'da iki blok aralıklı, aynı anda saldıran iki kılıçlıdan dünyaya ilk giren kazanıyordu. Giriş sırasını değiştirince kazanan da değişti. Sunucu artık aynı adımda başlayan tüm saldırıların hedeflerini hasardan önce belirliyor. İki sırada da son darbe ikisine birden ulaştı. İkisi de birer yenme puanı aldı. Aynı adımda çok sayıda oyuncu tek rakibi indirirse son vuruş puanı tek kişiye gider.
+- Lobide **Ekipman** üzerinden iki seçenek de ilk girişte açık. Akıncı kılıcı 34 hasar, en az 520 ms aralık, kalkana 10 hasar. Zırhlı savaş çekici 38 hasar, 850 ms aralık, kalkana 17 hasar. Zırh, kalkanın karşılamadığı her isabetten 6 düşürüyor. Sunucu girişte yalnız geçerli seçimi kabul ediyor. Sonraki hareket mesajlarıyla silah, hasar veya puan değiştirilemiyor.
+- `gear.test.cjs` ve önceki sürümde aynı 50 ms adımları, iki giriş sırası ve 0/300/600 ms tepki gecikmesi kullanıldı. 600 ms sonra saldırmaya başlayan oyuncunun eski tek seçenekte 1,10 saniyede yenilene kadar 1 karşı vuruşu vardı. Yeni ölçümde Akıncı → Akıncı 1,10 sn ve 1 karşılık, Akıncı → Zırhlı 1,65 sn ve 2, Zırhlı → Akıncı 1,70 sn ve 3, Zırhlı → Zırhlı 2,55 sn ve 3 karşılık. Süre ilk isabetten itibaren. 0 ve 300 ms denemelerinde de giriş sırası sonucu değiştirmedi. Bunlar sabit konumlu düellolar, gerçek oyuncu kazanma oranı ölçülmedi.
+- Fetih anında çember içinde kalan takım üyelerine ve rakip yenen oyuncuya birer puan veriliyor. Nefer, Onbaşı, Çavuş ve Yüzbaşı için eşikler 0/1/3/6. Harita rütbeyi ve ilerlemeyi gösteriyor. Bronz, gümüş ve altın omuz nişanları güç sağlamıyor. Savaşta yeniden doğunca puan ve ekipman korunuyor. Cepheden çıkınca ya da bağlantı kopup yeni giriş yapınca rütbe sıfırlanıyor. Kalıcı kullanıcı kaydı yok.
+- `front.test.cjs` iki işletmeyle 390 × 844 ve 844 × 390 mobil Chromium 2B'de kılıçla, Chromium WebGL ve WebKit'te `HAMMER=1` ile geçti. Kalkan ve ardından gövdeye verilen hasar iki ekranda sırasıyla 10/28 ve 17/38. Yenilgi, yeniden doğuş, fetih, 2 puan ve Onbaşı rütbesi doğrulandı. 320 × 568 ve 568 × 320'de harita ve kontroller incelendi. `lobby` beş boyutta ekipman düğmelerine erişimi ve 390 × 844'te iki seçimden lobiye dönüşü sınadı. Fiziksel telefon, donanım kare hızı, gerçek ağ gecikmesi ve WebKit çoklu dokunması doğrulanmadı.
+- `gear`, `melee`, `terrain` (28 sancak, 41.052 adım), `streaming`, `conquest` (12 oyuncu, 600 ortak durum, 108 yenilgi), `feedback`, `movement`, `texture`, `water` geçti. Maden Avı'nın beş haritasında standart ve genişletilmiş `mining` çıktıları öncekiyle birebir aynı, 1.040/1.040 bot puan aldı.
+- **Sıradaki iş · 7. aşama** — İki işletmeyle çemberdeki çekişmeyi, savunmacı veya saldırganın kopmasını, geri alma süresini ve kalabalık takım karşısında yeni oyuncunun ilk hedefine ulaşmasını ölç. Harita ve sancak sahipliğini odalar arasında karşılaştır.
 
 **5. aşama tamamlandı · kılıç, yönlü kalkan ve yeniden doğuş.**
 
@@ -13,7 +23,7 @@
 - `melee.test.cjs` iki yönde sur köşesini, açı sınırını, kalkan süresini, tek kişilik muhafızı ve 519/520 ms saldırı aralığını doğruladı. Son vuruş 32 can kalınca 32 hasar gösteriyor. 3.400 ms sonra yeniden doğuşta can 100. Eski komutlar ve darbe izleri temizleniyor. 1.400 ms koruma ilk saldırıyla erken bitebiliyor.
 - `front.test.cjs` mobil Chromium WebGL, Chromium 2B ve WebKit'te 390 × 844 ve 844 × 390 ekranlarda geçti. Fried Chiko ve Chicken Rice Crush aynı vuruş zamanında 90 can, saldıranda “10 hasar”, savunanda “−10 can” gördü. Yeniden doğuşta iki ekranda da sahte isabet yok. 320 × 568'de zıplamayı örten mesaj ve taşan koruma yazısı düzeltildi. 320 × 568 ve 568 × 320'de üç düğmenin mesajla çakışmadığı sınandı.
 - `terrain` (28 sancak, 41.052 adım), `streaming`, `conquest` (dost ateşi yok, 12 oyuncu, 600 ortak durum), `feedback`, `movement`, `texture`, `water` ve `lobby` geçti. Standart ve genişletilmiş `mining` çıktıları öncekiyle birebir aynı. Beş haritada 1.040/1.040 bot puan aldı. Fiziksel telefon, gerçek titreşim, cihaz kare hızı, WebKit'te çoklu dokunma ve gerçek ağ gecikmesi doğrulanmadı.
-- **Sıradaki iş · 6. aşama** — Mevcut kılıç ve kalkanla ilk isabetten yenilgiye süreyi ve karşı saldırı fırsatlarını ölç. Silah, zırh ve gelişimin etkisini aynı düellolarla karşılaştır. Yeni oyuncunun karşılık verme şansını koru.
+- **Önceki hedef · 6. aşama** — Mevcut kılıç ve kalkanla ilk isabetten yenilgiye süreyi ve karşı saldırı fırsatlarını ölç. Silah, zırh ve gelişimin etkisini aynı düellolarla karşılaştır. Yeni oyuncunun karşılık verme şansını koru.
 
 **4. aşama tamamlandı · kaleler, köyler ve işletme merkezleri.**
 

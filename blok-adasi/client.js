@@ -1,8 +1,7 @@
 (() => {
-// Node yalnız Dünya Fethi'nin arazi üreticisini alır. Tarayıcı aynı
-// üreticiyi kullandığı için çarpışma ve çizim ayrı haritalara kaymaz.
+// Sunucu ve tarayıcı aynı araziyi ve ekipman değerlerini kullanır.
 if (typeof window === 'undefined') {
-  module.exports=frontierField();
+  module.exports={...frontierField(),...frontierGear()};
   return;
 }
 // Blok Adası — bloklardan bir ada: kaz, topla, inşa et (NFC Dünyası Oyun)
@@ -949,7 +948,49 @@ html.ba-active,html.ba-active body{overscroll-behavior:none;overflow:hidden!impo
  #ky.ba .ba-status{margin:0 auto 6px;padding:3px 8px;font-size:11px}
 }
 #ky.ba .dock.wf-launch .gold{flex:1.45;white-space:nowrap;font-size:clamp(16px,2.6vw,22px);padding:0 6px}
+#ky.ba .dock.wf-launch{display:grid;grid-template-columns:minmax(0,2fr) auto auto minmax(122px,1.45fr)}
 #ky.ba .wf-launch [data-hub=train]{padding:0 8px}
+#ky.ba .wf-launch .wf-kit{padding:0 12px;background:linear-gradient(120deg,#234764,#10283f);border-color:#83cfffad}
+#ky.ba .wf-kit svg{width:30px;filter:drop-shadow(0 3px #081525)}
+#ky.ba .wf-kit small{color:#96e6ff}
+#ky.ba .wf-kits{display:grid;gap:12px;grid-template-columns:1fr 1fr}
+#ky.ba .wf-kits button{display:grid;grid-template-columns:auto 1fr;gap:12px;min-width:0;text-align:left;white-space:normal;background:linear-gradient(145deg,#224b68,#091b32);padding:14px;border:2px solid #98cdff55}
+#ky.ba .wf-kits button[aria-pressed=true]{border-color:var(--mint);background:linear-gradient(145deg,#167370,#09283c)}
+#ky.ba .wf-weapon{display:grid;place-items:center;border:1px solid #ffffff4d;border-radius:12px;background:radial-gradient(#257eac,#0b2b4a);width:60px;height:60px}
+#ky.ba [data-kit="1"] .wf-weapon{background:radial-gradient(#a95529,#4e2739)}
+#ky.ba .wf-weapon svg{width:76%;filter:drop-shadow(0 3px #111937)}
+#ky.ba .wf-kit-name{font-size:21px;font-weight:900;line-height:1.2}
+#ky.ba .wf-kit-name small{display:block;font-size:13px;color:#c3e5ff;margin-top:2px}
+#ky.ba .wf-kit-stats{grid-column:1/-1;display:grid;gap:5px;font-size:14px;color:#dbedff;font-weight:650}
+#ky.ba .wf-kit-stats b{color:#ffdc81;font-size:16px}
+#ky.ba .wf-equip{grid-column:1/-1;text-align:center;border-radius:8px;font-size:14px;padding:7px;color:#352207;background:#ffcd62}
+#ky.ba [aria-pressed=true] .wf-equip{background:#073735;color:var(--mint)}
+@media(orientation:portrait){
+ #ky.ba .dock.wf-launch{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
+ #ky.ba .dock.wf-launch .ba-solo{padding:0 7px;gap:4px}
+ #ky.ba .dock.wf-launch .ba-solo span{font-size:clamp(12px,3.6vw,17px)}
+ #ky.ba .dock.wf-launch .ba-solo small{letter-spacing:.04em;font-size:9px}
+}
+@media(max-width:470px){
+ #ky.ba .wf-kits{grid-template-columns:1fr}
+ #ky.ba .wf-kits button{padding:10px;gap:8px 10px}
+ #ky.ba .wf-kit-stats{grid-column:2;grid-row:2;font-size:13px;gap:3px}
+ #ky.ba .wf-kit-stats b{font-size:14px}
+ #ky.ba .wf-equip{grid-column:1;grid-row:2;font-size:11px;padding:6px 3px}
+}
+@media(max-height:400px),(max-width:600px) and (orientation:landscape){
+ #ky.ba .wf-kits button{padding:7px;gap:5px 9px}
+ #ky.ba .wf-weapon{width:42px;height:42px}
+ #ky.ba .wf-kit-name{font-size:17px}
+ #ky.ba .wf-kit-stats{font-size:12px;gap:2px}
+ #ky.ba .wf-kit-stats b{font-size:14px}
+ #ky.ba .wf-equip{padding:4px}
+ #ky.ba .wf-launch .wf-kit{padding:0 6px;gap:4px}
+ #ky.ba .wf-kit svg{width:24px}
+ #ky.ba .dock.wf-launch .ba-solo{padding:0 6px;gap:4px}
+ #ky.ba .wf-launch .ba-solo small{font-size:9px;letter-spacing:.04em}
+}
+
 #ky.ba .ba-frontier{position:absolute;inset:0;touch-action:none;user-select:none;overflow:hidden;isolation:isolate;--plate:#081c32ea;--edge:1px solid #bce7ff54;
  --sword:clamp(70px,21vmin,102px);--jump:clamp(54px,16vmin,76px);--shield:clamp(52px,15vmin,72px)}
 #ky.ba .ba-frontier.hurt{box-shadow:inset 0 0 65px #fa392bb0}
@@ -998,6 +1039,9 @@ html.ba-active,html.ba-active body{overscroll-behavior:none;overflow:hidden!impo
 #ky.ba .wf-chart{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:#061529ee;z-index:3;text-align:center;padding:var(--t) var(--r) var(--bt) var(--l);font-size:13px}
 #ky.ba .wf-chart canvas{width:min(100%,(100dvh - 144px)*2.25,1100px);height:auto;aspect-ratio:2.25;border:var(--edge);border-radius:10px;cursor:crosshair}
 #ky.ba .wf-title{width:min(100%,1100px);display:flex;align-items:center;justify-content:space-between;font-size:22px}
+#ky.ba .wf-career{font-size:12px;font-weight:800;color:var(--mint);line-height:1.35}
+#ky.ba .wf-career span{display:block;color:#d1e6ff;font-size:11px}
+@media(max-width:410px){#ky.ba .wf-title{font-size:16px}}
 #ky.ba .wf-chart strong{color:#ffdf8a;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:710px){
  #ky.ba .wf-name{font-size:12px;max-width:36vw}
@@ -2459,6 +2503,22 @@ function frontierField() {
 }
 
 const {FrontierField,FIELD_W,FIELD_D,TILE,STRIDE,GROUND,fieldKey,fieldClimate,PACE,rivers}=frontierField();
+function frontierGear() {
+  const KITS=[
+    {name:'Akıncı',weapon:'Kılıç',damage:34,interval:520,recovery:350,guarded:10,armor:0},
+    {name:'Zırhlı',weapon:'Savaş çekici',damage:38,interval:850,recovery:480,guarded:17,armor:6}
+  ];
+  // Rütbe yalnız o savaşa ait. Yeni gelenle aynı dövüş değerleri korunur.
+  const RANKS=[
+    {min:0,name:'Nefer'},
+    {min:1,name:'Onbaşı',color:'#f49a58'},
+    {min:3,name:'Çavuş',color:'#dcf5ff'},
+    {min:6,name:'Yüzbaşı',color:'#ffcf42'}
+  ];
+  const rankOf=merit=>RANKS.reduce((rank,r)=>merit>=r.min?r:rank,RANKS[0]);
+  return {KITS,RANKS,rankOf};
+}
+const {KITS,RANKS,rankOf}=frontierGear();
 const CHART_SCALE=FIELD_W/216;
 const realms={
   'fried-chiko':['Fried Chiko','#ff5447'],'chicken-rice-crush':['Chicken Rice Crush','#16cfef'],
@@ -2644,6 +2704,26 @@ function treeModel(kind,trunkOnly=false) {
   return op;
 }
 
+function weaponGlyph(kit) {
+  return kit===1?'<svg viewBox="0 0 32 32" aria-hidden="true"><g transform="rotate(42 16 16)"><path fill="#462744" d="M13 7h6v25h-6z"/><path fill="#df8037" d="M14 10h3v20h-3z"/><path fill="#ffcb58" d="M12 28h8v4h-8zM12 13h8v4h-8z"/><path fill="#273451" d="M2 2h28v13H2z"/><path fill="#8299bf" d="M3 3h26v9H3z"/><path fill="#cef6ff" d="M3 2h26v3H3zM2 2h5v12H2zM25 2h5v12h-5z"/><path fill="#fff" d="M2 2h5v3H2zM25 2h5v3h-5z"/><path fill="#ffca50" d="M11 1h10v13H11z"/><path fill="#e85525" d="m16 3 4 4-4 5-4-5z"/></g></svg>':'<svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#fff8d7" d="M9 20 23 4l7-2-2 7-16 14Z"/><path fill="#95dcff" d="M10 21 30 2l-2 7-16 14Z"/><path fill="#692c35" d="m2 27 8-9 4 4-9 8Z"/><path fill="#ffd862" d="m3 18 3-3 11 11-3 3ZM1 26l5 5H1Z"/></svg>';
+}
+
+function gearHTML(selected) {
+  return `<div class="wf-kits">${KITS.map((k,i)=>`
+    <button data-kit="${i}" data-page="" aria-pressed="${i===selected}">
+      <span class="wf-weapon">${weaponGlyph(i)}</span>
+      <span class="wf-kit-name">${k.name}<small>${k.weapon}</small></span>
+      <span class="wf-kit-stats">
+        <b>${k.damage} hasar · ${(k.interval/1000).toFixed(2).replace('.',',')} sn</b>
+        <span>Kalkana ${k.guarded} hasar</span>
+        <span>${k.armor?'Zırh −'+k.armor+' hasar':'Zırhsız'}</span>
+      </span>
+      <span class="wf-equip">${i===selected?'✓ Kuşanıldı':'Kuşan'}</span>
+    </button>`).join('')}</div>
+    <p>Zırh, kalkanın karşılamadığı her darbeyi hafifletir. İki ekipmanda da kalkanı basılı tutarak önden korunabilirsin.</p>
+    <p>Her fetih ve yendiğin her rakip bir puan kazandırır. 1, 3 ve 6 puanda rütben ve omuz nişanın değişir. Rütbe gücünü etkilemez ve savaştan çıkınca sıfırlanır.</p>`;
+}
+
 function frontHTML(){
   return `<section class="ba-frontier" aria-label="Dünya Fethi">
     <canvas class="wf-view"></canvas>
@@ -2662,10 +2742,10 @@ function frontHTML(){
       <svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#defdff" d="M16 1 29 6v9q0 9-13 16Q3 24 3 15V6Z"/><path fill="#1598c7" d="M16 5 25 8v7q0 7-9 12Q7 22 7 15V8Z"/><path fill="#15579c" d="m16 5 9 3v7q0 7-9 12Z"/><path fill="#ffdb64" d="m16 9 5 6-5 6-5-6Z"/></svg>
     </button>
     <button data-wf="attack" aria-label="Kılıçla saldır">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#fff8d7" d="M9 20 23 4l7-2-2 7-16 14Z"/><path fill="#95dcff" d="M10 21 30 2l-2 7-16 14Z"/><path fill="#692c35" d="m2 27 8-9 4 4-9 8Z"/><path fill="#ffd862" d="m3 18 3-3 11 11-3 3ZM1 26l5 5H1Z"/></svg>
+      ${weaponGlyph(0)}
     </button>
     <div class="wf-chart" hidden>
-      <div class="wf-title"><b>Dünya Fethi</b><button data-wf="close" aria-label="Haritayı kapat" class="icon">${icon('close')}</button></div>
+      <div class="wf-title"><b>Dünya Fethi</b><div class="wf-career"></div><button data-wf="close" aria-label="Haritayı kapat" class="icon">${icon('close')}</button></div>
       <canvas width="864" height="384" aria-label="Hedef bölge seç"></canvas>
       <strong></strong>
       <span>Hedef seçmek için haritaya dokun. Bayrağın yanında 3 saniye kal.</span>
@@ -2689,6 +2769,7 @@ class Front {
     this.small=q('[data-wf=map] canvas');
     this.chart=q('.wf-chart');
     this.big=q('.wf-chart canvas');
+    this.career=q('.wf-career');
     this.cv=q('.wf-view');
     this.guide=q('.wf-guide');
     this.note=q('.wf-call');
@@ -2700,6 +2781,10 @@ class Front {
     this.impact=q('.wf-impact');
     this.time=0;
     this.sync(view);
+    if(this.me.kit===1) {
+      this.attack.innerHTML=weaponGlyph(1);
+      this.attack.setAttribute('aria-label','Çekiçle saldır');
+    }
     this.yaw=this.me.r;
     this.pitch=.36;
     this.name.querySelector('b').textContent=bannerInfo(this.me.team)[0];
@@ -2718,8 +2803,9 @@ class Front {
     this.kills=v.kills;
     this.radius=v.radius;
     this.lastPacket=performance.now();
-    const active=new Set();
-    for(const [id,team,c,x,z,r,hp,back,swing,hit,bot,y,air,pace,guard,protectedSpawn,impact] of v.units) {
+    const active=new Set(),previous=this.me?.merit;
+    let dealt='',blockedStrike=false,received=0,guarded=true;
+    for(const [id,team,c,x,z,r,hp,back,swing,hit,bot,y,air,pace,guard,protectedSpawn,impact,kit=0,merit=0] of v.units) {
       active.add(id);
       let p=this.people.get(id);
       if(!p) {
@@ -2742,11 +2828,12 @@ class Front {
         if(mine)this.g.snd.play('hit','stone',.5);
         if(impact && (mine || impact[0]===this.ticket)) {
           const [,amount,blocked]=impact;
-          this.impact.dataset.result=blocked?'guard':mine?'strike':'hit';
-          this.impact.textContent=(blocked?'Kalkan · ':'')+(mine?amount+' hasar':'−'+amount+' can');
-          this.impact.hidden=false;
-          this.impactUntil=this.time+.56;
-          if(mine) {
+          if(!mine) {
+            received+=amount;
+            guarded=guarded && !!blocked;
+          } else {
+            blockedStrike=!!blocked;
+            dealt=(blocked?'Kalkan · ':'')+amount+' hasar';
             this.g.snd.play('break',blocked?'stone':'ore',.62);
             this.g.pulse(blocked?6:12);
           }
@@ -2761,7 +2848,16 @@ class Front {
         if(!air && p.air)this.g.snd.play('land','stone',.36);
       }
       if(p===this.me && guard!==p.guard)this.shield.setAttribute('aria-pressed',String(!!guard));
-      Object.assign(p,{tx:x,tz:z,ty:y,air:!!air,pace,r,hp,back,swing,hit,guard,protectedSpawn});
+      if(p.merit!==merit)p.rank=rankOf(merit);
+      Object.assign(p,{tx:x,tz:z,ty:y,air:!!air,pace,r,hp,back,swing,hit,guard,protectedSpawn,kit,merit});
+    }
+    if(received || dealt) {
+      const loss=received?'−'+received+' can':'';
+      const defense=guarded?'Kalkan · ':this.me.kit?'Zırh · ':'';
+      this.impact.dataset.result=received?(guarded?'guard':'hit'):blockedStrike?'guard':'strike';
+      this.impact.textContent=received && dealt?dealt+' / '+loss:received?defense+loss:dealt;
+      this.impact.hidden=false;
+      this.impactUntil=this.time+.56;
     }
     for(const [id,p] of this.people)if(!active.has(id)) {p.tag.remove();this.people.delete(id);}
     v.sites.forEach(([, , ,owner,claim,progress,contested],i)=>{
@@ -2775,6 +2871,15 @@ class Front {
       }
       Object.assign(site,{owner,claim,progress,contested});
     });
+    if(previous!==this.me.merit) {
+      const {merit,rank,kit}=this.me,next=RANKS.find(r=>r.min>merit);
+      const progress=next?next.name+' için '+merit+'/'+next.min+' puan':'En yüksek rütbe';
+      this.career.innerHTML=KITS[kit].name+' · '+rank.name+'<span>'+progress+'</span>';
+      if(previous!==undefined && rankOf(previous)!==rank) {
+        const event=this.expiry>this.time && this.note.textContent?' · '+this.note.textContent:'';
+        this.notify(rank.name+' oldun'+event,2.6);
+      }
+    }
   }
   send(action,extra={}) {
     const ctx=this.g.ctx;
@@ -3222,6 +3327,25 @@ class Front {
         for(const y of [.82,1.14])mb.box(-.68,y,.48,-.6,y+.08,.52,gold);
         mb.box(-.46,.92,.68,-.12,1.06,.71,gold);
         mb.box(-.36,.82,.71,-.22,1.16,.74,gold);
+      } else if(kind==='coat') {
+        const iron=C('#526488',0),edge=C('#aac8e8',0);
+        mb.box(-.286,.72,-.16,.286,1.33,.16,iron);
+        mb.box(-.31,.74,-.18,.31,.82,.18,gold);
+        for(const x of [-.39,.39]) {
+          mb.box(x-.15,1.18,-.18,x+.15,1.4,.18,iron);
+          mb.box(x-.13,1.37,-.16,x+.13,1.44,.16,edge);
+        }
+      } else if(kind==='badge') {
+        for(const x of [-.39,.39])mb.box(x-.11,1.23,-.19,x+.11,1.35,.19,C('#ffffff',.2));
+      } else if(kind==='hammer') {
+        const iron=C('#5f7199',0),edge=C('#c2e2ff',.05);
+        mb.box(-.06,-.16,-.06,.06,1.03,.06,C('#963f2c',0));
+        mb.box(-.09,-.16,-.09,.09,-.05,.09,gold);
+        mb.box(-.08,.66,-.08,.08,.77,.08,gold);
+        mb.box(-.17,.78,-.38,.17,1.17,.38,iron);
+        for(const z of [-.36,.36])mb.box(-.2,.75,z-.07,.2,1.2,z+.07,edge);
+        mb.box(-.19,.77,-.1,.19,1.18,.1,gold);
+        mb.box(-.21,.89,-.07,.21,1.05,.07,C('#f95326',.25));
       } else if(kind==='blade') {
         mb.box(-.05,-.12,-.05,.05,.27,.05,C('#66402c',0));
         mb.box(-.24,.18,-.065,.24,.28,.065,gold);
@@ -3333,10 +3457,11 @@ class Front {
         M.set(m.a,a.x,this.cell(a.x,a.z).y+.035,a.z,a.r);
         drawMesh(X,this.structure('shadow'),m.a);
       }
-      game.drawChar(X,a,a.id,a===p,false,this.structure('blade'));
-      M.set(m.a,a.x,a.y-(a.f&8?.25:0),a.z,a.r);
-      drawMesh(X,this.structure('team'),m.a,hexRGB(bannerInfo(a.team)[1]));
-      if(a.guard)drawMesh(X,this.structure('shield'),m.a);
+      const body=game.drawChar(X,a,a.id,a===p,false,this.structure(a.kit?'hammer':'blade'));
+      if(a.kit)drawMesh(X,this.structure('coat'),body);
+      if(a.rank.color)drawMesh(X,this.structure('badge'),body,hexRGB(a.rank.color));
+      drawMesh(X,this.structure('team'),body,hexRGB(bannerInfo(a.team)[1]));
+      if(a.guard)drawMesh(X,this.structure('shield'),body);
       const t=m.VP,y=a.y+2.33;
       const d=t[3]*a.x+t[7]*y+t[11]*a.z+t[15];
       if(d<=.1)a.tag.hidden=true;
@@ -3450,6 +3575,12 @@ class Front {
           rect(-.27,-.65,.24,.66+step,st.pants);rect(.03,-.65,.24,.66-step,st.pants);
         }
         rect(-.44,-1.25,.88,.57,st.skin);rect(-.32,-1.3,.64,.75,st.hex);
+        if(a.kit) {
+          rect(-.49,-1.36,.98,.28,'#a3c9ec');
+          rect(-.34,-1.27,.68,.66,'#526488');
+          rect(-.34,-.69,.68,.09,'#ffbc49');
+        }
+        if(a.rank.color)for(const x of [-.49,.28])rect(x,-1.25,.21,.14,a.rank.color);
         rect(-.32,-.99,.64,.27,bannerInfo(a.team)[1]);
         rect(-.34,-1.88,.68,.65,st.hairC);
         if(Math.cos(a.r-this.yaw)<0) {
@@ -3465,7 +3596,14 @@ class Front {
           rect(left-.06,-1.15,.12,.32,'#ffcf47');
         }
         g.translate(.42,-.78);g.rotate(.34+a.slash*1.25);
-        rect(-.074,-1.14,.148,1,'#c9faff');rect(-.19,-.28,.38,.12,'#ffb743');
+        if(a.kit) {
+          rect(-.06,-.91,.12,.99,'#954c2e');
+          rect(-.4,-1.16,.8,.41,'#687b9a');
+          for(const x of [-.43,.29])rect(x,-1.19,.14,.47,'#c2e2ff');
+          rect(-.09,-1.16,.18,.41,'#ffca39');
+        } else {
+          rect(-.074,-1.14,.148,1,'#c9faff');rect(-.19,-.28,.38,.12,'#ffb743');
+        }
         this.tag(a,u,v-2.08*k);
       }
       g.restore();
@@ -3488,9 +3626,9 @@ class Front {
         this.cameraY=lerp(this.cameraY??focus,focus,k);
       }
       if(a.walk)a.ph+=dt*(swim?4:a.pace===PACE.run?9:6);
-      const hit=this.time-a.stroke;
-      a.slash=hit<.35?(this.g.reduced?.45:Math.sin(Math.PI*Math.sqrt(hit/.35))):0;
-      a.f=(swim?8:0)|(hit<.35?2:0);
+      const hit=(this.time-a.stroke)*1000/KITS[a.kit].recovery;
+      a.slash=hit<1?(this.g.reduced?.45:Math.sin(Math.PI*Math.sqrt(hit))):0;
+      a.f=(swim?8:0)|(hit<1?2:0);
     }
     this.stream();
     if(now>=(this.nextHud||0)){
@@ -5603,6 +5741,7 @@ class Game {
         submit(X, blade || this.pick, mt.e);
       }
     }
+    return base;
   }
 
   /* ---------- çizim ---------- */
@@ -6129,7 +6268,7 @@ class Game {
     if(action==='voice')return this.introVoice(button);
     if(action==='join') {
       this.stopIntro();
-      this.ctx.send('frontJoin',{seed:this.seed,code:this.ctx.room.code,choice:this.swapTeam?1:0});
+      this.ctx.send('frontJoin',{seed:this.seed,code:this.ctx.room.code,choice:this.swapTeam?1:0,kit:this.kit||0});
       return;
     }
     if(button.dataset.region!=null) {
@@ -6174,6 +6313,7 @@ class Game {
       }
       if (b.dataset.page!=null) {
         this.onBlur();
+        if(b.dataset.kit!=null)this.kit=Number(b.dataset.kit);
         this.page=b.dataset.page;
         this.panel();
       }
@@ -6207,8 +6347,9 @@ class Game {
     const selected=v.mapOpt===-1?'Sırayla':BA_MAPS[v.map][1];
     const next='<span class="arrow">'+icon('next')+'</span>';
     if (this.page) {
-      const title={maps:'Harita seç',duration:'Tur süresi',settings:'Ayarlar',help:'Nasıl oynanır?'}[this.page];
+      const title={gear:'Ekipman seç',maps:'Harita seç',duration:'Tur süresi',settings:'Ayarlar',help:'Nasıl oynanır?'}[this.page];
       let content='';
+      if (this.page==='gear') content=gearHTML(this.kit||0);
       if (this.page==='maps') {
         const image=i=>`<img src="${thumbnail(i)}" alt="">`;
         const rotation=`<span class="ba-cycle" aria-hidden="true">${BA_MAPS.map((_,i)=>image(i)).join('')}${icon('cycle')}</span>`;
@@ -6220,7 +6361,7 @@ class Game {
         (this.cpu?'<p>WebGL kullanılamıyor. Düşük çözünürlüklü uyumluluk modu açık.</p>':`<div class="mode">${presets.map((name,i)=>`<button data-quality="${i}" aria-pressed="${i===opt.quality}">${name}</button>`).join('')}</div>`)+
         Object.entries(prefs).filter(([k])=>k!=='quality' && (k!=='haptics' || typeof navigator.vibrate==='function') && !(this.cpu && k==='range')).map(([k,[label,min,max,,unit]])=>`<label class="setting"><span>${label} <output>${opt[k]}${unit}</output></span><input type="range" aria-label="${label}" data-opt="${k}" min="${min}" max="${max}" value="${opt[k]}"></label>`).join('')+
         '<p>Ses düzeyleri, masanın müzik ve efekt düğmeleri açıkken geçerlidir.</p>';
-      if (this.page==='help' && this.fort) content='<p><strong>Savaşa gir</strong> · Solda sürükleyerek yürü, daha uzağa sürükleyerek koş. Sağda sürükleyerek etrafına bak. Ok düğmesiyle zıpla. Klavyede Shift ile koş, J ile zıpla. Yakındaki rakibe kılıçla saldır. Denizi yüzerek geçebilirsin.</p><p>Haritaya dokun ve bir hedef seç. Bayrağın çevresini 3 saniye koru. Rakip girince fetih durur. İşletmenin ele geçirdiği bölgeler takım rengine döner ve sunucu yeniden başlayana kadar kalır.</p><p>Klavyede WASD ile yürü, yön tuşlarıyla dön, boşlukla saldır. M ile haritayı aç.</p><p><strong>Tatbikat</strong> · Haritadaki turkuaz kale senin. Kendi sınırındaki parlak bölgelere dokunarak ilerle. Rakip bot her hamlenden sonra bir bölge alır.</p><p>◆ işaretli madenler 2, diğer bölgeler 1 puan. Yedi hamlede veya takımlardan biri kuşatıldığında en yüksek puan kazanır. Tatbikat yalnızca bu cihazda oynanır.</p>';
+      if (this.page==='help' && this.fort) content='<p><strong>Savaşa gir</strong> · Solda sürükleyerek yürü, daha uzağa sürükleyerek koş. Sağda sürükleyerek etrafına bak. Ok düğmesiyle zıpla. Klavyede Shift ile koş, J ile zıpla. Savaştan önce ekipmanını seç. Rakibe dönüp silah düğmesine bas. Mavi kalkanı veya F tuşunu basılı tutarak önden gelen darbeleri hafiflet. Denizi yüzerek geçebilirsin.</p><p>Haritaya dokun ve bir hedef seç. Bayrağın çevresini 3 saniye koru. Rakip girince fetih durur. İşletmenin ele geçirdiği bölgeler takım rengine döner ve sunucu yeniden başlayana kadar kalır.</p><p>Klavyede WASD ile yürü, yön tuşlarıyla dön, boşlukla saldır. M ile haritayı aç.</p><p><strong>Tatbikat</strong> · Haritadaki turkuaz kale senin. Kendi sınırındaki parlak bölgelere dokunarak ilerle. Rakip bot her hamlenden sonra bir bölge alır.</p><p>◆ işaretli madenler 2, diğer bölgeler 1 puan. Yedi hamlede veya takımlardan biri kuşatıldığında en yüksek puan kazanır. Tatbikat yalnızca bu cihazda oynanır.</p>';
       else if (this.page==='help') content=`
         <p><strong>Hedef</strong> · Süre dolmadan en çok maden puanını topla. Taş, toprak ve ağaç puan vermez.</p>
         <p><strong>Maden pusulası</strong> · Ok yukarı bakana kadar dön ve ilerle. “5 blok · 3 aşağı” gördüğünde ok yönünde beş blok ilerle, ardından üç blok aşağı kaz. “Altında” yazınca doğrudan aşağı bak. Pusula, yakında maden kalmazsa sandıkları gösterir.</p>
@@ -6266,6 +6407,7 @@ class Game {
         <button class="ba-solo" data-hub="team" ${linked?'disabled':''}>
           ${icon('flag')}<span><small>${linked?'TAKIMIN':'TAKIM DEĞİŞTİR'}</small>${esc(team)}</span>${linked?'':icon('cycle')}
         </button>
+        <button class="wf-kit" data-page="gear">${weaponGlyph(this.kit)}<span><small>EKİPMAN</small>${KITS[this.kit||0].name}</span></button>
         <button data-hub="train">Tatbikat</button>
         <button class="gold" data-hub="join" ${loading?'disabled':''}>${icon('play')}Savaşa gir</button>
       </div></div>`:`<div class="ba-status" role="status">${status}</div>

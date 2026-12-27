@@ -76,6 +76,14 @@ async function run(){
     }));
     await tap('[data-hub="fort"]');
     await controls();
+    await tap('[data-page="gear"]');
+    await controls();
+    await tap('[data-kit="1"]');
+    assert.match(await page.locator('.wf-kit').textContent(),/Zırhlı/);
+    await tap('[data-page="gear"]');
+    assert.equal(await page.locator('[data-kit="1"]').getAttribute('aria-pressed'),'true');
+    await tap('[data-kit="0"]');
+    assert.match(await page.locator('.wf-kit').textContent(),/Akıncı/);
     assert.match(await narrate(),/Sancağını/);
     const team=page.locator('[data-hub="team"]');
     assert.match(await team.textContent(),/Fried Chiko/);

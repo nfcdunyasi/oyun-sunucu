@@ -89,7 +89,7 @@ duel((a,b,place,step)=>{
   const [,fresh]=step(1,{},strike);
   assert.equal(b.hp,100);
   assert.deepEqual(fresh.slice(7,10),[0,0,0]);
-  assert.deepEqual(fresh.slice(14),[0,1,null]);
+  assert.deepEqual(fresh.slice(14),[0,1,null,0,0]);
   place(b,0,-2);
   step(880,strike);
   step(519,strike);
